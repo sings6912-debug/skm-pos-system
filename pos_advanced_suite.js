@@ -370,29 +370,72 @@
     };
 
     // =========================================================
-    // 4. VISUAL 2D FLOOR PLAN & TABLE ZONES
+    // 4. VISUAL 2D FLOOR PLAN DESIGNER & TABLE ZONES (v2.0 — Resizable Tables, 6 Shapes, Rotation, Canvas Size & Layout Decor)
     // =========================================================
     let fpActiveZone = 'ជាន់ទី ១';
     let fpEditMode = false;
-    let fpDraggingId = null;
-    let fpDragOffset = { x: 0, y: 0 };
+    let fpDragging = null; // { kind: 'table'|'decor', id, mode: 'move'|'resize', startX, startY, origX, origY, origW, origH }
+
+    const FP_SHAPE_DEFAULTS = {
+        square: { label: '⬜ ជ្រុងស្មើ (Square)', w: 112, h: 96, radius: '16px' },
+        rect:   { label: '▬ តុវែង (Rectangle)',  w: 164, h: 86, radius: '14px' },
+        round:  { label: '⚪ មូល (Circle)',       w: 114, h: 114, radius: '50%' },
+        oval:   { label: '⬭ ពងក្រពើ (Oval)',      w: 164, h: 96, radius: '50%' },
+        booth:  { label: '🛋️ សាឡុង (VIP Booth)',  w: 156, h: 92, radius: '44px' },
+        room:   { label: '🚪 បន្ទប់ (VIP / KTV)',  w: 190, h: 124, radius: '12px' }
+    };
+
+    const FP_DECOR_PRESETS = {
+        wall:     { name: '🧱 ជញ្ជាំង',       w: 220, h: 20,  bg: 'rgba(148,163,184,0.45)', border: '#94a3b8' },
+        door:     { name: '🚪 ទ្វារចូល',       w: 100, h: 36,  bg: 'rgba(56,189,248,0.22)',  border: '#38bdf8' },
+        counter:  { name: '💵 កន្លែងគិតលុយ/បារ', w: 190, h: 58,  bg: 'rgba(168,85,247,0.24)',  border: '#a855f7' },
+        kitchen:  { name: '👨‍🍳 ផ្ទះបាយ',       w: 180, h: 84,  bg: 'rgba(249,115,22,0.22)',  border: '#fb923c' },
+        restroom: { name: '🚻 បន្ទប់ទឹក',       w: 110, h: 64,  bg: 'rgba(100,116,139,0.26)', border: '#94a3b8' },
+        stage:    { name: '🎤 ឆាក / តុបតែង',   w: 170, h: 74,  bg: 'rgba(236,72,153,0.22)',  border: '#ec4899' }
+    };
 
     function getFloorPlanData() {
         if (!window.sysSettings) window.sysSettings = {};
         if (!window.sysSettings.floorPlanData || !Array.isArray(window.sysSettings.floorPlanData.tables)) {
             window.sysSettings.floorPlanData = {
                 zones: ['ជាន់ទី ១', 'បន្ទប់ VIP', 'ខាងក្រៅ'],
+                zoneSettings: {},
+                decor: [],
                 tables: [
-                    { id: 'TB_1', name: 'តុលេខ 1', zone: 'ជាន់ទី ១', x: 24, y: 24, shape: 'square', seats: 4 },
-                    { id: 'TB_2', name: 'តុលេខ 2', zone: 'ជាន់ទី ១', x: 164, y: 24, shape: 'square', seats: 4 },
-                    { id: 'TB_3', name: 'តុលេខ 3', zone: 'ជាន់ទី ១', x: 304, y: 24, shape: 'round', seats: 2 },
-                    { id: 'TB_4', name: 'តុលេខ 4', zone: 'ជាន់ទី ១', x: 24, y: 150, shape: 'round', seats: 6 },
-                    { id: 'TB_5', name: 'VIP 1', zone: 'បន្ទប់ VIP', x: 30, y: 30, shape: 'square', seats: 8 },
-                    { id: 'TB_6', name: 'VIP 2', zone: 'បន្ទប់ VIP', x: 190, y: 30, shape: 'square', seats: 10 }
+                    { id: 'TB_1', name: 'តុលេខ 1', zone: 'ជាន់ទី ១', x: 24, y: 24, w: 112, h: 96, rot: 0, shape: 'square', seats: 4 },
+                    { id: 'TB_2', name: 'តុលេខ 2', zone: 'ជាន់ទី ១', x: 164, y: 24, w: 112, h: 96, rot: 0, shape: 'square', seats: 4 },
+                    { id: 'TB_3', name: 'តុលេខ 3', zone: 'ជាន់ទី ១', x: 304, y: 24, w: 114, h: 114, rot: 0, shape: 'round', seats: 2 },
+                    { id: 'TB_4', name: 'តុលេខ 4', zone: 'ជាន់ទី ១', x: 24, y: 150, w: 164, h: 96, rot: 0, shape: 'oval', seats: 6 },
+                    { id: 'TB_5', name: 'VIP 1', zone: 'បន្ទប់ VIP', x: 30, y: 30, w: 190, h: 124, rot: 0, shape: 'room', seats: 8 },
+                    { id: 'TB_6', name: 'VIP 2', zone: 'បន្ទប់ VIP', x: 240, y: 30, w: 190, h: 124, rot: 0, shape: 'room', seats: 10 }
                 ]
             };
         }
-        return window.sysSettings.floorPlanData;
+        const fp = window.sysSettings.floorPlanData;
+        if (!Array.isArray(fp.zones) || fp.zones.length === 0) fp.zones = ['ជាន់ទី ១'];
+        if (!Array.isArray(fp.decor)) fp.decor = [];
+        if (!fp.zoneSettings || typeof fp.zoneSettings !== 'object') fp.zoneSettings = {};
+        return fp;
+    }
+
+    function getZoneCanvasCfg(fp, zoneName) {
+        const zc = (fp.zoneSettings && fp.zoneSettings[zoneName]) ? fp.zoneSettings[zoneName] : {};
+        return {
+            width: Math.max(600, Math.min(2400, parseInt(zc.width) || 920)),
+            height: Math.max(360, Math.min(1600, parseInt(zc.height) || 460)),
+            bgStyle: zc.bgStyle || 'dots',
+            bgImage: String(zc.bgImage || '').trim()
+        };
+    }
+
+    function getTableDimensions(t) {
+        const def = FP_SHAPE_DEFAULTS[t.shape] || FP_SHAPE_DEFAULTS.square;
+        return {
+            w: Math.max(64, Math.min(440, parseInt(t.w) || def.w)),
+            h: Math.max(64, Math.min(340, parseInt(t.h) || def.h)),
+            rot: Number(t.rot || 0) || 0,
+            radius: def.radius
+        };
     }
 
     function getTableOccupiedMap() {
@@ -400,7 +443,7 @@
         (window.invoices || []).forEach(inv => {
             if (!inv) return;
             const st = String(inv.status || 'unpaid').toLowerCase();
-            if (st === 'paid') return;
+            if (st === 'paid' || st === 'cancelled' || st === 'void' || st === 'refunded') return;
             const cust = String(inv.customerName || inv.customer || '').trim();
             const note = String(inv.note || '');
             const tot = parseFloat(inv.totalAmount || inv.total || 0);
@@ -433,38 +476,85 @@
             modal.style.zIndex = '10025';
             modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
             modal.innerHTML = `
-                <div class="modal" style="max-width: 920px; width: 96%;">
+                <div class="modal" style="max-width: 1060px; width: 97%;">
                     <div class="modal-header">
-                        <h2 style="font-size:18px;">🗺️ ប្លង់តុហាង 2D (Visual Floor Plan)</h2>
+                        <h2 style="font-size:18px;">🗺️ ប្លង់តុហាង 2D (Visual Floor Plan Designer)</h2>
                         <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmFloorPlanModal').style.display='none'">✕</button>
                     </div>
-                    <div class="modal-body" style="max-height:78vh; overflow-y:auto;">
-                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+                    <div class="modal-body" style="max-height:82vh; overflow-y:auto;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
                             <div id="skmFpZonesBar" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
                             <div id="skmFpAdminControls" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
                         </div>
 
-                        <div id="skmFpAddForm" style="display:none; background:rgba(56,189,248,0.08); border:1px dashed var(--primary); padding:12px; border-radius:12px; margin-bottom:12px; gap:8px; flex-wrap:wrap; align-items:end;">
-                            <div style="flex:1.4; min-width:130px;"><label style="font-size:11.5px; display:block;">ឈ្មោះតុ:</label><input id="fpNewName" class="form-control" placeholder="ឧ. V1, តុលេខ 5" style="width:100%;"></div>
-                            <div style="flex:1; min-width:110px;"><label style="font-size:11.5px; display:block;">រាងតុ:</label><select id="fpNewShape" class="form-control" style="width:100%;"><option value="square">⬜ ជ្រុង (Square)</option><option value="round">⚪ មូល (Round)</option></select></div>
-                            <div style="width:90px;"><label style="font-size:11.5px; display:block;">កៅអី:</label><input id="fpNewSeats" type="number" min="1" max="30" value="4" class="form-control" style="width:100%;"></div>
-                            <button type="button" class="btn btn-success" onclick="window.addFloorPlanTable()">➕ បន្ថែមតុ</button>
-                            <button type="button" class="btn btn-outline" onclick="window.addFloorPlanZone()">➕ ជាន់/បន្ទប់ថ្មី</button>
+                        <div id="skmFpAddForm" style="display:none; flex-direction:column; gap:10px; background:rgba(56,189,248,0.07); border:1px dashed var(--primary); padding:12px; border-radius:12px; margin-bottom:10px;">
+                            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:end;">
+                                <div style="flex:1.3; min-width:125px;"><label style="font-size:11px; font-weight:800; display:block;">ឈ្មោះតុ:</label><input id="fpNewName" class="form-control" placeholder="ឧ. V1, តុលេខ 5" style="width:100%;" onkeydown="if(event.key==='Enter') window.addFloorPlanTable()"></div>
+                                <div style="flex:1.2; min-width:135px;"><label style="font-size:11px; font-weight:800; display:block;">រូបរាងតុ (6 Shapes):</label>
+                                    <select id="fpNewShape" class="form-control" style="width:100%;" onchange="window.onFpNewShapeChange()">
+                                        <option value="square">⬜ ជ្រុងស្មើ (Square)</option>
+                                        <option value="rect">▬ តុវែង (Rectangle)</option>
+                                        <option value="round">⚪ មូល (Circle)</option>
+                                        <option value="oval">⬭ ពងក្រពើ (Oval)</option>
+                                        <option value="booth">🛋️ សាឡុង (VIP Booth)</option>
+                                        <option value="room">🚪 បន្ទប់ (VIP / KTV)</option>
+                                    </select>
+                                </div>
+                                <div style="width:74px;"><label style="font-size:11px; font-weight:800; display:block;">ទទឹង(W):</label><input id="fpNewW" type="number" min="64" max="440" value="112" class="form-control" style="width:100%; text-align:center;"></div>
+                                <div style="width:74px;"><label style="font-size:11px; font-weight:800; display:block;">កម្ពស់(H):</label><input id="fpNewH" type="number" min="64" max="340" value="96" class="form-control" style="width:100%; text-align:center;"></div>
+                                <div style="width:72px;"><label style="font-size:11px; font-weight:800; display:block;">កៅអី:</label><input id="fpNewSeats" type="number" min="1" max="30" value="4" class="form-control" style="width:100%; text-align:center;"></div>
+                                <button type="button" class="btn btn-success" style="padding:8px 12px;" onclick="window.addFloorPlanTable()">➕ បន្ថែមតុ</button>
+                                <button type="button" class="btn btn-outline" style="padding:8px 10px;" onclick="window.addFloorPlanZone()">➕ ជាន់ថ្មី</button>
+                            </div>
+
+                            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding-top:8px; border-top:1px dashed rgba(148,163,184,0.3);">
+                                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                                    <span style="font-size:11.5px; font-weight:800; color:#7dd3fc;">🧱 ដាក់ធាតុប្លង់៖</span>
+                                    <button type="button" class="btn btn-outline" style="padding:4px 8px; font-size:11px;" onclick="window.addFloorPlanDecor('wall')">🧱 ជញ្ជាំង</button>
+                                    <button type="button" class="btn btn-outline" style="padding:4px 8px; font-size:11px;" onclick="window.addFloorPlanDecor('door')">🚪 ទ្វារ</button>
+                                    <button type="button" class="btn btn-outline" style="padding:4px 8px; font-size:11px;" onclick="window.addFloorPlanDecor('counter')">💵 បារ/គិតលុយ</button>
+                                    <button type="button" class="btn btn-outline" style="padding:4px 8px; font-size:11px;" onclick="window.addFloorPlanDecor('kitchen')">👨‍🍳 ផ្ទះបាយ</button>
+                                    <button type="button" class="btn btn-outline" style="padding:4px 8px; font-size:11px;" onclick="window.addFloorPlanDecor('restroom')">🚻 បន្ទប់ទឹក</button>
+                                    <button type="button" class="btn btn-outline" style="padding:4px 8px; font-size:11px;" onclick="window.addFloorPlanDecor('stage')">🎤 ឆាក/សួន</button>
+                                </div>
+                                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                                    <button type="button" class="btn btn-outline" style="padding:4px 9px; font-size:11px; border-color:#a855f7; color:#c084fc;" onclick="window.openFloorPlanCanvasSettingsModal()">📐 ទំហំ & ផ្ទៃប្លង់</button>
+                                    <button type="button" class="btn btn-outline" style="padding:4px 9px; font-size:11px; border-color:#10b981; color:#34d399;" onclick="window.autoArrangeFloorPlanZone()">⊞ រៀបតុស្មើជួរ</button>
+                                </div>
+                            </div>
                         </div>
 
-                        <div style="display:flex; gap:14px; font-size:12px; margin-bottom:10px; color:var(--text-muted); flex-wrap:wrap;">
+                        <div style="display:flex; gap:14px; font-size:12px; margin-bottom:8px; color:var(--text-muted); flex-wrap:wrap;">
                             <span>🟢 <b>ទំនេរ (Available)</b> — ចុចដើម្បីជ្រើសរើសតុលក់</span>
                             <span>🟠 <b>កំពុងមានភ្ញៀវ (Occupied)</b> — មានវិក្កយបត្រមិនទាន់គិតលុយ</span>
-                            <span id="skmFpEditHint" style="display:none; color:var(--warning); font-weight:800;">✋ ម៉ូដកែប្លង់៖ អូសតុដើម្បីផ្លាស់ទី • ចុច ✏️ ដើម្បីកែឈ្មោះ/រាង/កៅអី • ចុច ✕ ដើម្បីលុប</span>
+                            <span id="skmFpEditHint" style="display:none; color:var(--warning); font-weight:800;">✋ ម៉ូដកែប្លង់៖ អូសដើម្បីប្តូរទីតាំង • អូសជ្រុង ↘ ដើម្បីពង្រីក/បង្រួមទំហំ • ចុច 🔄 បង្វិល • ចុច ✏️ កែរូបរាង/ពណ៌ • ចុច ✕ លុប</span>
                         </div>
 
-                        <div id="skmFpCanvas" style="position:relative; width:100%; height:440px; border-radius:16px; border:1.5px dashed var(--border); background-color:rgba(15,23,42,0.55); background-image:radial-gradient(rgba(148,163,184,0.22) 1px, transparent 1px); background-size:22px 22px; overflow:auto; touch-action:none;"></div>
+                        <div id="skmFpZoomBar" style="display:flex; justify-content:flex-end; align-items:center; gap:5px; margin-bottom:6px; flex-wrap:wrap;">
+                            <span style="font-size:11px; color:var(--text-muted);">🔍 ប្លង់ (<b id="skmFpZoomLbl">100%</b>):</span>
+                            <button type="button" class="btn btn-outline" style="padding:2px 8px; font-size:11px;" onclick="window.setFloorPlanZoom(0.7)">70%</button>
+                            <button type="button" class="btn btn-outline" style="padding:2px 8px; font-size:11px;" onclick="window.setFloorPlanZoom(0.85)">85%</button>
+                            <button type="button" class="btn btn-outline" style="padding:2px 8px; font-size:11px;" onclick="window.setFloorPlanZoom(1)">100%</button>
+                            <button type="button" class="btn btn-primary" style="padding:2px 9px; font-size:11px;" onclick="window.setFloorPlanZoom('fit')">📱 Fit អេក្រង់</button>
+                        </div>
+                        <div id="skmFpCanvasWrap" style="width:100%; max-height:520px; overflow:auto; border-radius:16px; border:1.5px dashed var(--border);">
+                            <div id="skmFpCanvas" style="position:relative; min-width:100%; width:920px; height:460px; background-color:rgba(15,23,42,0.55); background-image:radial-gradient(rgba(148,163,184,0.22) 1px, transparent 1px); background-size:22px 22px; touch-action:none;"></div>
+                        </div>
                     </div>
                 </div>`;
             document.body.appendChild(modal);
         }
         window.renderFloorPlanUI();
         modal.style.display = 'flex';
+    };
+
+    window.onFpNewShapeChange = function() {
+        const sh = document.getElementById('fpNewShape')?.value || 'square';
+        const def = FP_SHAPE_DEFAULTS[sh] || FP_SHAPE_DEFAULTS.square;
+        const wEl = document.getElementById('fpNewW');
+        const hEl = document.getElementById('fpNewH');
+        if (wEl) wEl.value = def.w;
+        if (hEl) hEl.value = def.h;
     };
 
     window.toggleFloorPlanEditMode = function() {
@@ -493,11 +583,14 @@
         const next = prompt(`ដូរឈ្មោះជាន់/តំបន់ "${oldZ}" ទៅជា៖`, oldZ);
         if (!next || !next.trim() || next.trim() === oldZ) return;
         const newZ = next.trim();
-        if (fp.zones.includes(newZ)) {
-            return toast(`⚠️ ឈ្មោះជាន់ "${newZ}" មានរួចហើយ!`, true);
-        }
+        if (fp.zones.includes(newZ)) return toast(`⚠️ ឈ្មោះជាន់ "${newZ}" មានរួចហើយ!`, true);
         fp.zones = fp.zones.map(z => (z === oldZ ? newZ : z));
         (fp.tables || []).forEach(t => { if (t && t.zone === oldZ) t.zone = newZ; });
+        (fp.decor || []).forEach(d => { if (d && d.zone === oldZ) d.zone = newZ; });
+        if (fp.zoneSettings && fp.zoneSettings[oldZ]) {
+            fp.zoneSettings[newZ] = fp.zoneSettings[oldZ];
+            delete fp.zoneSettings[oldZ];
+        }
         fpActiveZone = newZ;
         window.renderFloorPlanUI();
         await persistSysSettings();
@@ -511,6 +604,10 @@
         if ((fp.zones || []).length <= 1) {
             return toast('⚠️ ត្រូវមានជាន់/តំបន់យ៉ាងតិច ១ ជានិច្ច មិនអាចលុបអស់បានទេ!', true);
         }
+        const busyTables = (fp.tables || []).filter(t => t && t.zone === targetZ && findUnpaidInvoicesForTable(t.name).length > 0);
+        if (busyTables.length > 0) {
+            return toast(`⛔ ជាន់ "${targetZ}" កំពុងមានតុមានភ្ញៀវ (${busyTables.map(x => x.name).join(', ')})! សូមគិតលុយ ឬដូរតុសិន មុននឹងលុប។`, true);
+        }
         const countInZone = (fp.tables || []).filter(t => t && t.zone === targetZ).length;
         const msg = countInZone > 0
             ? `ជាន់ "${targetZ}" មានតុចំនួន ${countInZone}។ ចុច OK ដើម្បីលុបទាំងជាន់ និងតុក្នុងជាន់នេះចោល (ឬ Cancel ដើម្បីបោះបង់)?`
@@ -519,6 +616,8 @@
 
         fp.zones = fp.zones.filter(z => z !== targetZ);
         fp.tables = (fp.tables || []).filter(t => t && t.zone !== targetZ);
+        fp.decor = (fp.decor || []).filter(d => d && d.zone !== targetZ);
+        if (fp.zoneSettings) delete fp.zoneSettings[targetZ];
         fpActiveZone = fp.zones[0] || '';
         window.renderFloorPlanUI();
         await persistSysSettings();
@@ -541,6 +640,9 @@
             return toast(`⚠️ ឈ្មោះតុ "${name}" មានរួចហើយ! សូមដាក់ឈ្មោះផ្សេងកុំឱ្យជាន់គ្នា។`, true);
         }
         const shape = document.getElementById('fpNewShape')?.value || 'square';
+        const def = FP_SHAPE_DEFAULTS[shape] || FP_SHAPE_DEFAULTS.square;
+        const w = Math.max(64, Math.min(440, parseInt(document.getElementById('fpNewW')?.value) || def.w));
+        const h = Math.max(64, Math.min(340, parseInt(document.getElementById('fpNewH')?.value) || def.h));
         const seats = parseInt(document.getElementById('fpNewSeats')?.value) || 4;
         const zoneCount = fp.tables.filter(t => t.zone === fpActiveZone).length;
         const col = zoneCount % 5;
@@ -549,15 +651,166 @@
             id: 'TB_' + Date.now(),
             name,
             zone: fpActiveZone,
-            x: 24 + col * 140,
-            y: 24 + row * 125,
+            x: 24 + col * (w + 24),
+            y: 24 + row * (h + 24),
+            w, h, rot: 0,
             shape,
-            seats
+            seats,
+            color: ''
         });
         document.getElementById('fpNewName').value = '';
         window.renderFloorPlanUI();
         await persistSysSettings();
-        toast(`✅ បានបន្ថែមតុ "${name}"!`);
+        toast(`✅ បានបន្ថែមតុ "${name}" (${w}×${h}px)!`);
+    };
+
+    window.addFloorPlanDecor = async function(kind) {
+        const fp = getFloorPlanData();
+        const preset = FP_DECOR_PRESETS[kind] || FP_DECOR_PRESETS.wall;
+        const dCount = (fp.decor || []).filter(d => d && d.zone === fpActiveZone).length;
+        fp.decor.push({
+            id: 'DEC_' + Date.now(),
+            kind,
+            name: preset.name,
+            zone: fpActiveZone,
+            x: 30 + (dCount % 4) * 40,
+            y: 30 + (dCount % 4) * 30,
+            w: preset.w,
+            h: preset.h,
+            rot: 0,
+            bg: preset.bg,
+            border: preset.border
+        });
+        window.renderFloorPlanUI();
+        await persistSysSettings();
+        toast(`🧱 បានដាក់ "${preset.name}" លើប្លង់! អូស ឬពង្រីកជ្រុង ↘ បានតាមចិត្ត។`);
+    };
+
+    window.rotateFloorPlanItem = async function(kind, id, ev) {
+        if (ev) ev.stopPropagation();
+        const fp = getFloorPlanData();
+        const arr = kind === 'decor' ? (fp.decor || []) : (fp.tables || []);
+        const item = arr.find(x => x && x.id === id);
+        if (!item) return;
+        item.rot = ((Number(item.rot || 0) + 45) % 180);
+        window.renderFloorPlanUI();
+        await persistSysSettings();
+    };
+
+    window.editFloorPlanDecorLabel = async function(decId, ev) {
+        if (ev) ev.stopPropagation();
+        const fp = getFloorPlanData();
+        const d = (fp.decor || []).find(x => x && x.id === decId);
+        if (!d) return;
+        const next = prompt('កែឈ្មោះសម្គាល់ធាតុប្លង់នេះ (ឧ. បារកាហ្វេ, ជញ្ជាំងកញ្ចក់, ទ្វារធំ)៖', d.name || '');
+        if (next === null) return;
+        d.name = next.trim();
+        window.renderFloorPlanUI();
+        await persistSysSettings();
+    };
+
+    window.deleteFloorPlanDecor = async function(decId, ev) {
+        if (ev) ev.stopPropagation();
+        const fp = getFloorPlanData();
+        fp.decor = (fp.decor || []).filter(d => d && d.id !== decId);
+        window.renderFloorPlanUI();
+        await persistSysSettings();
+    };
+
+    window.autoArrangeFloorPlanZone = async function() {
+        const fp = getFloorPlanData();
+        const zc = getZoneCanvasCfg(fp, fpActiveZone);
+        const zTables = fp.tables.filter(t => t && t.zone === fpActiveZone);
+        if (zTables.length === 0) return;
+        let curX = 24, curY = 24, rowMaxH = 0;
+        const maxW = Math.max(600, zc.width - 24);
+        zTables.forEach(t => {
+            const dim = getTableDimensions(t);
+            if (curX + dim.w > maxW && curX > 24) {
+                curX = 24;
+                curY += rowMaxH + 26;
+                rowMaxH = 0;
+            }
+            t.x = curX;
+            t.y = curY;
+            curX += dim.w + 26;
+            rowMaxH = Math.max(rowMaxH, dim.h);
+        });
+        window.renderFloorPlanUI();
+        await persistSysSettings();
+        toast('⊞ បានរៀបតុក្នុងជាន់នេះឱ្យស្មើជួរស្អាតរួចរាល់!');
+    };
+
+    window.openFloorPlanCanvasSettingsModal = function() {
+        const fp = getFloorPlanData();
+        const zc = getZoneCanvasCfg(fp, fpActiveZone);
+
+        let modal = document.getElementById('skmFpCanvasCfgModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'skmFpCanvasCfgModal';
+            modal.className = 'modal-overlay';
+            modal.style.zIndex = '10037';
+            modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+            modal.innerHTML = `
+                <div class="modal" style="max-width:440px; width:95%;">
+                    <div class="modal-header">
+                        <h2 id="fpCanvCfgTitle" style="font-size:17px; color:#c084fc;">📐 កំណត់ទំហំ & ផ្ទៃប្លង់ 2D</h2>
+                        <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmFpCanvasCfgModal').style.display='none'">✕</button>
+                    </div>
+                    <div class="modal-body" style="display:flex; flex-direction:column; gap:10px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ទំហំប្លង់គំរូ (Presets):</label>
+                            <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px;">
+                                <button type="button" class="btn btn-outline" style="font-size:11.5px; justify-content:center;" onclick="document.getElementById('fpCanvW').value=860; document.getElementById('fpCanvH').value=440;">តូច (860×440)</button>
+                                <button type="button" class="btn btn-outline" style="font-size:11.5px; justify-content:center;" onclick="document.getElementById('fpCanvW').value=1120; document.getElementById('fpCanvH').value=580;">មធ្យម (1120×580)</button>
+                                <button type="button" class="btn btn-outline" style="font-size:11.5px; justify-content:center;" onclick="document.getElementById('fpCanvW').value=1480; document.getElementById('fpCanvH').value=780;">ធំ (1480×780)</button>
+                            </div>
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                            <div><label style="font-size:12px; font-weight:800; display:block; margin-bottom:3px;">ទទឹងប្លង់ (px):</label><input id="fpCanvW" type="number" min="600" max="2400" step="20" class="form-control" style="width:100%;"></div>
+                            <div><label style="font-size:12px; font-weight:800; display:block; margin-bottom:3px;">កម្ពស់ប្លង់ (px):</label><input id="fpCanvH" type="number" min="360" max="1600" step="20" class="form-control" style="width:100%;"></div>
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:3px;">ម៉ូដផ្ទៃខាងក្រោយ (Floor Style):</label>
+                            <select id="fpCanvBgStyle" class="form-control" style="width:100%;">
+                                <option value="dots">🔵 ចំណុចស្តង់ដារ (Dot Grid)</option>
+                                <option value="tiles">⬜ ក្រឡាការ៉ូ (Tile Grid)</option>
+                                <option value="wood">🪵 ឈើប្រណិតងងឹត (Dark Wood)</option>
+                                <option value="clean">🌑 រលោងស្អាត (Clean Slate)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:3px;">🖼️ Link រូបប្លង់ហាងជា Background (ជាជម្រើស — ទុកទទេបើមិនប្រើ):</label>
+                            <input id="fpCanvBgImg" class="form-control" placeholder="https://..." style="width:100%;">
+                        </div>
+                        <button type="button" class="btn btn-success" style="width:100%; padding:10px; margin-top:4px;" onclick="window.saveFloorPlanCanvasSettings()">💾 រក្សាទុកទំហំ & ផ្ទៃប្លង់</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+        }
+
+        document.getElementById('fpCanvCfgTitle').innerText = `📐 ទំហំ & ផ្ទៃប្លង់ — ${fpActiveZone}`;
+        document.getElementById('fpCanvW').value = zc.width;
+        document.getElementById('fpCanvH').value = zc.height;
+        document.getElementById('fpCanvBgStyle').value = zc.bgStyle;
+        document.getElementById('fpCanvBgImg').value = zc.bgImage;
+        modal.style.display = 'flex';
+    };
+
+    window.saveFloorPlanCanvasSettings = async function() {
+        const fp = getFloorPlanData();
+        if (!fp.zoneSettings) fp.zoneSettings = {};
+        fp.zoneSettings[fpActiveZone] = {
+            width: Math.max(600, Math.min(2400, parseInt(document.getElementById('fpCanvW')?.value) || 920)),
+            height: Math.max(360, Math.min(1600, parseInt(document.getElementById('fpCanvH')?.value) || 460)),
+            bgStyle: document.getElementById('fpCanvBgStyle')?.value || 'dots',
+            bgImage: (document.getElementById('fpCanvBgImg')?.value || '').trim()
+        };
+        document.getElementById('skmFpCanvasCfgModal').style.display = 'none';
+        window.renderFloorPlanUI();
+        await persistSysSettings();
+        toast(`✅ បានរក្សាទុកទំហំប្លង់ "${fpActiveZone}" រួចរាល់!`);
     };
 
     window.openEditFloorPlanTableModal = function(tbId, ev) {
@@ -574,9 +827,9 @@
             modal.style.zIndex = '10035';
             modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
             modal.innerHTML = `
-                <div class="modal" style="max-width:420px; width:94%;">
+                <div class="modal" style="max-width:450px; width:95%;">
                     <div class="modal-header">
-                        <h2 style="font-size:17px;">✏️ កែសម្រួលព័ត៌មានតុ (Edit Table)</h2>
+                        <h2 style="font-size:17px;">✏️ កែរូបរាង & ទំហំតុ (Edit Table)</h2>
                         <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmFpEditTableModal').style.display='none'">✕</button>
                     </div>
                     <div class="modal-body" style="display:flex; flex-direction:column; gap:10px;">
@@ -585,22 +838,59 @@
                             <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ឈ្មោះតុ (Table Name):</label>
                             <input id="fpEditName" class="form-control" style="width:100%;" placeholder="ឧ. តុលេខ 5 ឬ VIP 1" onkeydown="if(event.key==='Enter') window.saveEditFloorPlanTable()">
                         </div>
-                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                        <div style="display:grid; grid-template-columns:1.3fr 0.7fr; gap:8px;">
                             <div>
-                                <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">រាងតុ (Shape):</label>
-                                <select id="fpEditShape" class="form-control" style="width:100%;">
-                                    <option value="square">⬜ ជ្រុង (Square)</option>
-                                    <option value="round">⚪ មូល (Round)</option>
+                                <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">រូបរាងតុ (Shape):</label>
+                                <select id="fpEditShape" class="form-control" style="width:100%;" onchange="window.onFpEditShapePreset()">
+                                    <option value="square">⬜ ជ្រុងស្មើ (Square)</option>
+                                    <option value="rect">▬ តុវែង (Rectangle)</option>
+                                    <option value="round">⚪ មូល (Circle)</option>
+                                    <option value="oval">⬭ ពងក្រពើ (Oval)</option>
+                                    <option value="booth">🛋️ សាឡុង (VIP Booth)</option>
+                                    <option value="room">🚪 បន្ទប់ (VIP / KTV)</option>
                                 </select>
                             </div>
                             <div>
-                                <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ចំនួនកៅអី (Seats):</label>
-                                <input id="fpEditSeats" type="number" min="1" max="30" class="form-control" style="width:100%;">
+                                <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ចំនួនកៅអី:</label>
+                                <input id="fpEditSeats" type="number" min="1" max="30" class="form-control" style="width:100%; text-align:center;">
                             </div>
                         </div>
                         <div>
-                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ជាន់ / តំបន់ (Zone):</label>
-                            <select id="fpEditZone" class="form-control" style="width:100%;"></select>
+                            <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:4px;">ទំហំតុរហ័ស (Size Presets):</label>
+                            <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:5px;">
+                                <button type="button" class="btn btn-outline" style="padding:4px; font-size:11px; justify-content:center;" onclick="document.getElementById('fpEditW').value=88; document.getElementById('fpEditH').value=78;">S (តូច)</button>
+                                <button type="button" class="btn btn-outline" style="padding:4px; font-size:11px; justify-content:center;" onclick="document.getElementById('fpEditW').value=116; document.getElementById('fpEditH').value=96;">M (មធ្យម)</button>
+                                <button type="button" class="btn btn-outline" style="padding:4px; font-size:11px; justify-content:center;" onclick="document.getElementById('fpEditW').value=164; document.getElementById('fpEditH').value=106;">L (ធំ)</button>
+                                <button type="button" class="btn btn-outline" style="padding:4px; font-size:11px; justify-content:center;" onclick="document.getElementById('fpEditW').value=200; document.getElementById('fpEditH').value=128;">XL (VIP)</button>
+                            </div>
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+                            <div><label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:3px;">ទទឹង (W px):</label><input id="fpEditW" type="number" min="64" max="440" class="form-control" style="width:100%; text-align:center;"></div>
+                            <div><label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:3px;">កម្ពស់ (H px):</label><input id="fpEditH" type="number" min="64" max="340" class="form-control" style="width:100%; text-align:center;"></div>
+                            <div><label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:3px;">មុំបង្វិល (deg):</label>
+                                <select id="fpEditRot" class="form-control" style="width:100%;">
+                                    <option value="0">0°</option>
+                                    <option value="45">45°</option>
+                                    <option value="90">90°</option>
+                                    <option value="135">135°</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                            <div>
+                                <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ជាន់ / តំបន់ (Zone):</label>
+                                <select id="fpEditZone" class="form-control" style="width:100%;"></select>
+                            </div>
+                            <div>
+                                <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ពណ៌តុពេលទំនេរ:</label>
+                                <select id="fpEditColor" class="form-control" style="width:100%;">
+                                    <option value="">🟢 បៃតងលំនាំដើម (Default)</option>
+                                    <option value="#0ea5e9">🔵 ខៀវទឹកសមុទ្រ (Cyan)</option>
+                                    <option value="#a855f7">🟣 ស្វាយ (VIP Purple)</option>
+                                    <option value="#ec4899">🌸 ផ្កាឈូក (Pink)</option>
+                                    <option value="#eab308">🟡 មាស (Gold)</option>
+                                </select>
+                            </div>
                         </div>
                         <div style="display:flex; gap:8px; margin-top:6px;">
                             <button type="button" class="btn btn-outline" style="flex:1;" onclick="document.getElementById('skmFpEditTableModal').style.display='none'">បោះបង់</button>
@@ -611,10 +901,15 @@
             document.body.appendChild(modal);
         }
 
+        const dim = getTableDimensions(tb);
         document.getElementById('fpEditId').value = tb.id;
         document.getElementById('fpEditName').value = tb.name || '';
         document.getElementById('fpEditShape').value = tb.shape || 'square';
         document.getElementById('fpEditSeats').value = tb.seats || 4;
+        document.getElementById('fpEditW').value = dim.w;
+        document.getElementById('fpEditH').value = dim.h;
+        document.getElementById('fpEditRot').value = String(dim.rot || 0);
+        document.getElementById('fpEditColor').value = tb.color || '';
         const zSel = document.getElementById('fpEditZone');
         if (zSel) {
             zSel.innerHTML = (fp.zones || ['ជាន់ទី ១']).map(z => `<option value="${esc(z)}">${esc(z)}</option>`).join('');
@@ -622,6 +917,13 @@
         }
         modal.style.display = 'flex';
         setTimeout(() => document.getElementById('fpEditName')?.focus(), 60);
+    };
+
+    window.onFpEditShapePreset = function() {
+        const sh = document.getElementById('fpEditShape')?.value || 'square';
+        const def = FP_SHAPE_DEFAULTS[sh] || FP_SHAPE_DEFAULTS.square;
+        document.getElementById('fpEditW').value = def.w;
+        document.getElementById('fpEditH').value = def.h;
     };
 
     window.saveEditFloorPlanTable = async function() {
@@ -639,17 +941,25 @@
         tb.name = newName;
         tb.shape = document.getElementById('fpEditShape')?.value || 'square';
         tb.seats = Math.max(1, parseInt(document.getElementById('fpEditSeats')?.value) || 4);
+        tb.w = Math.max(64, Math.min(440, parseInt(document.getElementById('fpEditW')?.value) || 112));
+        tb.h = Math.max(64, Math.min(340, parseInt(document.getElementById('fpEditH')?.value) || 96));
+        tb.rot = parseInt(document.getElementById('fpEditRot')?.value) || 0;
         tb.zone = document.getElementById('fpEditZone')?.value || tb.zone;
+        tb.color = document.getElementById('fpEditColor')?.value || '';
 
         document.getElementById('skmFpEditTableModal').style.display = 'none';
         window.renderFloorPlanUI();
         await persistSysSettings();
-        toast(`✅ បានកែសម្រួលតុ "${newName}" រួចរាល់!`);
+        toast(`✅ បានកែសម្រួលតុ "${newName}" (${tb.w}×${tb.h}px) រួចរាល់!`);
     };
 
     window.deleteFloorPlanTable = async function(tbId, ev) {
         if (ev) ev.stopPropagation();
         const fp = getFloorPlanData();
+        const tb = (fp.tables || []).find(t => t && t.id === tbId);
+        if (tb && findUnpaidInvoicesForTable(tb.name).length > 0) {
+            return toast(`⛔ តុ "${tb.name}" កំពុងមានភ្ញៀវ (វិក្កយបត្រមិនទាន់គិតលុយ)! សូមគិតលុយ ឬដូរតុសិន មុននឹងលុប។`, true);
+        }
         fp.tables = fp.tables.filter(t => t.id !== tbId);
         window.renderFloorPlanUI();
         await persistSysSettings();
@@ -736,7 +1046,6 @@
             setTimeout(() => { checkoutArea.style.boxShadow = ''; }, 1400);
         }
 
-        // Check if this table has unpaid/pending invoices
         const matchedInvs = findUnpaidInvoicesForTable(tbName);
         const cartItemsEl = document.getElementById('cartItems');
         let banner = document.getElementById('skmTableUnpaidBanner');
@@ -788,8 +1097,6 @@
         });
 
         const fpTables = getFloorPlanData().tables || [];
-        const selFrom = document.getElementById('skmMmSourceInv');
-        const selTo = document.getElementById('skmMmTargetTable');
 
         let modal = document.getElementById('skmMoveMergeModal');
         if (!modal) {
@@ -837,9 +1144,42 @@
         modal.style.display = 'flex';
     };
 
-    async function saveInvoicesAfterTableOp(msg) {
+    async function syncSingleOrderCloud(targetInv, deletedInvId = null) {
+        if (!window.supabaseClient || !navigator.onLine) return;
+        const br = getBranch();
+        try {
+            if (deletedInvId) {
+                await window.supabaseClient.from('pos_orders').delete().eq('id', String(deletedInvId)).eq('branch_id', br);
+            }
+            if (targetInv) {
+                const cleanItems = (Array.isArray(targetInv.items) ? targetInv.items : []).map(it => {
+                    if (!it || typeof it !== 'object') return it;
+                    const { image: _strip, ...rest } = it;
+                    return rest;
+                });
+                const tot = Number(targetInv.totalAmount ?? targetInv.total ?? 0);
+                const paid = targetInv.paidUsd != null ? Number(targetInv.paidUsd) : (targetInv.status === 'paid' ? tot : 0);
+                await window.supabaseClient.from('pos_orders').upsert({
+                    id: String(targetInv.id),
+                    branch_id: br,
+                    customer_name: String(targetInv.customerName || targetInv.customer || 'តុអាហារ'),
+                    customer_phone: String(targetInv.customerPhone || ''),
+                    total_amount: tot,
+                    paid_amount: paid,
+                    status: String(targetInv.status || 'unpaid'),
+                    seller: String(targetInv.seller || (window.activeUser?.fullName || window.activeUser?.username || 'POS')),
+                    order_data: cleanItems,
+                    note: String(targetInv.note || ''),
+                    timestamp: typeof targetInv.timestamp === 'number' ? targetInv.timestamp : Date.now()
+                }, { onConflict: 'id' });
+            }
+        } catch (e) {}
+    }
+
+    async function saveInvoicesAfterTableOp(msg, updatedInv = null, deletedInvId = null) {
         if (typeof window.saveInvoices === 'function') await window.saveInvoices();
         else if (typeof window.getBranchKey === 'function') localStorage.setItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices || []));
+        await syncSingleOrderCloud(updatedInv, deletedInvId);
         if (typeof window.renderUnpaid === 'function') window.renderUnpaid();
         window.renderFloorPlanUI();
         document.getElementById('skmMoveMergeModal').style.display = 'none';
@@ -856,7 +1196,10 @@
         inv.customerName = dstTbl;
         if (inv.customer) inv.customer = dstTbl;
         inv.note = String(inv.note || '').replace(/\[[^\]]+\]/g, '').trim() + ` [${dstTbl}] (ដូរពី ${oldName})`;
-        await saveInvoicesAfterTableOp(`🔄 បានដូរវិក្កយបត្រទៅ "${dstTbl}" រួចរាល់!`);
+        await saveInvoicesAfterTableOp(`🔄 បានដូរវិក្កយបត្រទៅ "${dstTbl}" រួចរាល់!`, inv, null);
+        if (typeof window.skmLogRestaurantAction === 'function') {
+            window.skmLogRestaurantAction('🔄 ដូរតុភ្ញៀវ', `${oldName} ➔ ${dstTbl}`, 1, `វិក្កយបត្រ #${inv.id}`);
+        }
     };
 
     window.executeMergeTable = async function() {
@@ -869,6 +1212,7 @@
         const dstList = findUnpaidInvoicesForTable(dstTbl).filter(i => (i.id || i.invoiceNo) !== (srcInv.id || srcInv.invoiceNo));
         const srcItems = Array.isArray(srcInv.items) ? srcInv.items : [];
         const srcTot = parseFloat(srcInv.totalAmount || srcInv.total || 0) || 0;
+        const oldName = srcInv.customerName || srcInv.customer || '';
 
         if (dstList.length > 0) {
             const targetInv = dstList[0];
@@ -876,11 +1220,15 @@
             targetInv.totalAmount = Number(((parseFloat(targetInv.totalAmount || targetInv.total || 0) || 0) + srcTot).toFixed(2));
             targetInv.total = targetInv.totalAmount;
             window.invoices = (window.invoices || []).filter(i => i !== srcInv);
-            await saveInvoicesAfterTableOp(`🔀 បានបូកបញ្ចូលវិក្កយបត្រចូល "${dstTbl}" ($${targetInv.totalAmount.toFixed(2)})!`);
+            await saveInvoicesAfterTableOp(`🔀 បានបូកបញ្ចូលវិក្កយបត្រចូល "${dstTbl}" ($${targetInv.totalAmount.toFixed(2)})!`, targetInv, srcInv.id);
+            if (typeof window.skmLogRestaurantAction === 'function') {
+                window.skmLogRestaurantAction('🔀 បូកតុបញ្ចូលគ្នា', `${oldName} + ${dstTbl}`, srcItems.length || 1, `សរុបថ្មី $${targetInv.totalAmount.toFixed(2)}`);
+            }
         } else {
             srcInv.customerName = dstTbl;
             if (srcInv.customer) srcInv.customer = dstTbl;
-            await saveInvoicesAfterTableOp(`🔄 បានផ្ទេរវិក្កយបត្រទៅ "${dstTbl}"!`);
+            srcInv.note = String(srcInv.note || '').replace(/\[[^\]]+\]/g, '').trim() + ` [${dstTbl}]`;
+            await saveInvoicesAfterTableOp(`🔄 បានផ្ទេរវិក្កយបត្រទៅ "${dstTbl}"!`, srcInv, null);
         }
     };
 
@@ -915,61 +1263,199 @@
         if (addForm) addForm.style.display = fpEditMode ? 'flex' : 'none';
         if (hint) hint.style.display = fpEditMode ? 'inline' : 'none';
 
+        const zc = getZoneCanvasCfg(fp, fpActiveZone);
+        canvas.style.width = zc.width + 'px';
+        canvas.style.height = zc.height + 'px';
+        if (zc.bgImage) {
+            canvas.style.backgroundColor = 'rgba(15,23,42,0.72)';
+            canvas.style.backgroundImage = `linear-gradient(rgba(15,23,42,0.45), rgba(15,23,42,0.45)), url("${zc.bgImage.replace(/"/g, '')}")`;
+            canvas.style.backgroundSize = 'cover';
+            canvas.style.backgroundPosition = 'center';
+        } else if (zc.bgStyle === 'tiles') {
+            canvas.style.backgroundColor = 'rgba(15,23,42,0.62)';
+            canvas.style.backgroundImage = 'linear-gradient(to right, rgba(148,163,184,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.14) 1px, transparent 1px)';
+            canvas.style.backgroundSize = '40px 40px';
+        } else if (zc.bgStyle === 'wood') {
+            canvas.style.backgroundColor = '#271a12';
+            canvas.style.backgroundImage = 'repeating-linear-gradient(0deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 2px, transparent 2px, transparent 28px)';
+            canvas.style.backgroundSize = '100% 28px';
+        } else if (zc.bgStyle === 'clean') {
+            canvas.style.backgroundColor = 'rgba(15,23,42,0.68)';
+            canvas.style.backgroundImage = 'none';
+        } else {
+            canvas.style.backgroundColor = 'rgba(15,23,42,0.55)';
+            canvas.style.backgroundImage = 'radial-gradient(rgba(148,163,184,0.22) 1px, transparent 1px)';
+            canvas.style.backgroundSize = '22px 22px';
+        }
+
         const occMap = getTableOccupiedMap();
-        const zoneTables = fp.tables.filter(t => t.zone === fpActiveZone);
-        if (zoneTables.length === 0) {
-            canvas.innerHTML = '<div style="text-align:center; padding-top:160px; color:var(--text-muted); font-size:14px;">មិនទាន់មានតុក្នុងជាន់នេះទេ។ ចុច «✏️ រៀបចំប្លង់» ដើម្បីបន្ថែមតុ!</div>';
+        const zoneTables = fp.tables.filter(t => t && t.zone === fpActiveZone);
+        const zoneDecor = (fp.decor || []).filter(d => d && d.zone === fpActiveZone);
+
+        if (zoneTables.length === 0 && zoneDecor.length === 0) {
+            canvas.innerHTML = '<div style="text-align:center; padding-top:160px; color:var(--text-muted); font-size:14px;">មិនទាន់មានតុក្នុងជាន់នេះទេ។ ចុច «✏️ រៀបចំប្លង់» ដើម្បីបន្ថែមតុ ឬធាតុប្លង់!</div>';
             return;
         }
 
-        canvas.innerHTML = zoneTables.map(t => {
-            const occ = occMap[String(t.name).toLowerCase()];
-            const isRound = t.shape === 'round';
-            const bg = occ ? 'linear-gradient(135deg, rgba(245,158,11,0.28), rgba(239,68,68,0.25))' : 'linear-gradient(135deg, rgba(16,185,129,0.22), rgba(6,182,212,0.18))';
-            const border = occ ? '#f59e0b' : '#10b981';
+        const decorHtml = zoneDecor.map(d => {
+            const dw = Math.max(20, parseInt(d.w) || 120);
+            const dh = Math.max(14, parseInt(d.h) || 40);
+            const drot = Number(d.rot || 0) || 0;
+            const isThinWall = d.kind === 'wall' && dh <= 28;
+            const dIdEsc = esc(d.id);
+            const labelPart = !isThinWall
+                ? `<span style="font-size:11.5px; font-weight:800; color:#e2e8f0; text-shadow:0 1px 3px rgba(0,0,0,0.7); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(d.name || '')}</span>`
+                : '';
+            const decControls = fpEditMode
+                ? `<button type="button" title="កែឈ្មោះ" onclick="window.editFloorPlanDecorLabel('${dIdEsc}', event)" style="position:absolute; top:-9px; left:-9px; width:20px; height:20px; border-radius:50%; border:none; background:#0ea5e9; color:#fff; font-size:10px; cursor:pointer;">✏️</button>` +
+                  `<button type="button" title="បង្វិល 45°" onclick="window.rotateFloorPlanItem('decor','${dIdEsc}', event)" style="position:absolute; top:-9px; left:15px; width:20px; height:20px; border-radius:50%; border:none; background:#8b5cf6; color:#fff; font-size:10px; cursor:pointer;">🔄</button>` +
+                  `<button type="button" title="លុប" onclick="window.deleteFloorPlanDecor('${dIdEsc}', event)" style="position:absolute; top:-9px; right:-9px; width:20px; height:20px; border-radius:50%; border:none; background:#ef4444; color:#fff; font-size:10px; cursor:pointer;">✕</button>` +
+                  `<div class="skm-fp-resize-handle" data-kind="decor" data-ref="${dIdEsc}" title="អូសដើម្បីពង្រីក/បង្រួមទំហំ" style="position:absolute; bottom:-7px; right:-7px; width:18px; height:18px; border-radius:4px; background:#f59e0b; color:#0f172a; font-size:11px; font-weight:900; display:flex; align-items:center; justify-content:center; cursor:nwse-resize; box-shadow:0 2px 5px rgba(0,0,0,0.4);">↘</div>`
+                : '';
             return `
-                <div class="skm-fp-node" data-tbid="${esc(t.id)}"
-                     style="position:absolute; left:${t.x || 20}px; top:${t.y || 20}px; width:116px; height:${isRound ? '116px' : '96px'}; border-radius:${isRound ? '50%' : '16px'}; background:${bg}; border:2px solid ${border}; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:8px; cursor:${fpEditMode ? 'grab' : 'pointer'}; user-select:none; box-shadow:0 8px 20px rgba(0,0,0,0.28); transition:box-shadow 0.2s;"
-                     onclick="window.selectFloorPlanTable('${esc(t.name)}')">
-                    ${fpEditMode ? `<button type="button" title="កែឈ្មោះ / រាង / កៅអី" onclick="window.openEditFloorPlanTableModal('${esc(t.id)}', event)" style="position:absolute; top:-8px; left:-8px; width:24px; height:24px; border-radius:50%; border:none; background:#0ea5e9; color:#fff; font-size:11px; font-weight:900; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,0.35);">✏️</button><button type="button" title="លុបតុ" onclick="window.deleteFloorPlanTable('${esc(t.id)}', event)" style="position:absolute; top:-8px; right:-8px; width:24px; height:24px; border-radius:50%; border:none; background:#ef4444; color:#fff; font-size:11px; font-weight:900; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,0.35);">✕</button>` : ''}
-                    <div style="font-weight:900; font-size:14px; color:#fff; text-shadow:0 1px 4px rgba(0,0,0,0.6);">${esc(t.name)}</div>
-                    <div style="font-size:11px; color:#e2e8f0; margin-top:2px;">🪑 ${t.seats || 4} កៅអី</div>
-                    ${occ
-                        ? `<div style="font-size:11px; font-weight:900; color:#fde047; background:rgba(0,0,0,0.45); padding:1px 7px; border-radius:999px; margin-top:3px;">$${occ.total.toFixed(2)}</div>`
-                        : `<div style="font-size:10px; font-weight:800; color:#34d399; margin-top:2px;">ទំនេរ</div>`}
+                <div class="skm-fp-decor" data-decid="${dIdEsc}"
+                     style="position:absolute; left:${d.x || 20}px; top:${d.y || 20}px; width:${dw}px; height:${dh}px; transform:rotate(${drot}deg); border-radius:8px; background:${d.bg || 'rgba(148,163,184,0.28)'}; border:1.5px solid ${d.border || '#94a3b8'}; display:flex; align-items:center; justify-content:center; text-align:center; padding:2px 6px; user-select:none; pointer-events:${fpEditMode ? 'auto' : 'none'}; cursor:${fpEditMode ? 'grab' : 'default'}; z-index:2; box-sizing:border-box;">
+                    ${labelPart}${decControls}
                 </div>`;
         }).join('');
 
+        const tablesHtml = zoneTables.map(t => {
+            const occ = occMap[String(t.name).toLowerCase()];
+            const dim = getTableDimensions(t);
+            const isRoom = t.shape === 'room';
+            const customBorder = t.color || '#10b981';
+            const bg = occ
+                ? 'linear-gradient(135deg, rgba(245,158,11,0.34), rgba(239,68,68,0.28))'
+                : (t.color
+                    ? `linear-gradient(135deg, ${t.color}40, rgba(15,23,42,0.55))`
+                    : 'linear-gradient(135deg, rgba(16,185,129,0.24), rgba(6,182,212,0.18))');
+            const borderColor = occ ? '#f59e0b' : customBorder;
+            const borderStyle = isRoom ? `2.5px dashed ${borderColor}` : `2px solid ${borderColor}`;
+            const tIdEsc = esc(t.id);
+            const tNameEsc = esc(t.name);
+            const tbControls = fpEditMode
+                ? `<button type="button" title="កែឈ្មោះ / រូបរាង / ទំហំ / ពណ៌" onclick="window.openEditFloorPlanTableModal('${tIdEsc}', event)" style="position:absolute; top:-9px; left:-9px; width:24px; height:24px; border-radius:50%; border:none; background:#0ea5e9; color:#fff; font-size:11px; font-weight:900; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,0.4);">✏️</button>` +
+                  `<button type="button" title="បង្វិលតុ 45°" onclick="window.rotateFloorPlanItem('table','${tIdEsc}', event)" style="position:absolute; top:-9px; left:19px; width:22px; height:22px; border-radius:50%; border:none; background:#8b5cf6; color:#fff; font-size:10px; font-weight:900; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,0.4);">🔄</button>` +
+                  `<button type="button" title="លុបតុ" onclick="window.deleteFloorPlanTable('${tIdEsc}', event)" style="position:absolute; top:-9px; right:-9px; width:24px; height:24px; border-radius:50%; border:none; background:#ef4444; color:#fff; font-size:11px; font-weight:900; cursor:pointer; box-shadow:0 2px 6px rgba(0,0,0,0.4);">✕</button>` +
+                  `<div class="skm-fp-resize-handle" data-kind="table" data-ref="${tIdEsc}" title="អូសដើម្បីពង្រីក/បង្រួមទំហំតុ" style="position:absolute; bottom:-7px; right:-7px; width:20px; height:20px; border-radius:5px; background:#f59e0b; color:#0f172a; font-size:12px; font-weight:900; display:flex; align-items:center; justify-content:center; cursor:nwse-resize; box-shadow:0 2px 6px rgba(0,0,0,0.45);">↘</div>`
+                : '';
+            let sitMetaHtml = '';
+            if (occ) {
+                const openObj = findUnpaidInvoicesForTable(t.name)[0];
+                if (openObj) {
+                    const elMin = Math.max(1, Math.floor((Date.now() - Number(openObj.timestamp || Date.now())) / 60000));
+                    const hrs = Math.floor(elMin / 60);
+                    const tTxt = hrs > 0 ? `${hrs}ម៉ ${elMin % 60}ន` : `${elMin}នាទី`;
+                    const pTxt = openObj.guestCount ? ` • 👥${openObj.guestCount}` : '';
+                    sitMetaHtml = `<div style="font-size:9.5px; font-weight:800; color:#fed7aa; margin-top:2px;">⏱️ ${tTxt}${pTxt}</div>`;
+                }
+            }
+            const statusLine = occ
+                ? `<div style="font-size:10.5px; font-weight:900; color:#fde047; background:rgba(0,0,0,0.5); padding:1px 7px; border-radius:999px; margin-top:2px;">$${occ.total.toFixed(2)}</div>${sitMetaHtml}`
+                : `<div style="font-size:10px; font-weight:800; color:#34d399; margin-top:1px;">${fpEditMode ? (dim.w + '×' + dim.h) : 'ទំនេរ'}</div>`;
+            return `
+                <div class="skm-fp-node" data-tbid="${tIdEsc}"
+                     style="position:absolute; left:${t.x || 20}px; top:${t.y || 20}px; width:${dim.w}px; height:${dim.h}px; transform:rotate(${dim.rot}deg); border-radius:${dim.radius}; background:${bg}; border:${borderStyle}; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:6px; cursor:${fpEditMode ? 'grab' : 'pointer'}; user-select:none; box-shadow:0 8px 20px rgba(0,0,0,0.3); z-index:5; box-sizing:border-box;"
+                     onclick="window.selectFloorPlanTable('${tNameEsc}')">
+                    ${tbControls}
+                    <div style="transform:rotate(${-dim.rot}deg); pointer-events:none; display:flex; flex-direction:column; align-items:center;">
+                        <div style="font-weight:900; font-size:${dim.w < 92 ? '12px' : '14px'}; color:#fff; text-shadow:0 1px 4px rgba(0,0,0,0.65); line-height:1.2;">${tNameEsc}</div>
+                        <div style="font-size:10.5px; color:#e2e8f0; margin-top:2px;">🪑 ${t.seats || 4}</div>
+                        ${statusLine}
+                    </div>
+                </div>`;
+        }).join('');
+
+        canvas.innerHTML = decorHtml + tablesHtml;
+        if (window._fpZoomScale && window._fpZoomScale !== 1) window.setFloorPlanZoom(window._fpZoomScale);
+
         if (fpEditMode) {
-            canvas.querySelectorAll('.skm-fp-node').forEach(node => {
-                node.addEventListener('pointerdown', (e) => {
+            const bindDragAndResize = (el, kind, id) => {
+                el.addEventListener('pointerdown', (e) => {
                     if (e.target.tagName === 'BUTTON') return;
-                    fpDraggingId = node.getAttribute('data-tbid');
-                    const rect = node.getBoundingClientRect();
-                    fpDragOffset = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-                    node.setPointerCapture(e.pointerId);
-                    node.style.cursor = 'grabbing';
+                    const isResize = e.target.classList.contains('skm-fp-resize-handle');
+                    const arr = kind === 'decor' ? (fp.decor || []) : (fp.tables || []);
+                    const obj = arr.find(x => x && x.id === id);
+                    if (!obj) return;
+                    const curW = kind === 'decor' ? (parseInt(obj.w) || 120) : getTableDimensions(obj).w;
+                    const curH = kind === 'decor' ? (parseInt(obj.h) || 40) : getTableDimensions(obj).h;
+                    fpDragging = {
+                        kind, id,
+                        mode: isResize ? 'resize' : 'move',
+                        startX: e.clientX, startY: e.clientY,
+                        origX: parseInt(obj.x) || 20, origY: parseInt(obj.y) || 20,
+                        origW: curW, origH: curH
+                    };
+                    el.setPointerCapture(e.pointerId);
+                    if (!isResize) el.style.cursor = 'grabbing';
+                    e.stopPropagation();
                 });
-                node.addEventListener('pointermove', (e) => {
-                    if (!fpDraggingId || fpDraggingId !== node.getAttribute('data-tbid')) return;
-                    const cRect = canvas.getBoundingClientRect();
-                    const nx = Math.max(8, Math.round((e.clientX - cRect.left + canvas.scrollLeft - fpDragOffset.x) / 10) * 10);
-                    const ny = Math.max(8, Math.round((e.clientY - cRect.top + canvas.scrollTop - fpDragOffset.y) / 10) * 10);
-                    node.style.left = nx + 'px';
-                    node.style.top = ny + 'px';
-                    const tb = fp.tables.find(t => t.id === fpDraggingId);
-                    if (tb) { tb.x = nx; tb.y = ny; }
-                });
-                node.addEventListener('pointerup', () => {
-                    if (fpDraggingId) {
-                        fpDraggingId = null;
-                        node.style.cursor = 'grab';
+
+                el.addEventListener('pointermove', (e) => {
+                    if (!fpDragging || fpDragging.id !== id || fpDragging.kind !== kind) return;
+                    const arr = kind === 'decor' ? (fp.decor || []) : (fp.tables || []);
+                    const obj = arr.find(x => x && x.id === id);
+                    if (!obj) return;
+                    const zScale = Number(window._fpZoomScale || 1) || 1;
+                    const dx = (e.clientX - fpDragging.startX) / zScale;
+                    const dy = (e.clientY - fpDragging.startY) / zScale;
+                    if (fpDragging.mode === 'move') {
+                        const nx = Math.max(6, Math.round((fpDragging.origX + dx) / 10) * 10);
+                        const ny = Math.max(6, Math.round((fpDragging.origY + dy) / 10) * 10);
+                        obj.x = nx; obj.y = ny;
+                        el.style.left = nx + 'px';
+                        el.style.top = ny + 'px';
+                    } else {
+                        const minW = kind === 'decor' ? 24 : 64;
+                        const minH = kind === 'decor' ? 14 : 64;
+                        const maxW = kind === 'decor' ? 900 : 440;
+                        const maxH = kind === 'decor' ? 600 : 340;
+                        let nw = Math.max(minW, Math.min(maxW, Math.round((fpDragging.origW + dx) / 10) * 10));
+                        let nh = Math.max(minH, Math.min(maxH, Math.round((fpDragging.origH + dy) / 10) * 10));
+                        if (kind === 'table' && obj.shape === 'round') {
+                            const side = Math.max(nw, nh);
+                            nw = side; nh = side;
+                        }
+                        obj.w = nw; obj.h = nh;
+                        el.style.width = nw + 'px';
+                        el.style.height = nh + 'px';
                     }
                 });
-            });
+
+                el.addEventListener('pointerup', () => {
+                    if (fpDragging && fpDragging.id === id) {
+                        const wasResize = fpDragging.mode === 'resize';
+                        fpDragging = null;
+                        el.style.cursor = 'grab';
+                        if (wasResize) window.renderFloorPlanUI();
+                    }
+                });
+            };
+
+            canvas.querySelectorAll('.skm-fp-node').forEach(node => bindDragAndResize(node, 'table', node.getAttribute('data-tbid')));
+            canvas.querySelectorAll('.skm-fp-decor').forEach(node => bindDragAndResize(node, 'decor', node.getAttribute('data-decid')));
         }
     };
 
+    window._fpZoomScale = 1;
+    window.setFloorPlanZoom = function(mode) {
+        const canvas = document.getElementById('skmFpCanvas');
+        const wrap = document.getElementById('skmFpCanvasWrap');
+        if (!canvas || !wrap) return;
+        let z = 1;
+        if (mode === 'fit') {
+            const cW = parseFloat(canvas.style.width) || 920;
+            const wW = Math.max(280, wrap.clientWidth - 8);
+            z = Math.min(1, Math.max(0.45, Number((wW / cW).toFixed(2))));
+        } else {
+            z = Math.min(1.25, Math.max(0.45, parseFloat(mode) || 1));
+        }
+        window._fpZoomScale = z;
+        canvas.style.transformOrigin = 'top left';
+        canvas.style.transform = `scale(${z})`;
+        const lbl = document.getElementById('skmFpZoomLbl');
+        if (lbl) lbl.textContent = Math.round(z * 100) + '%';
+    };
     window._setFpZone = function(z) { fpActiveZone = z; window.renderFloorPlanUI(); };
     window.refreshFloorPlanStatus = function() {
         const m = document.getElementById('skmFloorPlanModal');
@@ -1327,10 +1813,6 @@
         };
         window.renderShiftModalUI();
         window.syncAdvancedPosButtons();
-        hookCheckoutAndStockInKitchenPrint();
-        hookCancelDeleteGuardsAndAlerts();
-        hookCartDeltaDisplay();
-        setTimeout(() => { hookCheckoutAndStockInKitchenPrint(); hookCancelDeleteGuardsAndAlerts(); hookCartDeltaDisplay(); }, 1200);
         await persistSysSettings();
         toast(`✅ បានបើកវេនលក់ដោយ ${cashier} (ដើមគ្រា $${openingUsd.toFixed(2)})!`);
     };
@@ -1863,7 +2345,7 @@
                 const snapCart = Array.isArray(window.cart) ? window.cart.map(c => Object.assign({}, c)) : [];
                 const tblVal = document.getElementById('posTableSelect')?.value || document.getElementById('posCustomerName')?.value || '';
                 const res = await _origPay.apply(this, arguments);
-                if (snapCart.length > 0) {
+                if (snapCart.length > 0 && !(window.isDineInOpenBillEnabled && window.isDineInOpenBillEnabled() && window.diActiveTableName)) {
                     setTimeout(() => window.dispatchToKitchenPrinters('order', snapCart, { tableLabel: tblVal }), 220);
                 }
                 return res;
@@ -1871,29 +2353,7 @@
             window.processCheckoutPaid.__skmKitchenHooked = true;
         }
 
-        // Hook B: When saving/updating a product in Inventory (saveProduct) -> dispatch stock-in slip to kitchen if qty increased
-        if (typeof window.saveProduct === 'function' && !window.saveProduct.__skmKitchenHooked) {
-            const _origSaveP = window.saveProduct;
-            window.saveProduct = async function() {
-                const editId = document.getElementById('pId')?.value || '';
-                const pName = document.getElementById('pName')?.value || '';
-                const newQty = parseInt(document.getElementById('pQty')?.value) || 0;
-                const oldProd = editId ? (window.inventory || []).find(p => p && String(p.id) === String(editId)) : null;
-                const prevQty = oldProd ? (parseInt(oldProd.qty) || 0) : 0;
-                const addedQty = editId ? Math.max(0, newQty - prevQty) : newQty;
-
-                const res = await _origSaveP.apply(this, arguments);
-                if (addedQty > 0 && pName) {
-                    setTimeout(() => {
-                        window.dispatchToKitchenPrinters('stock_in', [{ name: pName, cartQty: addedQty }], {
-                            tableLabel: editId ? 'បន្ថែមស្តុក (Restock)' : 'ទំនិញថ្មី (New Stock)'
-                        });
-                    }, 250);
-                }
-                return res;
-            };
-            window.saveProduct.__skmKitchenHooked = true;
-        }
+        // Kitchen orders are dispatched cleanly via Restaurant Open Table Bill or Counter Checkout!
     }
 
 
@@ -2044,6 +2504,14 @@
         if (typeof window.clearCart === 'function' && !window.clearCart.__skmGuardHooked) {
             const _origClear = window.clearCart;
             window.clearCart = function() {
+                // In Dine-In Open Bill mode, items in window.cart are UNSENT drafts — clear freely without password or kitchen cancel slip!
+                if (typeof window.isDineInOpenBillEnabled === 'function' && window.isDineInOpenBillEnabled() && window.diActiveTableName) {
+                    window.cart = [];
+                    if (typeof window.renderCart === 'function') window.renderCart();
+                    if (typeof window.renderDineInCartPanel === 'function') window.renderDineInCartPanel();
+                    toast('🗑️ បានសម្អាតមុខថ្មីដែលមិនទាន់បញ្ជូន!');
+                    return;
+                }
                 const items = Array.isArray(window.cart) ? window.cart.map(c => Object.assign({}, c)) : [];
                 if (items.length === 0) return _origClear.apply(this, arguments);
                 const tbl = document.getElementById('posTableSelect')?.value || document.getElementById('posCustomerName')?.value || '';
@@ -2074,6 +2542,9 @@
                     `វិក្កយបត្រ #${tbl} — បញ្ចូលលេខកូដដើម្បីលុប និងផ្ញើដំណឹងទៅផ្ទះបាយ៖`,
                     async () => {
                         await _origDelInv.call(window, invId);
+                        if (typeof window.skmLogRestaurantAction === 'function') {
+                            window.skmLogRestaurantAction('🗑️ លុបវិក្កយបត្រ', `#${tbl}`, items.length || 1, `តម្លៃ $${Number(inv?.totalAmount || 0).toFixed(2)}`);
+                        }
                         window.notifyKitchenCancelledOrder(`លុបវិក្កយបត្រ #${tbl}`, items, tbl);
                     }
                 );
@@ -2145,98 +2616,12 @@
         }
     }
 
-
-    // =========================================================
-    // 11. CART QTY DELTA TRACKER & KITCHEN REDUCTION NOTICE
-    // Shows exact (+N / -N) delta when customer adds or removes items before checkout
-    // Sends a clean reduction slip to kitchen if items were reduced/removed after order
-    // Zero extra Supabase Egress!
-    // =========================================================
-    const cartPrevQtySnapshot = {};
-
-    function syncCartQtyDeltaAndAlerts() {
-        const curCart = Array.isArray(window.cart) ? window.cart : [];
-        const activeIds = new Set();
-        const tblVal = document.getElementById('posTableSelect')?.value || document.getElementById('posCustomerName')?.value || '';
-
-        curCart.forEach(item => {
-            if (!item || item.id == null) return;
-            const key = String(item.id);
-            activeIds.add(key);
-            const curQ = Math.max(0, parseInt(item.cartQty ?? item.qty ?? 1) || 0);
-            if (!(key in cartPrevQtySnapshot)) {
-                cartPrevQtySnapshot[key] = curQ;
-                item._qtyDeltaLabel = '';
-            } else {
-                const prevQ = cartPrevQtySnapshot[key];
-                const diff = curQ - prevQ;
-                if (diff > 0) {
-                    item._qtyDeltaLabel = `+${diff} ថែម (ដើម ${prevQ})`;
-                } else if (diff < 0) {
-                    item._qtyDeltaLabel = `${diff} ដក (ដើម ${prevQ})`;
-                    const sys = window.sysSettings || {};
-                    if (sys.toggleMultiPrinter && typeof window.dispatchToKitchenPrinters === 'function') {
-                        window.dispatchToKitchenPrinters('cancel', [{
-                            id: item.id,
-                            name: `${item.baseName || item.name} (ដកចំនួន ${Math.abs(diff)})`,
-                            cartQty: Math.abs(diff)
-                        }], { tableLabel: tblVal, noteText: `ដកចំនួនពី ${prevQ} ទៅ ${curQ}` });
-                    }
-                }
-                cartPrevQtySnapshot[key] = curQ;
-            }
-        });
-
-        // Clean removed cart items & notify kitchen if removed
-        Object.keys(cartPrevQtySnapshot).forEach(key => {
-            if (!activeIds.has(key)) {
-                const prevQ = cartPrevQtySnapshot[key];
-                delete cartPrevQtySnapshot[key];
-                if (prevQ > 0) {
-                    const sys = window.sysSettings || {};
-                    if (sys.toggleMultiPrinter && typeof window.dispatchToKitchenPrinters === 'function') {
-                        window.dispatchToKitchenPrinters('cancel', [{
-                            id: key,
-                            name: `លុបមុខទំនិញចេញពីកន្ត្រក (ID: ${key})`,
-                            cartQty: prevQ
-                        }], { tableLabel: tblVal, noteText: `ដកចេញទាំងអស់ (${prevQ})` });
-                    }
-                }
-            }
-        });
-
-        // Render clean badge inside #cartItems without touching stock quantities
-        const cartBox = document.getElementById('cartItems');
-        if (!cartBox) return;
-        curCart.forEach(item => {
-            if (!item || !item._qtyDeltaLabel) return;
-            const targetRow = cartBox.querySelector(`[data-cart-id="${CSS.escape(String(item.id))}"]`)
-                || Array.from(cartBox.children).find(el => el.textContent && el.textContent.includes(String(item.baseName || item.name || '').slice(0, 12)));
-            if (targetRow && !targetRow.querySelector('.skm-qty-delta-badge')) {
-                const badge = document.createElement('span');
-                badge.className = 'skm-qty-delta-badge';
-                const isAdd = item._qtyDeltaLabel.startsWith('+');
-                badge.style.cssText = `margin-left:6px; padding:1px 7px; border-radius:999px; font-size:10.5px; font-weight:800; background:${isAdd ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)'}; color:${isAdd ? '#10b981' : '#ef4444'};`;
-                badge.textContent = item._qtyDeltaLabel;
-                targetRow.appendChild(badge);
-            }
-        });
-    }
-
-    function hookCartDeltaDisplay() {
-        if (typeof window.renderCart === 'function' && !window.renderCart.__skmDeltaHooked) {
-            const _origRenderCart = window.renderCart;
-            window.renderCart = function() {
-                const r = _origRenderCart.apply(this, arguments);
-                setTimeout(syncCartQtyDeltaAndAlerts, 25);
-                return r;
-            };
-            window.renderCart.__skmDeltaHooked = true;
-        }
-    }
-
     function bootAdvancedSuite() {
         window.syncAdvancedPosButtons();
+        hookCheckoutAndStockInKitchenPrint();
+        hookCancelDeleteGuardsAndAlerts();
+        setTimeout(() => { hookCheckoutAndStockInKitchenPrint(); hookCancelDeleteGuardsAndAlerts(); }, 1200);
+        setTimeout(() => { hookCheckoutAndStockInKitchenPrint(); hookCancelDeleteGuardsAndAlerts(); }, 3000);
         if (typeof window.syncProErpButtons === 'function' && !window.syncProErpButtons.__skmAdvHooked) {
             const origSync = window.syncProErpButtons;
             window.syncProErpButtons = function() {
@@ -2257,4 +2642,2345 @@
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => setTimeout(bootAdvancedSuite, 280));
     else setTimeout(bootAdvancedSuite, 280);
+})();
+
+// ============================================================================
+// EMBEDDED STANDALONE MODULE: RESTAURANT PRO ENGINE v2.2 (Full Multi-Device + Native Logs)
+// ============================================================================
+(function() {
+    'use strict';
+
+// =========================================================================
+    // SKM POS — RESTAURANT PRO ENGINE v2.2 (Full Multi-Device Sync + Native History Log + Pax/Rush/Comp) (Dine-In Open Table Bill + Hybrid Stock
+    //           + Sold Out 86 + Return Unopened Drinks + Weight/Market Price
+    //           + Quick Kitchen Tags + Split Bill / Move Item + VIP Timer / Extras / Service Charge)
+    // Independent from Admin Settings Tab 9 (0 changes to admin_settings.html)
+    // Zero extra Supabase Egress (Config stored in localStorage per branch + JSON Backup/Restore)
+    // =========================================================================
+    if (window.__SKM_DINEIN_TABLE_TABS_LOADED__) return;
+    window.__SKM_DINEIN_TABLE_TABS_LOADED__ = true;
+
+    const diGetBranch = () => window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+    const diEsc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const diToast = (msg, err = false) => {
+        if (typeof window.showToast === 'function') window.showToast(msg, err);
+        else if (typeof window.ksMsg === 'function') window.ksMsg(msg, err ? 'បរាជ័យ' : 'ជូនដំណឹង');
+    };
+    const diIsMgrOrAdmin = () => {
+        const r = String(window.currentRole || window.activeUser?.role || '').toLowerCase();
+        return r === 'admin' || r === 'manager';
+    };
+
+    const DI_ENABLED_KEY = () => `ks2_${diGetBranch()}_dinein_open_bill_mode`;
+    const DI_TICKET_LOG_KEY = () => `ks2_${diGetBranch()}_dinein_kitchen_tickets`;
+    const DI_CFG_KEY = () => `ks2_${diGetBranch()}_dinein_restaurant_cfg_v2`;
+
+    const DEFAULT_RESTAURANT_CFG = {
+        stockMode: 'all_except_drinks', // 'all_except_drinks' | 'by_category' | 'tracked_all'
+        unlimitedCategories: 'ម្ហូប, អាហារ, មីហឹរ, បាយ, ស៊ុប, សម្ល, ក្លែម, អាំង, ឆា, កាហ្វេ, តែ, Food, Meal, Noodle, Soup, Coffee, Tea, Seafood',
+        trackedDrinkCategories: 'ភេសជ្ជៈ, ស្រាបៀរ, ទឹកសុទ្ធ, ទឹកក្រូច, ស្រា, Beer, Drink, Drinks, Beverage, Water, Can, Bottle, Retail',
+        unlimitedItemIds: [],
+        soldOutIds: [],
+        quickKitchenTags: 'អត់ប៊ីចេង, ហឹរតិច, មិនហឹរ, ហឹរខ្លាំង, ធ្វើមុន, ខ្ចប់ទៅផ្ទះ, អត់ខ្ទឹម, អត់បន្លែ',
+        quickExtrasList: '🧊 ទឹកកក ១ ធុង:1.00, 🧻 កន្សែងត្រជាក់:0.25, 🍚 បាយស ១ ចាន:0.50, 🥤 ទឹកសុទ្ធ:0.50',
+        vipKeywords: 'VIP, KTV, បន្ទប់',
+        vipHourlyRate: 5.00,
+        vipRounding: '15min', // '15min' | 'hour_up' | 'exact'
+        defaultServiceChargePct: 0,
+        requirePwForDrinkReturn: false
+    };
+
+    function diLoadCfg() {
+        try {
+            const raw = localStorage.getItem(DI_CFG_KEY());
+            const localObj = raw ? JSON.parse(raw) : {};
+            const cloudObj = (window.sysSettings && window.sysSettings.restaurantProCfg && typeof window.sysSettings.restaurantProCfg === 'object')
+                ? window.sysSettings.restaurantProCfg
+                : null;
+            if (cloudObj && Number(cloudObj._updatedAt || 0) >= Number(localObj._updatedAt || 0)) {
+                return Object.assign({}, DEFAULT_RESTAURANT_CFG, localObj, cloudObj);
+            }
+            return Object.assign({}, DEFAULT_RESTAURANT_CFG, localObj);
+        } catch (e) {
+            return Object.assign({}, DEFAULT_RESTAURANT_CFG);
+        }
+    }
+
+    function diSaveCfg(nextCfg, syncCloud = true) {
+        const stamped = Object.assign({}, nextCfg, { _updatedAt: Date.now() });
+        try { localStorage.setItem(DI_CFG_KEY(), JSON.stringify(stamped)); } catch (e) {}
+        if (syncCloud) {
+            try {
+                if (!window.sysSettings) window.sysSettings = {};
+                window.sysSettings.restaurantProCfg = stamped;
+                if (typeof window.getBranchKey === 'function') {
+                    localStorage.setItem(window.getBranchKey('sys_settings'), JSON.stringify(window.sysSettings));
+                }
+                if (typeof window.saveData === 'function') {
+                    window.saveData(window.userAccounts);
+                }
+            } catch (e) {}
+        }
+    }
+
+    // Native POS Activity Log helper (matches main.js window.logAction + ks2_${br}_hist_pro!)
+    window.skmLogRestaurantAction = function(type, itemName, qty, note) {
+        try {
+            const q = Number(qty || 1);
+            if (typeof window.logAction === 'function') {
+                window.logAction(String(type), String(itemName || '-'), q, String(note || ''), window.activeUser);
+                if (typeof window.renderHistory === 'function') window.renderHistory();
+                return;
+            }
+            const br = diGetBranch();
+            const hKey = `ks2_${br}_hist_pro`;
+            if (!Array.isArray(window.historyLog)) {
+                try { window.historyLog = JSON.parse(localStorage.getItem(hKey) || '[]'); } catch (e) { window.historyLog = []; }
+            }
+            const actor = window.activeUser ? (window.activeUser.fullName || window.activeUser.username) : 'POS';
+            window.historyLog.unshift({
+                id: Date.now(),
+                date: new Date().toLocaleString('km-KH'),
+                type: String(type),
+                itemName: String(itemName || '-'),
+                qty: q,
+                note: `${note ? note + ' ' : ''}(${actor})`
+            });
+            if (window.historyLog.length > 500) window.historyLog.pop();
+            localStorage.setItem(hKey, JSON.stringify(window.historyLog));
+            if (typeof window.renderHistory === 'function') window.renderHistory();
+        } catch (e) {}
+    };
+
+    // Cash Drawer Kick Helper (for Cash Settlement)
+    async function diKickCashDrawer() {
+        try {
+            const sys = window.sysSettings || {};
+            if (sys.toggleOpenCashDrawer === false) return;
+            const depts = Array.isArray(sys.deptPrinters) ? sys.deptPrinters : [];
+            const cashierP = depts.find(p => p && p.ip && p.ip !== 'default' && /cashier|គិតលុយ|main|receipt/i.test(String(p.name || '')));
+            const ip = (cashierP && cashierP.ip) || String(sys.cashierPrinterIp || '').trim();
+            const port = (cashierP && parseInt(cashierP.port)) || parseInt(sys.cashierPrinterPort) || 9100;
+            if (!ip) return;
+            const job = [{ targetName: 'Cashier Drawer', ip, port, text: '', cutPaper: false, openDrawer: true }];
+            if (window.SKMDesktopBridge && typeof window.SKMDesktopBridge.printRawIp === 'function') {
+                await window.SKMDesktopBridge.printRawIp(job);
+            } else {
+                const bridgeUrl = String(sys.printBridgeUrl || 'http://127.0.0.1:9191').trim().replace(/\/+$/, '');
+                fetch(`${bridgeUrl}/print-batch`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ jobs: job })
+                }).catch(() => {});
+            }
+        } catch (e) {}
+    }
+
+    function diParseCsvLower(str) {
+        return String(str || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    }
+
+    function diParseExtrasList(str) {
+        return String(str || '').split(',').map(part => {
+            const t = part.trim();
+            if (!t) return null;
+            const idx = t.lastIndexOf(':');
+            if (idx === -1) return { name: t, price: 0 };
+            const name = t.slice(0, idx).trim();
+            const price = Math.max(0, parseFloat(t.slice(idx + 1).replace(/[^0-9.]/g, '')) || 0);
+            return name ? { name, price } : null;
+        }).filter(Boolean);
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. HYBRID STOCK CHECKER (Food Unlimited vs Tracked Drinks) & SOLD OUT (86)
+    // -------------------------------------------------------------------------
+    window.isRestaurantUnlimitedItem = function(item) {
+        if (!window.isDineInOpenBillEnabled()) return false;
+        if (!item) return false;
+        if (item._isMarketPrice || item._isQuickExtra || item._isVipRoomFee) return true;
+        const cfg = diLoadCfg();
+        if (cfg.stockMode === 'tracked_all') return false;
+
+        const idStr = String(item.id || '');
+        if (Array.isArray(cfg.unlimitedItemIds) && cfg.unlimitedItemIds.includes(idStr)) return true;
+
+        const cat = String(item.category || '').trim().toLowerCase();
+        const nm = String(item.baseName || item.name || '').trim().toLowerCase();
+
+        if (cfg.stockMode === 'all_except_drinks') {
+            const trackedList = diParseCsvLower(cfg.trackedDrinkCategories);
+            const isTrackedDrink = trackedList.some(k => (cat && cat.includes(k)) || (nm && nm.includes(k)));
+            return !isTrackedDrink;
+        }
+        // 'by_category'
+        const unlList = diParseCsvLower(cfg.unlimitedCategories);
+        return unlList.some(k => (cat && cat.includes(k)) || (nm && nm.includes(k)));
+    };
+
+    window.isItemSoldOutToday = function(prodId) {
+        if (!prodId) return false;
+        const cfg = diLoadCfg();
+        return Array.isArray(cfg.soldOutIds) && cfg.soldOutIds.includes(String(prodId));
+    };
+
+    window.isDineInOpenBillEnabled = function() {
+        try {
+            const raw = localStorage.getItem(DI_ENABLED_KEY());
+            if (raw === null) return true;
+            return raw === 'true';
+        } catch (e) { return true; }
+    };
+
+    window.toggleDineInOpenBillMode = function() {
+        if (!diIsMgrOrAdmin()) return diToast('⛔ មានតែ Admin ឬ Manager ប៉ុណ្ណោះអាចបិទ/បើកម៉ូដអាហារដ្ឋានបាន!', true);
+        const next = !window.isDineInOpenBillEnabled();
+        try { localStorage.setItem(DI_ENABLED_KEY(), String(next)); } catch (e) {}
+        if (!next) window.diActiveTableName = '';
+        window.renderDineInCartPanel();
+        diDecoratePosProductCards();
+        if (typeof window.renderFloorPlanUI === 'function') window.renderFloorPlanUI();
+        if (typeof window.renderDashboard === 'function') window.renderDashboard();
+        diToast(next ? '🍽️ បានបើកម៉ូដអាហារដ្ឋាន (Open Table Bill + Hybrid Stock)!' : '⭕ បានបិទម៉ូដអាហារដ្ឋាន (ត្រឡប់ទៅម៉ូដលក់រាយធម្មតា)');
+    };
+
+    // Active state
+    window.diActiveTableName = '';
+    window.diActiveRoundTags = [];
+    window.diDraftRoundNote = '';
+    window.diShowExtrasStrip = false;
+    window._diPendingPaxByTable = {};
+    const diRecentPrintSigs = {};
+
+    // Lightweight Multi-Device Sync: pulls ONLY status != 'paid' orders (Waiter phone <-> Cashier PC)
+    window.syncOpenTablesFromCloud = async function(silent = false) {
+        if (!window.supabaseClient || !navigator.onLine) {
+            if (!silent) diToast('⚠️ គ្មានអ៊ីនធឺណិត មិនអាចទាញស្ថានភាពតុពី Cloud បានទេ!', true);
+            return;
+        }
+        const br = diGetBranch();
+        try {
+            if (!silent) diToast('🔄 កំពុងទាញស្ថានភាពតុថ្មីពី Cloud...');
+            const { data, error } = await window.supabaseClient
+                .from('pos_orders')
+                .select('id,customer_name,customer_phone,total_amount,paid_amount,status,seller,order_data,note,timestamp')
+                .eq('branch_id', br)
+                .neq('status', 'paid')
+                .limit(120);
+            if (error) throw error;
+
+            if (!Array.isArray(window.invoices)) window.invoices = [];
+            const cloudOpenIds = new Set();
+
+            (data || []).forEach(row => {
+                if (!row || !row.id) return;
+                const st = String(row.status || 'unpaid').toLowerCase();
+                if (st === 'cancelled' || st === 'void' || st === 'refunded') return;
+                cloudOpenIds.add(String(row.id));
+                const paxMatch = String(row.note || '').match(/\((\d+)នាក់\)/);
+                const mapped = {
+                    id: String(row.id),
+                    date: new Date(row.timestamp || Date.now()).toLocaleString('km-KH'),
+                    timestamp: Number(row.timestamp || Date.now()),
+                    customerName: row.customer_name || 'តុអាហារ',
+                    customer: row.customer_name || 'តុអាហារ',
+                    customerPhone: row.customer_phone || '',
+                    totalAmount: Number(row.total_amount || 0),
+                    total: Number(row.total_amount || 0),
+                    paidUsd: Number(row.paid_amount || 0),
+                    status: row.status || 'unpaid',
+                    seller: row.seller || 'POS',
+                    items: Array.isArray(row.order_data) ? row.order_data : [],
+                    note: row.note || '',
+                    guestCount: paxMatch ? parseInt(paxMatch[1]) : undefined,
+                    isOpenTableBill: true
+                };
+                const idx = window.invoices.findIndex(i => i && String(i.id) === String(row.id));
+                if (idx >= 0) {
+                    const prev = window.invoices[idx];
+                    if (!mapped.guestCount && prev.guestCount) mapped.guestCount = prev.guestCount;
+                    window.invoices[idx] = Object.assign({}, prev, mapped);
+                } else {
+                    window.invoices.unshift(mapped);
+                }
+            });
+
+            // Reconcile any local TBL- open bills settled/merged on another device
+            const localMissingIds = window.invoices
+                .filter(i => i && String(i.status || 'unpaid').toLowerCase() !== 'paid' && String(i.id || '').startsWith('TBL-') && !cloudOpenIds.has(String(i.id)) && (Date.now() - (i.timestamp || 0) > 6000))
+                .map(i => String(i.id));
+
+            if (localMissingIds.length > 0) {
+                const { data: paidCheck } = await window.supabaseClient
+                    .from('pos_orders')
+                    .select('id,status,total_amount,paid_amount')
+                    .eq('branch_id', br)
+                    .in('id', localMissingIds);
+                const statusById = {};
+                (paidCheck || []).forEach(r => { statusById[String(r.id)] = r; });
+                window.invoices = window.invoices.filter(i => {
+                    const idStr = String(i?.id || '');
+                    if (!localMissingIds.includes(idStr)) return true;
+                    const cloudRow = statusById[idStr];
+                    if (!cloudRow) return false;
+                    if (String(cloudRow.status || '').toLowerCase() === 'paid') {
+                        i.status = 'paid';
+                        i.totalAmount = Number(cloudRow.total_amount || i.totalAmount || 0);
+                        i.paidUsd = Number(cloudRow.paid_amount || i.totalAmount || 0);
+                    }
+                    return true;
+                });
+            }
+
+            const invKey = typeof window.getBranchKey === 'function' ? window.getBranchKey('invoices_pro') : `ks2_${br}_invoices_pro`;
+            localStorage.setItem(invKey, JSON.stringify(window.invoices));
+            if (typeof window.renderFloorPlanUI === 'function') window.renderFloorPlanUI();
+            if (typeof window.renderDineInCartPanel === 'function') window.renderDineInCartPanel();
+            if (typeof window.renderUnpaid === 'function') window.renderUnpaid();
+            if (!silent) diToast(`✅ អាប់ដេតតុរួចរាល់! មានតុកំពុងបើក ${(data || []).length} វិក្កយបត្រ។`);
+        } catch (err) {
+            if (!silent) diToast('⚠️ មិនអាចទាញស្ថានភាពតុបានទេ!', true);
+        }
+    };
+
+    // 👥 Guest Count (Pax) per table
+    window.setActiveTableGuestCount = async function() {
+        const tbName = window.diActiveTableName || '';
+        if (!tbName) return;
+        const openInv = diGetPrimaryOpenInvoice(tbName);
+        const curPax = (openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName] || 2;
+        const val = prompt(`👥 កំណត់ចំនួនភ្ញៀវនៅ "${tbName}" (នាក់)៖`, String(curPax));
+        if (val === null) return;
+        const num = Math.max(1, Math.min(99, parseInt(val) || 1));
+        window._diPendingPaxByTable[tbName] = num;
+        if (openInv) {
+            openInv.guestCount = num;
+            openInv.note = String(openInv.note || '').replace(/\(\d+នាក់\)/g, '').trim() + ` (${num}នាក់)`;
+            await diPersistInvoices(openInv);
+        }
+        window.renderDineInCartPanel();
+        if (typeof window.renderFloorPlanUI === 'function') window.renderFloorPlanUI();
+        diToast(`👥 បានកំណត់ភ្ញៀវ ${num} នាក់ សម្រាប់ "${tbName}"!`);
+    };
+
+    // 🔔 Rush / Follow-Up Kitchen Alert (No price charge, No stock deduction)
+    window.sendRushKitchenAlert = async function() {
+        const tbName = window.diActiveTableName || '';
+        if (!tbName) return;
+        const openInv = diGetPrimaryOpenInvoice(tbName);
+        if (!openInv || !Array.isArray(openInv.items) || openInv.items.length === 0) {
+            return diToast('⚠️ តុនេះមិនទាន់មានមុខម្ហូបដែលបានបញ្ជូនទេ!', true);
+        }
+        const reason = prompt(`🔔 រំលឹកផ្ទះបាយសម្រាប់ "${tbName}" (ឧ. ភ្ញៀវប្រញាប់, សូមលើកមុខម្ហូបមុន)៖`, 'ភ្ញៀវរង់ចាំយូរ — សូមជួយធ្វើមុន!');
+        if (reason === null) return;
+        const rushItems = openInv.items.filter(x => !x._isVipRoomFee).slice(-5);
+        await diDispatchDepartmentTickets('rush', `🔔 RUSH • ${tbName}`, rushItems.length ? rushItems : [{ name: `រំលឹកតុ ${tbName}`, cartQty: 1 }], {
+            noteText: reason.trim() || 'សូមជួយធ្វើមុន!'
+        });
+        window.skmLogRestaurantAction('🔔 រំលឹកផ្ទះបាយ', tbName, 1, reason.trim() || 'Rush Order');
+        diToast(`🔔 បានផ្ញើសំបុត្ររំលឹកផ្ទះបាយសម្រាប់ "${tbName}" រួចរាល់!`);
+    };
+
+    // 🆓 Free / Comp Item ($0) with Password Gate & Activity Log
+    window.compLastDraftCartItem = function() {
+        const cart = Array.isArray(window.cart) ? window.cart : [];
+        if (cart.length === 0) return diToast('⚠️ សូមចុចរើសមុខម្ហូប ឬភេសជ្ជៈចូលកន្ត្រកសិន ទើបអាចដាក់ «ថែមហ្វ្រី $0» បាន!', true);
+        const item = cart[cart.length - 1];
+        const applyComp = () => {
+            const reason = prompt(`🆓 មូលហេតុថែមហ្វ្រី "${item.baseName || item.name}" ($0.00)៖`, 'ថែមជូនភ្ញៀវ VIP');
+            if (reason === null) return;
+            item._origPrice = item.price;
+            item.price = 0;
+            item.riel = 0;
+            item.modifierExtra = 0;
+            item._isCompFree = true;
+            item.name = `🆓 ${item.baseName || item.name} [FREE: ${reason.trim() || 'Comp'}]`;
+            if (typeof window.renderCart === 'function') window.renderCart();
+            window.skmLogRestaurantAction('🆓 ថែមហ្វ្រី ($0)', item.baseName || item.name, item.cartQty || 1, `${window.diActiveTableName || 'POS'} • ${reason.trim()}`);
+            diToast(`🆓 បានដាក់ "${item.baseName || item.name}" ជាថែមហ្វ្រី ($0.00)!`);
+        };
+        if (typeof window.promptPasswordThenRun === 'function') {
+            window.promptPasswordThenRun('🔐 បញ្ជាក់លេខកូដដើម្បីថែមហ្វ្រី ($0)', `ដាក់ "${item.baseName || item.name}" ជាថែមហ្វ្រី $0.00៖`, applyComp);
+        } else {
+            applyComp();
+        }
+    };
+
+    function diLoadTicketLog() {
+        try { return JSON.parse(localStorage.getItem(DI_TICKET_LOG_KEY()) || '[]'); } catch (e) { return []; }
+    }
+    function diSaveTicketLog(entry) {
+        try {
+            const arr = diLoadTicketLog();
+            arr.unshift(entry);
+            localStorage.setItem(DI_TICKET_LOG_KEY(), JSON.stringify(arr.slice(0, 60)));
+        } catch (e) {}
+    }
+
+    function diFindOpenInvoicesForTable(tbName) {
+        const target = String(tbName || '').trim().toLowerCase();
+        if (!target) return [];
+        return (window.invoices || []).filter(inv => {
+            if (!inv) return false;
+            const st = String(inv.status || 'unpaid').toLowerCase();
+            if (st === 'paid' || st === 'cancelled' || st === 'void' || st === 'refunded') return false;
+            const cust = String(inv.customerName || inv.customer || '').trim().toLowerCase();
+            const note = String(inv.note || '').toLowerCase();
+            return cust === target || note.includes(`[${target}]`);
+        });
+    }
+
+    function diGetPrimaryOpenInvoice(tbName) {
+        const list = diFindOpenInvoicesForTable(tbName);
+        return list.length > 0 ? list[0] : null;
+    }
+
+    function diCalcItemLineTotal(it) {
+        const q = Math.max(0, Number(it.cartQty ?? it.qty ?? 1) || 0);
+        const unitP = (Number(it.price || 0) || 0) + (Number(it.modifierExtra || 0) || 0);
+        let line = q * unitP;
+        const dv = Number(it.itemDiscVal || 0) || 0;
+        if (dv > 0) {
+            if (it.itemDiscType === '$') line = Math.max(0, line - dv);
+            else line = Math.max(0, line * (1 - Math.min(100, dv) / 100));
+        }
+        return Number(line.toFixed(2));
+    }
+
+    function diRecalcInvoiceTotal(inv) {
+        const items = Array.isArray(inv.items) ? inv.items : [];
+        const subtotal = items.reduce((s, it) => s + diCalcItemLineTotal(it), 0);
+        inv.subtotal = Number(subtotal.toFixed(2));
+        inv.totalAmount = Number(subtotal.toFixed(2));
+        inv.total = inv.totalAmount;
+        return inv.totalAmount;
+    }
+
+    // -------------------------------------------------------------------------
+    // VIP / KTV ROOM HOURLY TIMER CALCULATION
+    // -------------------------------------------------------------------------
+    function diIsVipTable(tbName) {
+        const cfg = diLoadCfg();
+        const kws = diParseCsvLower(cfg.vipKeywords);
+        const nm = String(tbName || '').toLowerCase();
+        if (kws.some(k => nm.includes(k))) return true;
+        // Also check floorPlanData zone
+        const tables = window.sysSettings?.floorPlanData?.tables || [];
+        const found = tables.find(t => t && String(t.name || '').toLowerCase() === nm);
+        if (found && kws.some(k => String(found.zone || '').toLowerCase().includes(k))) return true;
+        return false;
+    }
+
+    function diCalcVipTimerInfo(openInv, tbName) {
+        if (!openInv || !diIsVipTable(tbName)) return null;
+        const cfg = diLoadCfg();
+        const rate = Math.max(0, Number(cfg.vipHourlyRate || 0));
+        if (rate <= 0) return null;
+        const startMs = Number(openInv.timestamp || Date.now());
+        const elapsedMin = Math.max(1, Math.floor((Date.now() - startMs) / 60000));
+        const hrs = Math.floor(elapsedMin / 60);
+        const mins = elapsedMin % 60;
+        let billableHours = elapsedMin / 60;
+        if (cfg.vipRounding === 'hour_up') billableHours = Math.max(1, Math.ceil(elapsedMin / 60));
+        else if (cfg.vipRounding === '15min') billableHours = Math.max(0.25, Math.ceil(elapsedMin / 15) * 0.25);
+        const feeUsd = Number((billableHours * rate).toFixed(2));
+        return { elapsedMin, label: `${hrs > 0 ? hrs + 'ម៉ ' : ''}${mins}នាទី`, billableHours, rate, feeUsd };
+    }
+
+    // -------------------------------------------------------------------------
+    // STOCK SYNC (HYBRID: Skips Unlimited Food Items! Updates ONLY Tracked Stock)
+    // -------------------------------------------------------------------------
+    async function diAdjustInventoryStock(itemsList, deltaSign) {
+        const invArr = Array.isArray(window.inventory) ? window.inventory : [];
+        const changedIds = new Set();
+
+        const applyOne = (prodId, prodName, qtyDelta, itemRef) => {
+            if (!qtyDelta) return;
+            let p = invArr.find(x => x && String(x.id) === String(prodId));
+            if (!p && prodName) {
+                const nm = String(prodName).trim().toLowerCase();
+                p = invArr.find(x => x && String(x.name || '').trim().toLowerCase() === nm);
+            }
+            // Hybrid Stock Rule: Skip stock deduction/restoration for Unlimited Food items!
+            if (window.isRestaurantUnlimitedItem(p || itemRef)) return;
+            if (!p) return;
+            const cur = parseInt(p.qty) || 0;
+            p.qty = Math.max(0, cur + qtyDelta);
+            changedIds.add(String(p.id));
+        };
+
+        (itemsList || []).forEach(it => {
+            if (!it) return;
+            const q = Math.max(1, parseInt(it.cartQty ?? it.qty ?? 1) || 1);
+            if (it.isCombo && Array.isArray(it.comboItems) && it.comboItems.length > 0) {
+                it.comboItems.forEach(comp => {
+                    const cq = (parseInt(comp.qty) || 1) * q;
+                    applyOne(comp.id, comp.name, deltaSign * cq, comp);
+                });
+            } else {
+                applyOne(it.id, it.baseName || it.name, deltaSign * q, it);
+            }
+        });
+
+        if (changedIds.size === 0) return;
+        const br = diGetBranch();
+        const invKey = typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${br}_inv_pro`;
+        try { localStorage.setItem(invKey, JSON.stringify(invArr)); } catch (e) {}
+        if (typeof window.renderInventory === 'function') window.renderInventory();
+        if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
+
+        if (window.supabaseClient && navigator.onLine) {
+            const nowIso = new Date().toISOString();
+            for (const pid of changedIds) {
+                const p = invArr.find(x => x && String(x.id) === pid);
+                if (!p) continue;
+                try {
+                    await window.supabaseClient.from('pos_products')
+                        .update({ qty: p.qty, updated_at: nowIso })
+                        .eq('id', pid).eq('branch_id', br);
+                } catch (e) {}
+            }
+        }
+    }
+
+    async function diPersistInvoices(targetInv, deletedInvId = null) {
+        const br = diGetBranch();
+        const invKey = typeof window.getBranchKey === 'function' ? window.getBranchKey('invoices_pro') : `ks2_${br}_invoices_pro`;
+        try { localStorage.setItem(invKey, JSON.stringify(window.invoices || [])); } catch (e) {}
+
+        if (typeof window.renderUnpaid === 'function') window.renderUnpaid();
+        if (typeof window.renderDashboard === 'function') window.renderDashboard();
+        if (typeof window.refreshFloorPlanStatus === 'function') window.refreshFloorPlanStatus();
+
+        if (window.supabaseClient && navigator.onLine) {
+            try {
+                if (deletedInvId) {
+                    await window.supabaseClient.from('pos_orders')
+                        .delete().eq('id', String(deletedInvId)).eq('branch_id', br);
+                } else if (targetInv) {
+                    const cleanItems = (Array.isArray(targetInv.items) ? targetInv.items : []).map(it => {
+                        if (!it || typeof it !== 'object') return it;
+                        const { image: _strip, ...rest } = it;
+                        return rest;
+                    });
+                    const tot = Number(targetInv.totalAmount ?? targetInv.total ?? 0);
+                    const paid = targetInv.paidUsd != null ? Number(targetInv.paidUsd) : (targetInv.status === 'paid' ? tot : 0);
+                    await window.supabaseClient.from('pos_orders').upsert({
+                        id: String(targetInv.id),
+                        branch_id: br,
+                        customer_name: String(targetInv.customerName || targetInv.customer || 'តុអាហារ'),
+                        customer_phone: String(targetInv.customerPhone || ''),
+                        total_amount: tot,
+                        paid_amount: paid,
+                        status: String(targetInv.status || 'unpaid'),
+                        seller: String(targetInv.seller || (window.activeUser?.fullName || window.activeUser?.username || 'POS')),
+                        order_data: cleanItems,
+                        note: String(targetInv.note || ''),
+                        timestamp: typeof targetInv.timestamp === 'number' ? targetInv.timestamp : Date.now()
+                    }, { onConflict: 'id' });
+                }
+            } catch (e) {
+                console.warn('[SKM DineIn Cloud Sync]', e);
+            }
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // MULTI-DEPARTMENT ROUTING & KITCHEN PRINTING (With 5-Sec Dedup Guard)
+    // -------------------------------------------------------------------------
+    function diGroupItemsByDepartment(itemsList) {
+        const sys = window.sysSettings || {};
+        const depts = Array.isArray(sys.deptPrinters) ? sys.deptPrinters.filter(p => p && p.name) : [];
+        const routing = sys.categoryRouting || {};
+
+        const groups = {};
+        const fallbackPrinters = depts.filter(p => {
+            const nm = String(p.name || '').toLowerCase();
+            return nm.includes('kitchen') || nm.includes('ផ្ទះបាយ') || nm.includes('bar') || nm.includes('បារ') || p.type === 'network';
+        });
+        const defaultTarget = fallbackPrinters[0] || depts[0] || { id: 'kitchen_default', name: 'ផ្ទះបាយ (Kitchen)', type: 'local', ip: '', port: 9100, winPrinter: '' };
+
+        (itemsList || []).forEach(it => {
+            const cat = String(it.category || '').trim();
+            const routedPid = routing[cat] || '';
+            let target = null;
+            if (routedPid && routedPid !== 'none' && routedPid !== 'cashier') {
+                target = depts.find(d => d.id === routedPid || d.name === routedPid) || null;
+            }
+            if (!target) target = defaultTarget;
+            const gKey = String(target.id || target.name);
+            if (!groups[gKey]) groups[gKey] = { printer: target, items: [] };
+            groups[gKey].items.push(it);
+        });
+        return Object.values(groups);
+    }
+
+    function diBuildSlipText(title, deptName, tableLabel, roundNo, itemsList, noteText) {
+        const lines = [
+            `*** ${title} ***`,
+            `Dept: ${deptName}`,
+            `Table: ${tableLabel || '-'}`,
+            roundNo ? `Round: #${roundNo}` : '',
+            `Staff: ${window.activeUser?.fullName || window.activeUser?.username || 'POS'}`,
+            `Time: ${new Date().toLocaleTimeString('en-GB')}`,
+            '--------------------------------'
+        ].filter(Boolean);
+        (itemsList || []).forEach(it => {
+            const q = it.cartQty || it.qty || 1;
+            lines.push(`${q}x  ${it.name || it.itemName || 'Item'}`);
+            if (it.modifierLabel) lines.push(`    -> ${it.modifierLabel}`);
+            if (it.kitchenNote) lines.push(`    * ${it.kitchenNote}`);
+            if (it.note) lines.push(`    * ${it.note}`);
+        });
+        if (noteText) {
+            lines.push('--------------------------------');
+            lines.push(`Note: ${noteText}`);
+        }
+        return lines.join('\n');
+    }
+
+    function diBuildSlipHtml(title, deptName, tableLabel, roundNo, itemsList, noteText, isVoid = false) {
+        const color = isVoid ? '#dc2626' : '#000';
+        const rows = (itemsList || []).map(it => {
+            const q = it.cartQty || it.qty || 1;
+            const sub = [it.modifierLabel ? `(${diEsc(it.modifierLabel)})` : '', it.kitchenNote ? `[${diEsc(it.kitchenNote)}]` : '', it.note ? `[${diEsc(it.note)}]` : ''].filter(Boolean).join(' ');
+            return `<tr>
+                <td style="padding:4px 0;font-weight:900;font-size:15px;width:44px;color:${color};">${isVoid ? '-' : ''}${q}x</td>
+                <td style="padding:4px 0;font-weight:700;font-size:13.5px;color:${color};">${diEsc(it.name || it.itemName || 'Item')}${sub ? `<div style="font-size:11px;font-weight:700;color:#b45309;">${sub}</div>` : ''}</td>
+            </tr>`;
+        }).join('');
+        return `<div style="font-family:'Battambang','Kantumruy Pro',sans-serif;color:#000;padding:4px;">
+            <div style="text-align:center;font-weight:900;font-size:16px;color:${color};border-bottom:2px dashed #000;padding-bottom:4px;margin-bottom:6px;">${diEsc(title)}</div>
+            <div style="font-size:12px;margin-bottom:6px;line-height:1.5;">
+                <div><b>ផ្នែក៖</b> ${diEsc(deptName)}</div>
+                <div><b>តុ/យោង៖</b> <span style="font-size:15px;font-weight:900;">${diEsc(tableLabel || '-')}</span>${roundNo ? ` (លើកទី ${roundNo})` : ''}</div>
+                <div><b>បុគ្គលិក៖</b> ${diEsc(window.activeUser?.fullName || window.activeUser?.username || 'POS')} • ${new Date().toLocaleTimeString('km-KH')}</div>
+            </div>
+            <table style="width:100%;border-collapse:collapse;border-top:1px dashed #000;border-bottom:1px dashed #000;margin:6px 0;">${rows}</table>
+            ${noteText ? `<div style="font-size:12.5px;font-weight:900;margin-top:6px;padding:4px;border:1px solid #000;">📝 ${diEsc(noteText)}</div>` : ''}
+        </div>`;
+    }
+
+    async function diDispatchDepartmentTickets(ticketType, tableLabel, itemsList, opts = {}) {
+        if (!Array.isArray(itemsList) || itemsList.length === 0) return { sentCount: 0, departments: [] };
+        const roundNo = opts.roundNo || '';
+        const noteText = opts.noteText || '';
+        const isVoid = ticketType === 'void';
+        const isMove = ticketType === 'move';
+
+        const sig = `${ticketType}|${tableLabel}|${roundNo}|${itemsList.map(i => `${i.id || i.name}:${i.cartQty || i.qty || 1}`).join(',')}`;
+        const now = Date.now();
+        Object.keys(diRecentPrintSigs).forEach(k => { if (now - diRecentPrintSigs[k] > 8000) delete diRecentPrintSigs[k]; });
+        if (diRecentPrintSigs[sig] && (now - diRecentPrintSigs[sig]) < 5000) {
+            return { sentCount: 0, departments: [], deduped: true };
+        }
+        diRecentPrintSigs[sig] = now;
+
+        const isRush = ticketType === 'rush';
+        const title = isVoid
+            ? '❌ លុបមុខម្ហូប (VOID / CANCEL)'
+            : (isRush ? '🔔 រំលឹកផ្ទះបាយ (RUSH / សូមធ្វើមុន!)' : (isMove ? '🔄 ប្តូរតុ/ផ្ទេរមុខ (TABLE TRANSFER)' : (roundNo > 1 ? `➕ បញ្ជាថែមលើកទី ${roundNo} (ADD-ON)` : '👨‍🍳 បញ្ជាចម្អិនថ្មី (NEW ORDER)')));
+
+        const groups = diGroupItemsByDepartment(itemsList);
+        const sys = window.sysSettings || {};
+        const bridgeUrl = String(sys.printBridgeUrl || 'http://127.0.0.1:9191').trim().replace(/\/+$/, '');
+        const paperMm = parseFloat(sys.customReceiptConfig?.paperMm) || 80;
+
+        const rawJobs = [];
+        const silentHtmlJobs = [];
+        const deptNames = [];
+
+        groups.forEach(g => {
+            deptNames.push(g.printer.name);
+            const txt = diBuildSlipText(title, g.printer.name, tableLabel, roundNo, g.items, noteText);
+            const html = diBuildSlipHtml(title, g.printer.name, tableLabel, roundNo, g.items, noteText, isVoid);
+
+            diSaveTicketLog({
+                id: 'KT_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+                type: ticketType,
+                title,
+                dept: g.printer.name,
+                table: tableLabel,
+                roundNo,
+                time: new Date().toLocaleTimeString('km-KH'),
+                items: g.items.map(x => ({ name: x.name, qty: x.cartQty || x.qty || 1 })),
+                note: noteText,
+                html
+            });
+
+            if (g.printer.ip && g.printer.ip !== 'default') {
+                rawJobs.push({
+                    targetName: g.printer.name,
+                    ip: g.printer.ip,
+                    port: parseInt(g.printer.port) || 9100,
+                    text: txt,
+                    cutPaper: true,
+                    openDrawer: false
+                });
+            } else if (g.printer.winPrinter || sys.silentPrintMode === 'desktop_silent') {
+                silentHtmlJobs.push({
+                    html,
+                    deviceName: g.printer.winPrinter || String(sys.cashierWinPrinter || '').trim(),
+                    paperMm,
+                    title: `${title} - ${g.printer.name}`
+                });
+            }
+        });
+
+        let printedHardware = false;
+        if (window.SKMDesktopBridge) {
+            if (rawJobs.length > 0 && typeof window.SKMDesktopBridge.printRawIp === 'function') {
+                try { const r = await window.SKMDesktopBridge.printRawIp(rawJobs); if (r && r.ok) printedHardware = true; } catch (e) {}
+            }
+            if (silentHtmlJobs.length > 0 && typeof window.SKMDesktopBridge.printSilentHtml === 'function') {
+                for (const job of silentHtmlJobs) {
+                    try { const r2 = await window.SKMDesktopBridge.printSilentHtml(job); if (r2 && r2.ok) printedHardware = true; } catch (e) {}
+                }
+            }
+        }
+
+        if (!printedHardware && rawJobs.length > 0 && navigator.onLine) {
+            try {
+                const resp = await fetch(`${bridgeUrl}/print-batch`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ jobs: rawJobs })
+                });
+                if (resp.ok) printedHardware = true;
+            } catch (e) {}
+        }
+
+        if (!printedHardware && sys.autoKitchenBrowserPrint === true && groups.length > 0) {
+            const combinedHtml = groups.map(g => diBuildSlipHtml(title, g.printer.name, tableLabel, roundNo, g.items, noteText, isVoid)).join('<div style="page-break-after:always;border-bottom:2px solid #000;margin:10px 0;"></div>');
+            const w = window.open('', '_blank', 'width=380,height=580');
+            if (w) {
+                w.document.write(`<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title>${diEsc(title)}</title>
+                    <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&display=swap" rel="stylesheet">
+                    <style>@page{size:${paperMm}mm auto;margin:0;}body{width:${Math.max(50, paperMm - 4)}mm;margin:0 auto;padding:4mm;font-family:'Battambang',sans-serif;}</style></head><body>${combinedHtml}</body></html>`);
+                w.document.close();
+                setTimeout(() => { try { w.print(); w.close(); } catch (e) {} }, 350);
+            }
+        }
+
+        if (isVoid) {
+            const tok = (sys.orderTelegramBotToken || sys.serviceTelegramBotToken || sys.telegramBotToken || window.telegramBotToken || '').trim();
+            const cid = (sys.orderTelegramChatId || sys.serviceTelegramChatId || sys.telegramChatId || window.telegramChatId || '').trim();
+            if (tok && cid && navigator.onLine) {
+                const listTxt = itemsList.map(it => `• -${it.cartQty || it.qty || 1}x ${diEsc(it.name || 'Item')}`).join('\n');
+                const msg = `🚨 <b>❌ VOID / លុបមុខម្ហូបពីតុ ${diEsc(tableLabel)}</b>\n🏪 ហាង: <b>${diEsc(window.shopName || diGetBranch())}</b>\n👤 អ្នកលុប: ${diEsc(window.activeUser?.fullName || window.activeUser?.username || 'Staff')}\n\n${listTxt}` + (noteText ? `\n📝 ${diEsc(noteText)}` : '');
+                fetch(`https://api.telegram.org/bot${tok}/sendMessage`, {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chat_id: cid, text: msg, parse_mode: 'HTML' })
+                }).catch(() => {});
+            }
+        }
+
+        return { sentCount: groups.length, departments: deptNames, printedHardware };
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. SEND NEW ORDER / ADD-ON ROUND TO KITCHEN (ATTACH TO OPEN TABLE BILL)
+    // -------------------------------------------------------------------------
+    window.toggleDiKitchenTag = function(tag) {
+        const idx = window.diActiveRoundTags.indexOf(tag);
+        if (idx >= 0) window.diActiveRoundTags.splice(idx, 1);
+        else window.diActiveRoundTags.push(tag);
+        window.renderDineInCartPanel();
+    };
+
+    window.sendNewItemsToKitchenForActiveTable = async function() {
+        const tbName = (window.diActiveTableName || document.getElementById('posTableSelect')?.value || document.getElementById('posCustomerName')?.value || '').trim();
+        if (!tbName) {
+            diToast('⚠️ សូមជ្រើសរើសលេខតុជាមុនសិន!', true);
+            if (typeof window.openFloorPlanModal === 'function') window.openFloorPlanModal();
+            return;
+        }
+        const draftCart = Array.isArray(window.cart) ? window.cart.filter(Boolean) : [];
+        if (draftCart.length === 0) {
+            return diToast('⚠️ មិនទាន់មានមុខទំនិញថ្មីក្នុងកន្ត្រកដើម្បីបញ្ជូនទៅផ្ទះបាយទេ!', true);
+        }
+
+        const seller = window.activeUser ? (window.activeUser.fullName || window.activeUser.username) : 'POS';
+        const nowTs = Date.now();
+        const nowTime = new Date(nowTs).toLocaleTimeString('km-KH', { hour: '2-digit', minute: '2-digit' });
+        const customRoundNote = (document.getElementById('diRoundCustomNoteInp')?.value || window.diDraftRoundNote || '').trim();
+        const combinedRoundNote = [...window.diActiveRoundTags, customRoundNote].filter(Boolean).join(' • ');
+
+        let openInv = diGetPrimaryOpenInvoice(tbName);
+        let roundNo = 1;
+
+        const newItemsToAppend = draftCart.map((c, idx) => {
+            const q = Math.max(1, parseInt(c.cartQty ?? c.qty ?? 1) || 1);
+            const unitP = Number(c.price || 0) || 0;
+            const modEx = Number(c.modifierExtra || 0) || 0;
+            const isUnl = window.isRestaurantUnlimitedItem(c);
+            return {
+                uid: 'SI_' + nowTs + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
+                id: c.id,
+                name: c.name,
+                baseName: c.baseName || c.name,
+                price: unitP,
+                riel: Number(c.riel) || Math.round((unitP + modEx) * (window.cartRate || 4000)),
+                unit: c.unit || '',
+                category: c.category || '',
+                cartQty: q,
+                qty: q,
+                isCombo: Boolean(c.isCombo),
+                comboItems: Array.isArray(c.comboItems) ? c.comboItems : undefined,
+                modifierLabel: c.modifierLabel || '',
+                modifierExtra: modEx,
+                itemDiscVal: Number(c.itemDiscVal || 0) || 0,
+                itemDiscType: c.itemDiscType || '%',
+                kitchenNote: c.kitchenNote || combinedRoundNote || '',
+                _isUnlimitedFood: isUnl,
+                _isMarketPrice: Boolean(c._isMarketPrice),
+                _isQuickExtra: Boolean(c._isQuickExtra),
+                _isVipRoomFee: Boolean(c._isVipRoomFee),
+                _sentToKitchen: true,
+                _sentAt: nowTime,
+                _sentBy: seller
+            };
+        });
+
+        if (openInv) {
+            const prevMaxRound = (openInv.items || []).reduce((mx, x) => Math.max(mx, Number(x._sentRound || 1)), 1);
+            roundNo = prevMaxRound + 1;
+            newItemsToAppend.forEach(x => { x._sentRound = roundNo; });
+            if (!Array.isArray(openInv.items)) openInv.items = [];
+            openInv.items.push(...newItemsToAppend);
+            diRecalcInvoiceTotal(openInv);
+            openInv.updatedAt = nowTs;
+        } else {
+            roundNo = 1;
+            newItemsToAppend.forEach(x => { x._sentRound = 1; });
+            openInv = {
+                id: 'TBL-' + String(nowTs).slice(-6),
+                date: new Date(nowTs).toLocaleString('km-KH'),
+                timestamp: nowTs,
+                customerName: tbName,
+                customer: tbName,
+                customerPhone: document.getElementById('posCustomerPhone')?.value?.trim() || '',
+                seller,
+                status: 'unpaid',
+                isOpenTableBill: true,
+                items: newItemsToAppend,
+                paidUsd: 0,
+                guestCount: window._diPendingPaxByTable[tbName] || undefined,
+                note: `[${tbName}] Dine-In Open Bill${window._diPendingPaxByTable[tbName] ? ` (${window._diPendingPaxByTable[tbName]}នាក់)` : ''}`
+            };
+            diRecalcInvoiceTotal(openInv);
+            if (!Array.isArray(window.invoices)) window.invoices = [];
+            window.invoices.unshift(openInv);
+        }
+
+        // 1. Deduct stock ONLY for tracked items (drinks/retail) — Unlimited food is automatically skipped!
+        await diAdjustInventoryStock(newItemsToAppend, -1);
+
+        // 2. Dispatch ONLY non-room-fee items to Kitchen / Bar printers
+        const kitchenPrintable = newItemsToAppend.filter(x => !x._isVipRoomFee);
+        const dispatchRes = await diDispatchDepartmentTickets('order', tbName, kitchenPrintable, { roundNo, noteText: combinedRoundNote });
+
+        // 3. Persist the single Open Table Invoice
+        await diPersistInvoices(openInv);
+
+        // 4. Clear draft cart & round tags
+        window.cart = [];
+        window.diActiveRoundTags = [];
+        window.diDraftRoundNote = '';
+        const noteInp = document.getElementById('diRoundCustomNoteInp');
+        if (noteInp) noteInp.value = '';
+        if (typeof window.renderCart === 'function') window.renderCart();
+        window.renderDineInCartPanel();
+
+        const deptTxt = dispatchRes.departments.length ? ` (${dispatchRes.departments.join(', ')})` : '';
+        diToast(`👨‍🍳 បានបញ្ជូន ${newItemsToAppend.length} មុខថ្មី (លើកទី ${roundNo}) ទៅផ្ទះបាយ${deptTxt} ជោគជ័យ!`);
+    };
+
+    // -------------------------------------------------------------------------
+    // 3. RETURN UNOPENED DRINKS (🍺 សងភេសជ្ជៈមិនទាន់គាស់ — បូកស្តុកវិញ តែមិនព្រីន VOID រំខានចុងភៅ!)
+    // -------------------------------------------------------------------------
+    window.returnUnopenedTableItem = function(invId, itemUid, itemIndex) {
+        const inv = (window.invoices || []).find(i => i && String(i.id) === String(invId));
+        if (!inv || !Array.isArray(inv.items)) return;
+        const idx = itemUid ? inv.items.findIndex(x => x && x.uid === itemUid) : Number(itemIndex);
+        if (idx < 0 || !inv.items[idx]) return;
+
+        const targetItem = inv.items[idx];
+        const curQty = Math.max(1, parseInt(targetItem.cartQty ?? targetItem.qty ?? 1) || 1);
+        const tbName = inv.customerName || inv.customer || window.diActiveTableName || '';
+        const cfg = diLoadCfg();
+
+        const runReturn = async () => {
+            let retQty = 1;
+            if (curQty > 1) {
+                const asked = prompt(`🍺 សងភេសជ្ជៈ/ទំនិញមិនទាន់គាស់ — "${targetItem.name}" (មាន ${curQty})\nចង់សងវិញប៉ុន្មាន? (វាយ 1 ដល់ ${curQty})`, '1');
+                if (asked === null) return;
+                retQty = Math.min(curQty, Math.max(1, parseInt(asked) || 0));
+                if (!retQty) return;
+            } else {
+                if (!confirm(`🍺 បញ្ជាក់សង "${targetItem.name}" (×1) មិនទាន់គាស់វិញ (បូកស្តុកត្រឡប់មកវិញ មិនរំខានចុងភៅ)?`)) return;
+            }
+
+            if (retQty >= curQty) inv.items.splice(idx, 1);
+            else { targetItem.cartQty = curQty - retQty; targetItem.qty = targetItem.cartQty; }
+
+            // Restore tracked stock cleanly WITHOUT sending a VOID ticket to the kitchen!
+            await diAdjustInventoryStock([Object.assign({}, targetItem, { cartQty: retQty, qty: retQty })], +1);
+
+            diSaveTicketLog({
+                id: 'RET_' + Date.now(),
+                type: 'return',
+                title: '🍺 សងភេសជ្ជៈមិនទាន់គាស់ (Unopened Return)',
+                dept: 'Cashier / Stock (No Kitchen Print)',
+                table: tbName,
+                roundNo: '',
+                time: new Date().toLocaleTimeString('km-KH'),
+                items: [{ name: targetItem.name, qty: retQty }],
+                note: `បូកស្តុក +${retQty} វិញដោយ ${window.activeUser?.fullName || window.activeUser?.username || 'Staff'}`
+            });
+
+            if (inv.items.length === 0) {
+                window.invoices = (window.invoices || []).filter(i => i !== inv);
+                await diPersistInvoices(null, inv.id);
+            } else {
+                diRecalcInvoiceTotal(inv);
+                await diPersistInvoices(inv);
+            }
+            window.skmLogRestaurantAction('🍺 សងភេសជ្ជៈ', targetItem.name, retQty, `តុ ${tbName} (មិនទាន់គាស់)`);
+            window.renderDineInCartPanel();
+            diToast(`🍺 បានសង ${retQty}× "${targetItem.name}" + បូកស្តុកវិញរួចរាល់ (មិនរំខានផ្ទះបាយ)!`);
+        };
+
+        if (cfg.requirePwForDrinkReturn && typeof window.promptPasswordThenRun === 'function') {
+            window.promptPasswordThenRun('🔐 បញ្ជាក់លេខកូដដើម្បីសងភេសជ្ជៈ', `សង "${targetItem.name}" ចេញពីតុ ${tbName}`, runReturn);
+        } else {
+            runReturn();
+        }
+    };
+
+    // -------------------------------------------------------------------------
+    // 4. VOID SENT ITEM (PASSWORD GATE + RESTORE TRACKED STOCK + KITCHEN VOID SLIP + TELEGRAM)
+    // -------------------------------------------------------------------------
+    window.voidSentTableItem = function(invId, itemUid, itemIndex) {
+        if (typeof window.canPerformProtectedAction === 'function' && !window.canPerformProtectedAction('cancel_order')) {
+            return diToast('⛔ គណនីនេះមិនមានសិទ្ធិលុបមុខម្ហូបដែលបានបញ្ជូនទៅផ្ទះបាយទេ! សូមសួរ Admin។', true);
+        }
+        const inv = (window.invoices || []).find(i => i && String(i.id) === String(invId));
+        if (!inv || !Array.isArray(inv.items)) return;
+        const idx = itemUid ? inv.items.findIndex(x => x && x.uid === itemUid) : Number(itemIndex);
+        if (idx < 0 || !inv.items[idx]) return;
+
+        const targetItem = inv.items[idx];
+        const curQty = Math.max(1, parseInt(targetItem.cartQty ?? targetItem.qty ?? 1) || 1);
+        const tbName = inv.customerName || inv.customer || window.diActiveTableName || '';
+
+        const doVoidAfterAuth = async () => {
+            let voidQty = curQty;
+            if (curQty > 1) {
+                const asked = prompt(`តុ "${tbName}" — "${targetItem.name}" មានចំនួន ${curQty}។ ចង់ដក/លុបប៉ុន្មាន? (វាយ 1 ដល់ ${curQty})`, '1');
+                if (asked === null) return;
+                voidQty = Math.min(curQty, Math.max(1, parseInt(asked) || 0));
+                if (!voidQty) return;
+            }
+
+            if (voidQty >= curQty) inv.items.splice(idx, 1);
+            else { targetItem.cartQty = curQty - voidQty; targetItem.qty = targetItem.cartQty; }
+
+            await diAdjustInventoryStock([Object.assign({}, targetItem, { cartQty: voidQty, qty: voidQty })], +1);
+
+            if (!targetItem._isVipRoomFee) {
+                await diDispatchDepartmentTickets('void', tbName, [Object.assign({}, targetItem, { cartQty: voidQty, qty: voidQty })], {
+                    noteText: `ដក/លុប ${voidQty}x ចេញពីតុ ${tbName}`
+                });
+            }
+
+            if (inv.items.length === 0) {
+                window.invoices = (window.invoices || []).filter(i => i !== inv);
+                await diPersistInvoices(null, inv.id);
+            } else {
+                diRecalcInvoiceTotal(inv);
+                await diPersistInvoices(inv);
+            }
+
+            window.skmLogRestaurantAction('❌ VOID ម្ហូបចាស់', targetItem.name, voidQty, `តុ ${tbName}`);
+            window.renderDineInCartPanel();
+            diToast(`❌ បានលុប ${voidQty}x "${targetItem.name}" និងជូនដំណឹងផ្ទះបាយរួចរាល់!`);
+        };
+
+        if (typeof window.promptPasswordThenRun === 'function') {
+            window.promptPasswordThenRun(
+                '🔐 បញ្ជាក់លេខកូដដើម្បីលុបមុខម្ហូបចាស់',
+                `មុខម្ហូប "${targetItem.name}" (×${curQty}) បានបញ្ជូនទៅផ្ទះបាយរួចហើយ។ សូមបញ្ចូលលេខកូដដើម្បីលុប៖`,
+                doVoidAfterAuth
+            );
+        } else {
+            const pw = prompt(`🔐 បញ្ចូលលេខកូដសម្ងាត់ដើម្បីលុប "${targetItem.name}"៖`);
+            const sys = window.sysSettings || {};
+            const ok = pw && ((sys.deleteActionPassword && pw === String(sys.deleteActionPassword)) || (sys.storePin && pw === String(sys.storePin)) || pw === '1234');
+            if (!ok) return diToast('❌ លេខកូដសម្ងាត់មិនត្រឹមត្រូវទេ!', true);
+            doVoidAfterAuth();
+        }
+    };
+
+    // -------------------------------------------------------------------------
+    // 5. WEIGHT / OPEN MARKET PRICE MODAL (🦀 ម្ហូបគិតតាមគីឡូ / តម្លៃទីផ្សារ)
+    // -------------------------------------------------------------------------
+    window.openMarketWeightPriceModal = function() {
+        let modal = document.getElementById('skmDiMarketModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'skmDiMarketModal';
+            modal.className = 'modal-overlay';
+            modal.style.zIndex = '10044';
+            modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+            modal.innerHTML = `
+                <div class="modal" style="max-width:460px; width:95%;">
+                    <div class="modal-header">
+                        <h2 style="font-size:17px; color:#f59e0b;">🦀 ម្ហូបគិតតាមទម្ងន់ / តម្លៃទីផ្សារ (Market Price)</h2>
+                        <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmDiMarketModal').style.display='none'">✕</button>
+                    </div>
+                    <div class="modal-body" style="display:flex; flex-direction:column; gap:10px;">
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                            <button type="button" id="diMkModeWeight" class="btn btn-primary" style="justify-content:center; font-size:12.5px;" onclick="window.setMarketPriceMode('weight')">⚖️ គិតតាមទម្ងន់ (kg / g)</button>
+                            <button type="button" id="diMkModeOpen" class="btn btn-outline" style="justify-content:center; font-size:12.5px;" onclick="window.setMarketPriceMode('open')">💲 តម្លៃទីផ្សារសេរី ($)</button>
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ឈ្មោះម្ហូប / គ្រឿងសមុទ្រ *</label>
+                            <input id="diMkName" class="form-control" list="diMkInvSuggestions" placeholder="ឧ. ក្តាមសេះអាំង, បង្គាដុត, ត្រីក្រហមចំហុយ..." style="width:100%;">
+                            <datalist id="diMkInvSuggestions"></datalist>
+                        </div>
+                        <div id="diMkWeightRow" style="display:grid; grid-template-columns:1fr 90px 1fr; gap:8px;">
+                            <div>
+                                <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:3px;">ទម្ងន់</label>
+                                <input id="diMkWeightVal" type="number" step="0.05" min="0.01" value="1" class="form-control" style="width:100%; font-weight:900; text-align:center;" oninput="window.previewMarketPriceTotal()">
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:3px;">ឯកតា</label>
+                                <select id="diMkWeightUnit" class="form-control" style="width:100%;" onchange="window.previewMarketPriceTotal()">
+                                    <option value="kg">kg</option>
+                                    <option value="g">g (ក្រាម)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:3px;">តម្លៃ ($ / 1 kg)</label>
+                                <input id="diMkPricePerKg" type="number" step="0.5" min="0" value="15" class="form-control" style="width:100%; font-weight:900; text-align:center;" oninput="window.previewMarketPriceTotal()">
+                            </div>
+                        </div>
+                        <div id="diMkOpenRow" style="display:none; grid-template-columns:1.5fr 1fr; gap:8px;">
+                            <div>
+                                <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:3px;">តម្លៃម្ហូប ($)</label>
+                                <input id="diMkOpenPrice" type="number" step="0.5" min="0" value="10" class="form-control" style="width:100%; font-weight:900; text-align:center;" oninput="window.previewMarketPriceTotal()">
+                            </div>
+                            <div>
+                                <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:3px;">ចំនួន</label>
+                                <input id="diMkOpenQty" type="number" min="1" value="1" class="form-control" style="width:100%; font-weight:900; text-align:center;" oninput="window.previewMarketPriceTotal()">
+                            </div>
+                        </div>
+                        <div>
+                            <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:3px;">📝 ចំណាំចម្អិន (Kitchen Note)</label>
+                            <input id="diMkNote" class="form-control" placeholder="ឧ. អាំងអំបិលម្ទេស, ចំហុយក្រូចឆ្មា..." style="width:100%;">
+                        </div>
+                        <div id="diMkTotalPreview" style="background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.35); border-radius:10px; padding:10px; text-align:center; font-size:18px; font-weight:900; color:var(--success);">$15.00</div>
+                        <button type="button" class="btn btn-success" style="width:100%; padding:11px; font-size:14.5px;" onclick="window.addMarketItemToCart()">➕ បន្ថែមចូលកន្ត្រកកម្មង</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+        }
+        const dl = document.getElementById('diMkInvSuggestions');
+        if (dl) {
+            dl.innerHTML = (window.inventory || []).filter(Boolean).slice(0, 80).map(p => `<option value="${diEsc(p.name)}">`).join('');
+        }
+        window._diMarketMode = 'weight';
+        window.setMarketPriceMode('weight');
+        document.getElementById('diMkName').value = '';
+        document.getElementById('diMkNote').value = '';
+        modal.style.display = 'flex';
+        setTimeout(() => document.getElementById('diMkName')?.focus(), 60);
+    };
+
+    window.setMarketPriceMode = function(mode) {
+        window._diMarketMode = mode;
+        const bw = document.getElementById('diMkModeWeight');
+        const bo = document.getElementById('diMkModeOpen');
+        if (bw) bw.className = mode === 'weight' ? 'btn btn-primary' : 'btn btn-outline';
+        if (bo) bo.className = mode === 'open' ? 'btn btn-primary' : 'btn btn-outline';
+        document.getElementById('diMkWeightRow').style.display = mode === 'weight' ? 'grid' : 'none';
+        document.getElementById('diMkOpenRow').style.display = mode === 'open' ? 'grid' : 'none';
+        window.previewMarketPriceTotal();
+    };
+
+    window.previewMarketPriceTotal = function() {
+        const el = document.getElementById('diMkTotalPreview');
+        if (!el) return;
+        const rate = window.cartRate || 4000;
+        let tot = 0;
+        if (window._diMarketMode === 'weight') {
+            const w = Math.max(0, parseFloat(document.getElementById('diMkWeightVal')?.value) || 0);
+            const u = document.getElementById('diMkWeightUnit')?.value || 'kg';
+            const kg = u === 'g' ? (w / 1000) : w;
+            const ppk = Math.max(0, parseFloat(document.getElementById('diMkPricePerKg')?.value) || 0);
+            tot = Number((kg * ppk).toFixed(2));
+        } else {
+            const p = Math.max(0, parseFloat(document.getElementById('diMkOpenPrice')?.value) || 0);
+            const q = Math.max(1, parseInt(document.getElementById('diMkOpenQty')?.value) || 1);
+            tot = Number((p * q).toFixed(2));
+        }
+        el.innerText = `$${tot.toFixed(2)} (${Math.round(tot * rate).toLocaleString()} ៛)`;
+    };
+
+    window.addMarketItemToCart = function() {
+        const rawName = (document.getElementById('diMkName')?.value || '').trim();
+        if (!rawName) return diToast('⚠️ សូមបញ្ចូលឈ្មោះម្ហូប!', true);
+        const note = (document.getElementById('diMkNote')?.value || '').trim();
+        const rate = window.cartRate || 4000;
+
+        let displayName = rawName;
+        let unitPrice = 0;
+        let qty = 1;
+
+        if (window._diMarketMode === 'weight') {
+            const w = Math.max(0, parseFloat(document.getElementById('diMkWeightVal')?.value) || 0);
+            const u = document.getElementById('diMkWeightUnit')?.value || 'kg';
+            const kg = u === 'g' ? (w / 1000) : w;
+            const ppk = Math.max(0, parseFloat(document.getElementById('diMkPricePerKg')?.value) || 0);
+            unitPrice = Number((kg * ppk).toFixed(2));
+            if (unitPrice <= 0) return diToast('⚠️ សូមបញ្ចូលទម្ងន់ និងតម្លៃក្នុង 1 kg!', true);
+            displayName = `🦀 ${rawName} (${w}${u} × $${ppk}/kg)`;
+        } else {
+            unitPrice = Math.max(0, parseFloat(document.getElementById('diMkOpenPrice')?.value) || 0);
+            qty = Math.max(1, parseInt(document.getElementById('diMkOpenQty')?.value) || 1);
+            if (unitPrice <= 0) return diToast('⚠️ សូមបញ្ចូលតម្លៃម្ហូប ($)!', true);
+            displayName = `🦀 ${rawName}`;
+        }
+
+        if (!Array.isArray(window.cart)) window.cart = [];
+        window.cart.push({
+            id: 'MKT_' + Date.now(),
+            name: note ? `${displayName} [${note}]` : displayName,
+            baseName: displayName,
+            price: unitPrice,
+            riel: Math.round(unitPrice * rate),
+            unit: window._diMarketMode === 'weight' ? 'kg' : 'ចាន',
+            category: 'ម្ហូប',
+            cartQty: qty,
+            qty,
+            kitchenNote: note,
+            _isMarketPrice: true
+        });
+        if (typeof window.playBeep === 'function') window.playBeep();
+        if (typeof window.renderCart === 'function') window.renderCart();
+        document.getElementById('skmDiMarketModal').style.display = 'none';
+        diToast(`🦀 បានដាក់ "${displayName}" ($${(unitPrice * qty).toFixed(2)}) ចូលកន្ត្រក!`);
+    };
+
+    // -------------------------------------------------------------------------
+    // 6. QUICK EXTRAS (🧊 ទឹកកក / កន្សែង / បាយស) & VIP ROOM HOURLY FEE 1-CLICK ADD
+    // -------------------------------------------------------------------------
+    window.addQuickExtraToActiveTable = async function(extraName, extraPrice) {
+        const tbName = window.diActiveTableName || '';
+        const rate = window.cartRate || 4000;
+        const price = Math.max(0, Number(extraPrice || 0));
+        if (!Array.isArray(window.cart)) window.cart = [];
+        const exId = 'EXT_' + extraName.replace(/\s+/g, '_');
+        const ex = window.cart.find(c => c && c.id === exId);
+        if (ex) {
+            ex.cartQty = (parseInt(ex.cartQty) || 1) + 1;
+            ex.qty = ex.cartQty;
+        } else {
+            window.cart.push({
+                id: exId,
+                name: extraName,
+                baseName: extraName,
+                price,
+                riel: Math.round(price * rate),
+                unit: 'ឯកតា',
+                category: 'គ្រឿងបន្ថែម',
+                cartQty: 1,
+                qty: 1,
+                _isQuickExtra: true
+            });
+        }
+        if (typeof window.playBeep === 'function') window.playBeep();
+        if (typeof window.renderCart === 'function') window.renderCart();
+        diToast(`➕ បានបន្ថែម "${extraName}" ($${price.toFixed(2)}) ចូលកន្ត្រក${tbName ? ' ' + tbName : ''}!`);
+    };
+
+    window.addVipHourlyFeeToOpenBill = async function() {
+        const tbName = window.diActiveTableName || '';
+        const openInv = diGetPrimaryOpenInvoice(tbName);
+        if (!openInv) return;
+        const info = diCalcVipTimerInfo(openInv, tbName);
+        if (!info || info.feeUsd <= 0) return diToast('⚠️ មិនទាន់បានកំណត់តម្លៃម៉ោង VIP ទេ!', true);
+
+        if (!Array.isArray(openInv.items)) openInv.items = [];
+        // Replace existing VIP room fee item so it doesn't double-charge if clicked twice!
+        const existingIdx = openInv.items.findIndex(x => x && x._isVipRoomFee);
+        const feeItem = {
+            uid: 'VIPFEE_' + Date.now(),
+            id: 'VIP_ROOM_FEE',
+            name: `⏱️ ថ្លៃបន្ទប់ ${tbName} (${info.label} • $${info.rate}/ម៉)`,
+            baseName: `⏱️ ថ្លៃបន្ទប់ ${tbName}`,
+            price: info.feeUsd,
+            riel: Math.round(info.feeUsd * (window.cartRate || 4000)),
+            unit: 'ម៉ោង',
+            category: 'VIP Room',
+            cartQty: 1,
+            qty: 1,
+            _isVipRoomFee: true,
+            _isUnlimitedFood: true,
+            _sentToKitchen: true
+        };
+        if (existingIdx >= 0) openInv.items[existingIdx] = feeItem;
+        else openInv.items.push(feeItem);
+
+        diRecalcInvoiceTotal(openInv);
+        await diPersistInvoices(openInv);
+        window.renderDineInCartPanel();
+        diToast(`⏱️ បានគណនាថ្លៃបន្ទប់ ${tbName} ($${info.feeUsd.toFixed(2)}) បញ្ចូលក្នុងវិក្កយបត្រ!`);
+    };
+
+    // -------------------------------------------------------------------------
+    // 7. SPLIT OPEN BILL & MOVE INDIVIDUAL ITEMS (✂️ បំបែកវិក្កយបត្រ & ផ្ទេរតែ ១–២ មុខ)
+    // -------------------------------------------------------------------------
+    window.openSplitOrMoveItemModal = function(defaultTab = 'split') {
+        const tbName = window.diActiveTableName || '';
+        const inv = diGetPrimaryOpenInvoice(tbName);
+        if (!inv || !Array.isArray(inv.items) || inv.items.length === 0) {
+            return diToast('⚠️ តុនេះមិនទាន់មានមុខទំនិញក្នុងវិក្កយបត្រទេ!', true);
+        }
+
+        let modal = document.getElementById('skmDiSplitMoveModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'skmDiSplitMoveModal';
+            modal.className = 'modal-overlay';
+            modal.style.zIndex = '10044';
+            modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+            modal.innerHTML = `
+                <div class="modal" style="max-width:560px; width:95%;">
+                    <div class="modal-header">
+                        <h2 id="diSmTitle" style="font-size:17px; color:#38bdf8;">✂️ បំបែកវិក្កយបត្រ / ផ្ទេរតែ ១–២ មុខ</h2>
+                        <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmDiSplitMoveModal').style.display='none'">✕</button>
+                    </div>
+                    <div class="modal-body" style="max-height:76vh; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">
+                        <input type="hidden" id="diSmInvId">
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+                            <button type="button" id="diSmTabSplit" class="btn btn-primary" style="justify-content:center; font-size:12.5px;" onclick="window.setDiSmTab('split')">✂️ បំបែកគិតលុយ (Split Pay)</button>
+                            <button type="button" id="diSmTabMove" class="btn btn-outline" style="justify-content:center; font-size:12.5px;" onclick="window.setDiSmTab('move')">🔀 ផ្ទេរមុខទៅតុផ្សេង (Move Item)</button>
+                        </div>
+                        <div style="font-size:12px; color:var(--text-muted);">ធីកជ្រើសរើសមុខទំនិញ និងចំនួនដែលចង់បំបែក ឬផ្ទេរ៖</div>
+                        <div id="diSmItemsList" style="display:flex; flex-direction:column; gap:6px; max-height:240px; overflow-y:auto;"></div>
+                        <div id="diSmSubtotalBox" style="background:rgba(56,189,248,0.1); border:1px solid rgba(56,189,248,0.35); border-radius:10px; padding:9px; text-align:center; font-weight:900; font-size:15px; color:#38bdf8;">សរុបដែលបានជ្រើសរើស: $0.00</div>
+                        <div id="diSmMoveTargetWrap" style="display:none;">
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ផ្ទេរទៅតុគោលដៅ (Target Table):</label>
+                            <select id="diSmTargetTable" class="form-control" style="width:100%;"></select>
+                        </div>
+                        <button type="button" id="diSmActionBtn" class="btn btn-success" style="width:100%; padding:11px; font-size:14.5px;" onclick="window.executeDiSplitOrMove()">💰 បំបែកគិតលុយមុខដែលរើស</button>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+        }
+
+        document.getElementById('diSmInvId').value = inv.id;
+        document.getElementById('diSmTitle').innerText = `✂️ បំបែកវិក្កយបត្រ / ផ្ទេរមុខ — ${tbName}`;
+
+        const listBox = document.getElementById('diSmItemsList');
+        listBox.innerHTML = inv.items.map((it, idx) => {
+            const q = Math.max(1, parseInt(it.cartQty ?? it.qty ?? 1) || 1);
+            const unitP = (Number(it.price || 0) || 0) + (Number(it.modifierExtra || 0) || 0);
+            return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--border); border-radius:10px; font-size:12.5px;">
+                <label style="display:flex; align-items:center; gap:8px; flex:1; cursor:pointer;">
+                    <input type="checkbox" class="di-sm-chk" data-idx="${idx}" data-unit="${unitP.toFixed(2)}" onchange="window.recalcDiSmSubtotal()">
+                    <span><b>${diEsc(it.name)}</b> <small style="color:var(--text-muted);">($${unitP.toFixed(2)} • មាន ${q})</small></span>
+                </label>
+                <input type="number" class="form-control di-sm-qty" data-idx="${idx}" min="1" max="${q}" value="${q}" style="width:62px; height:30px; text-align:center; padding:2px; font-weight:800;" oninput="window.recalcDiSmSubtotal()">
+            </div>`;
+        }).join('');
+
+        const fpTables = window.sysSettings?.floorPlanData?.tables || [];
+        const names = [...new Set([...fpTables.map(t => t.name), 'តុលេខ 1', 'តុលេខ 2', 'តុលេខ 3', 'តុលេខ 4', 'តុលេខ 5', 'VIP 1', 'VIP 2'].filter(n => n && n !== tbName))];
+        document.getElementById('diSmTargetTable').innerHTML = names.map(n => `<option value="${diEsc(n)}">${diEsc(n)}</option>`).join('');
+
+        window.setDiSmTab(defaultTab);
+        window.recalcDiSmSubtotal();
+        modal.style.display = 'flex';
+    };
+
+    window.setDiSmTab = function(tab) {
+        window._diSmMode = tab;
+        document.getElementById('diSmTabSplit').className = tab === 'split' ? 'btn btn-primary' : 'btn btn-outline';
+        document.getElementById('diSmTabMove').className = tab === 'move' ? 'btn btn-primary' : 'btn btn-outline';
+        document.getElementById('diSmMoveTargetWrap').style.display = tab === 'move' ? 'block' : 'none';
+        const btn = document.getElementById('diSmActionBtn');
+        if (btn) {
+            btn.className = tab === 'split' ? 'btn btn-success' : 'btn btn-warning';
+            btn.innerText = tab === 'split' ? '💰 បំបែកគិតលុយមុខដែលរើស (Split Pay)' : '🔀 ផ្ទេរមុខដែលរើសទៅតុគោលដៅ';
+        }
+    };
+
+    window.recalcDiSmSubtotal = function() {
+        let tot = 0;
+        document.querySelectorAll('.di-sm-chk:checked').forEach(chk => {
+            const idx = chk.getAttribute('data-idx');
+            const unitP = parseFloat(chk.getAttribute('data-unit')) || 0;
+            const qInp = document.querySelector(`.di-sm-qty[data-idx="${idx}"]`);
+            const maxQ = parseInt(qInp?.max) || 1;
+            const q = Math.min(maxQ, Math.max(1, parseInt(qInp?.value) || 1));
+            tot += unitP * q;
+        });
+        const rate = window.cartRate || 4000;
+        const el = document.getElementById('diSmSubtotalBox');
+        if (el) el.innerText = `សរុបដែលបានជ្រើសរើស: $${tot.toFixed(2)} (${Math.round(tot * rate).toLocaleString()} ៛)`;
+    };
+
+    window.executeDiSplitOrMove = async function() {
+        const invId = document.getElementById('diSmInvId')?.value;
+        const srcInv = (window.invoices || []).find(i => i && String(i.id) === String(invId));
+        if (!srcInv || !Array.isArray(srcInv.items)) return;
+
+        const picks = [];
+        document.querySelectorAll('.di-sm-chk:checked').forEach(chk => {
+            const idx = parseInt(chk.getAttribute('data-idx'));
+            const qInp = document.querySelector(`.di-sm-qty[data-idx="${idx}"]`);
+            const item = srcInv.items[idx];
+            if (!item) return;
+            const curQ = Math.max(1, parseInt(item.cartQty ?? item.qty ?? 1) || 1);
+            const moveQ = Math.min(curQ, Math.max(1, parseInt(qInp?.value) || 1));
+            picks.push({ idx, item, curQ, moveQ });
+        });
+        if (picks.length === 0) return diToast('⚠️ សូមធីកជ្រើសរើសមុខទំនិញយ៉ាងតិច ១ មុខ!', true);
+
+        const extracted = [];
+        // Remove/reduce in reverse index order to keep indices valid
+        picks.sort((a, b) => b.idx - a.idx).forEach(p => {
+            const cloned = Object.assign({}, p.item, {
+                uid: 'SP_' + Date.now() + '_' + p.idx,
+                cartQty: p.moveQ,
+                qty: p.moveQ
+            });
+            extracted.push(cloned);
+            if (p.moveQ >= p.curQ) {
+                srcInv.items.splice(p.idx, 1);
+            } else {
+                p.item.cartQty = p.curQ - p.moveQ;
+                p.item.qty = p.item.cartQty;
+            }
+        });
+
+        const srcTbName = srcInv.customerName || srcInv.customer || window.diActiveTableName || '';
+        const extractedTotal = Number(extracted.reduce((s, it) => s + diCalcItemLineTotal(it), 0).toFixed(2));
+
+        if (window._diSmMode === 'split') {
+            // Create a separate PAID split invoice immediately (NO double stock deduction, NO duplicate kitchen print!)
+            const nowTs = Date.now();
+            const splitInv = {
+                id: 'SPL-' + String(nowTs).slice(-6),
+                date: new Date(nowTs).toLocaleString('km-KH'),
+                timestamp: nowTs,
+                customerName: `${srcTbName} (បំបែក)`,
+                customer: `${srcTbName} (បំបែក)`,
+                seller: window.activeUser?.fullName || window.activeUser?.username || 'POS',
+                status: 'paid',
+                items: extracted,
+                subtotal: extractedTotal,
+                totalAmount: extractedTotal,
+                total: extractedTotal,
+                paidUsd: extractedTotal,
+                paidAmount: extractedTotal,
+                note: `[${srcTbName}] Split Bill from #${srcInv.id}`
+            };
+            window.invoices.unshift(splitInv);
+            await diPersistInvoices(splitInv);
+
+            if (srcInv.items.length === 0) {
+                window.invoices = window.invoices.filter(i => i !== srcInv);
+                await diPersistInvoices(null, srcInv.id);
+            } else {
+                diRecalcInvoiceTotal(srcInv);
+                await diPersistInvoices(srcInv);
+            }
+
+            document.getElementById('skmDiSplitMoveModal').style.display = 'none';
+            diPrintCustomerTableReceipt(splitInv, false, { finalUsd: extractedTotal, receivedUsd: extractedTotal, changeUsd: 0 });
+            window.renderDineInCartPanel();
+            diToast(`✂️ បានបំបែកគិតលុយ $${extractedTotal.toFixed(2)} រួចរាល់!`);
+        } else {
+            // Move selected items to another table's open bill
+            const dstTbl = document.getElementById('diSmTargetTable')?.value;
+            if (!dstTbl) return diToast('⚠️ សូមជ្រើសរើសតុគោលដៅ!', true);
+            let dstInv = diGetPrimaryOpenInvoice(dstTbl);
+            if (dstInv) {
+                if (!Array.isArray(dstInv.items)) dstInv.items = [];
+                dstInv.items.push(...extracted);
+                diRecalcInvoiceTotal(dstInv);
+            } else {
+                const nowTs = Date.now();
+                dstInv = {
+                    id: 'TBL-' + String(nowTs).slice(-6),
+                    date: new Date(nowTs).toLocaleString('km-KH'),
+                    timestamp: nowTs,
+                    customerName: dstTbl,
+                    customer: dstTbl,
+                    seller: window.activeUser?.fullName || window.activeUser?.username || 'POS',
+                    status: 'unpaid',
+                    isOpenTableBill: true,
+                    items: extracted,
+                    paidUsd: 0,
+                    note: `[${dstTbl}] ផ្ទេរមុខពី ${srcTbName}`
+                };
+                diRecalcInvoiceTotal(dstInv);
+                window.invoices.unshift(dstInv);
+            }
+            await diPersistInvoices(dstInv);
+
+            if (srcInv.items.length === 0) {
+                window.invoices = window.invoices.filter(i => i !== srcInv);
+                await diPersistInvoices(null, srcInv.id);
+            } else {
+                diRecalcInvoiceTotal(srcInv);
+                await diPersistInvoices(srcInv);
+            }
+
+            await diDispatchDepartmentTickets('move', `${srcTbName} ➔ ${dstTbl}`, extracted, { noteText: `ផ្ទេរ ${extracted.length} មុខពី ${srcTbName} ទៅ ${dstTbl}` });
+            document.getElementById('skmDiSplitMoveModal').style.display = 'none';
+            window.renderDineInCartPanel();
+            diToast(`🔀 បានផ្ទេរ ${extracted.length} មុខពី "${srcTbName}" ទៅ "${dstTbl}" រួចរាល់!`);
+        }
+    };
+
+    // -------------------------------------------------------------------------
+    // 8. SOLD OUT (86) QUICK MANAGER & RESTAURANT CONFIG MODAL (INDEPENDENT OF TAB 9!)
+    // -------------------------------------------------------------------------
+    window.openSoldOut86Modal = function() {
+        let modal = document.getElementById('skmDiSoldOutModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'skmDiSoldOutModal';
+            modal.className = 'modal-overlay';
+            modal.style.zIndex = '10044';
+            modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+            modal.innerHTML = `
+                <div class="modal" style="max-width:560px; width:95%;">
+                    <div class="modal-header">
+                        <h2 style="font-size:17px; color:#ef4444;">🚫 គ្រប់គ្រងម្ហូបអស់ថ្ងៃនេះ (Sold Out / 86)</h2>
+                        <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmDiSoldOutModal').style.display='none'">✕</button>
+                    </div>
+                    <div class="modal-body" style="max-height:74vh; overflow-y:auto;">
+                        <div style="display:flex; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
+                            <input id="diSoSearch" class="form-control" style="flex:1; min-width:180px;" placeholder="🔍 ស្វែងរកឈ្មោះម្ហូប..." oninput="window.renderSoldOut86List()">
+                            <button type="button" class="btn btn-success" style="font-size:12px;" onclick="window.resetAllSoldOut86()">🔄 បើកលក់វិញទាំងអស់</button>
+                        </div>
+                        <div id="diSoListBody" style="display:flex; flex-direction:column; gap:6px;"></div>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+        }
+        window.renderSoldOut86List();
+        modal.style.display = 'flex';
+    };
+
+    window.renderSoldOut86List = function() {
+        const box = document.getElementById('diSoListBody');
+        if (!box) return;
+        const q = (document.getElementById('diSoSearch')?.value || '').trim().toLowerCase();
+        const cfg = diLoadCfg();
+        const soldSet = new Set((cfg.soldOutIds || []).map(String));
+        const items = (window.inventory || []).filter(p => p && (!q || String(p.name || '').toLowerCase().includes(q) || String(p.category || '').toLowerCase().includes(q)));
+
+        // Show Sold Out items on top for quick visibility
+        items.sort((a, b) => (soldSet.has(String(b.id)) ? 1 : 0) - (soldSet.has(String(a.id)) ? 1 : 0));
+
+        box.innerHTML = items.slice(0, 120).map(p => {
+            const isOut = soldSet.has(String(p.id));
+            const isUnl = window.isRestaurantUnlimitedItem(p);
+            return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border-radius:10px; background:${isOut ? 'rgba(239,68,68,0.12)' : 'var(--bg-dark)'}; border:1px solid ${isOut ? 'rgba(239,68,68,0.45)' : 'var(--border)'}; font-size:12.5px;">
+                <div>
+                    <b>${diEsc(p.name)}</b>
+                    <div style="font-size:11px; color:var(--text-muted);">${diEsc(p.category || '-')} • ${isUnl ? '🍳 ម្ហូប (មិនកាត់ស្តុក)' : `📦 ស្តុក: ${p.qty}`}</div>
+                </div>
+                <button type="button" class="btn ${isOut ? 'btn-success' : 'btn-danger'}" style="padding:5px 10px; font-size:11.5px; white-space:nowrap;" onclick="window.toggleSoldOut86Item('${diEsc(p.id)}')">
+                    ${isOut ? '✅ បើកលក់វិញ' : '🚫 អស់ថ្ងៃនេះ'}
+                </button>
+            </div>`;
+        }).join('') || '<div style="text-align:center; padding:20px; color:var(--text-muted);">មិនមានទំនិញទេ។</div>';
+    };
+
+    window.toggleSoldOut86Item = function(prodId) {
+        const cfg = diLoadCfg();
+        if (!Array.isArray(cfg.soldOutIds)) cfg.soldOutIds = [];
+        const idStr = String(prodId);
+        const idx = cfg.soldOutIds.indexOf(idStr);
+        if (idx >= 0) cfg.soldOutIds.splice(idx, 1);
+        else cfg.soldOutIds.push(idStr);
+        diSaveCfg(cfg);
+        window.renderSoldOut86List();
+        diDecoratePosProductCards();
+        diToast(idx >= 0 ? '✅ បានបើកលក់មុខម្ហូបនេះវិញ!' : '🚫 បានដាក់ «អស់ថ្ងៃនេះ»!');
+    };
+
+    window.resetAllSoldOut86 = function() {
+        const cfg = diLoadCfg();
+        cfg.soldOutIds = [];
+        diSaveCfg(cfg);
+        window.renderSoldOut86List();
+        diDecoratePosProductCards();
+        diToast('🔄 បានបើកលក់មុខម្ហូបទាំងអស់វិញសម្រាប់ថ្ងៃថ្មី!');
+    };
+
+    window.openRestaurantConfigModal = function() {
+        if (!diIsMgrOrAdmin()) return diToast('⛔ មានតែ Admin ឬ Manager ប៉ុណ្ណោះអាចកំណត់ម៉ូដអាហារដ្ឋានបាន!', true);
+        let modal = document.getElementById('skmDiRestCfgModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'skmDiRestCfgModal';
+            modal.className = 'modal-overlay';
+            modal.style.zIndex = '10046';
+            modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+            modal.innerHTML = `
+                <div class="modal" style="max-width:620px; width:96%;">
+                    <div class="modal-header">
+                        <h2 style="font-size:17px; color:#10b981;">⚙️ ការកំណត់ម៉ូដអាហារដ្ឋាន (ដាច់ដោយឡែកពី Tab 9)</h2>
+                        <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmDiRestCfgModal').style.display='none'">✕</button>
+                    </div>
+                    <div class="modal-body" style="max-height:76vh; overflow-y:auto; display:flex; flex-direction:column; gap:11px; font-size:12.5px;">
+                        <div style="background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.35); border-radius:10px; padding:10px;">
+                            <label style="font-weight:900; display:block; margin-bottom:4px;">🍳 របៀបគ្រប់គ្រងស្តុកអាហារដ្ឋាន (Hybrid Stock Mode):</label>
+                            <select id="diCfgStockMode" class="form-control" style="width:100%;">
+                                <option value="all_except_drinks">🍽️ ម្ហូបទាំងអស់មិនកាត់ស្តុក — កាត់ស្តុកតែភេសជ្ជៈ/ទំនិញកំប៉ុង (ណែនាំសម្រាប់អាហារដ្ឋាន)</option>
+                                <option value="by_category">📂 មិនកាត់ស្តុកតែប្រភេទ (Category) ដែលកំណត់ខាងក្រោម</option>
+                                <option value="tracked_all">📦 កាត់ស្តុកគ្រប់មុខទំនិញទាំងអស់ (ម៉ូដធម្មតា)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label style="font-weight:800; display:block; margin-bottom:3px;">🍺 ពាក្យគន្លឹះប្រភេទភេសជ្ជៈ/ទំនិញដែលត្រូវកាត់ស្តុក (ខណ្ឌដោយ ","):</label>
+                            <input id="diCfgTrackedDrinks" class="form-control" style="width:100%;">
+                        </div>
+                        <div>
+                            <label style="font-weight:800; display:block; margin-bottom:3px;">🍳 ពាក្យគន្លឹះប្រភេទម្ហូបមិនកាត់ស្តុក (សម្រាប់ម៉ូដទី ២):</label>
+                            <input id="diCfgUnlCats" class="form-control" style="width:100%;">
+                        </div>
+                        <div>
+                            <label style="font-weight:800; display:block; margin-bottom:3px;">📝 ប៊ូតុងចំណាំរហ័សសម្រាប់ចុងភៅ (Quick Kitchen Tags — ខណ្ឌដោយ ","):</label>
+                            <input id="diCfgTags" class="form-control" style="width:100%;">
+                        </div>
+                        <div>
+                            <label style="font-weight:800; display:block; margin-bottom:3px;">🧊 ទឹកកក / កន្សែង / គ្រឿងបន្ថែម ១ ចុច (ឈ្មោះ:តម្លៃ$, ខណ្ឌដោយ ","):</label>
+                            <input id="diCfgExtras" class="form-control" style="width:100%;">
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+                            <div>
+                                <label style="font-weight:800; display:block; margin-bottom:3px;">⏱️ ថ្លៃបន្ទប់ VIP ($/ម៉ោង):</label>
+                                <input id="diCfgVipRate" type="number" step="0.5" min="0" class="form-control" style="width:100%;">
+                            </div>
+                            <div>
+                                <label style="font-weight:800; display:block; margin-bottom:3px;">ការគិតម៉ោង VIP:</label>
+                                <select id="diCfgVipRound" class="form-control" style="width:100%;">
+                                    <option value="15min">បង្គត់រៀងរាល់ 15 នាទី</option>
+                                    <option value="hour_up">បង្គត់ឡើងពេញ ១ ម៉ោង</option>
+                                    <option value="exact">គិតតាមនាទីជាក់ស្តែង</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label style="font-weight:800; display:block; margin-bottom:3px;">💼 ថ្លៃសេវាកម្ម (Service %):</label>
+                                <input id="diCfgServicePct" type="number" step="1" min="0" max="50" class="form-control" style="width:100%;">
+                            </div>
+                        </div>
+                        <div>
+                            <label style="font-weight:800; display:block; margin-bottom:3px;">🚪 ពាក្យគន្លឹះឈ្មោះតុ/ជាន់ VIP ដែលគិតម៉ោង:</label>
+                            <input id="diCfgVipKw" class="form-control" style="width:100%;">
+                        </div>
+                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+                            <input type="checkbox" id="diCfgDrinkRetPw">
+                            <span>🔐 ទាមទារលេខកូដសម្ងាត់ពេលចុច «🍺 សងភេសជ្ជៈមិនទាន់គាស់»</span>
+                        </label>
+                        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                            <button type="button" class="btn btn-success" style="flex:2; padding:10px;" onclick="window.saveRestaurantConfigForm()">💾 រក្សាទុកការកំណត់</button>
+                            <button type="button" class="btn btn-outline" style="flex:1;" onclick="window.exportRestaurantConfigJson()">📥 Backup JSON</button>
+                            <button type="button" class="btn btn-outline" style="flex:1;" onclick="window.importRestaurantConfigJson()">📤 Restore</button>
+                        </div>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+        }
+
+        const cfg = diLoadCfg();
+        document.getElementById('diCfgStockMode').value = cfg.stockMode || 'all_except_drinks';
+        document.getElementById('diCfgTrackedDrinks').value = cfg.trackedDrinkCategories || '';
+        document.getElementById('diCfgUnlCats').value = cfg.unlimitedCategories || '';
+        document.getElementById('diCfgTags').value = cfg.quickKitchenTags || '';
+        document.getElementById('diCfgExtras').value = cfg.quickExtrasList || '';
+        document.getElementById('diCfgVipRate').value = cfg.vipHourlyRate ?? 5;
+        document.getElementById('diCfgVipRound').value = cfg.vipRounding || '15min';
+        document.getElementById('diCfgServicePct').value = cfg.defaultServiceChargePct ?? 0;
+        document.getElementById('diCfgVipKw').value = cfg.vipKeywords || 'VIP, KTV, បន្ទប់';
+        document.getElementById('diCfgDrinkRetPw').checked = Boolean(cfg.requirePwForDrinkReturn);
+        modal.style.display = 'flex';
+    };
+
+    window.saveRestaurantConfigForm = function() {
+        const cur = diLoadCfg();
+        const next = Object.assign({}, cur, {
+            stockMode: document.getElementById('diCfgStockMode').value,
+            trackedDrinkCategories: document.getElementById('diCfgTrackedDrinks').value.trim(),
+            unlimitedCategories: document.getElementById('diCfgUnlCats').value.trim(),
+            quickKitchenTags: document.getElementById('diCfgTags').value.trim(),
+            quickExtrasList: document.getElementById('diCfgExtras').value.trim(),
+            vipHourlyRate: Math.max(0, parseFloat(document.getElementById('diCfgVipRate').value) || 0),
+            vipRounding: document.getElementById('diCfgVipRound').value,
+            defaultServiceChargePct: Math.max(0, Math.min(50, parseFloat(document.getElementById('diCfgServicePct').value) || 0)),
+            vipKeywords: document.getElementById('diCfgVipKw').value.trim(),
+            requirePwForDrinkReturn: Boolean(document.getElementById('diCfgDrinkRetPw').checked)
+        });
+        diSaveCfg(next);
+        document.getElementById('skmDiRestCfgModal').style.display = 'none';
+        window.renderDineInCartPanel();
+        diDecoratePosProductCards();
+        if (typeof window.renderDashboard === 'function') window.renderDashboard();
+        diToast('✅ រក្សាទុកការកំណត់អាហារដ្ឋានជោគជ័យ (0 Bytes Supabase Egress)!');
+    };
+
+    window.exportRestaurantConfigJson = function() {
+        const blob = new Blob([JSON.stringify(diLoadCfg(), null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `SKM_Restaurant_Config_${diGetBranch()}.json`;
+        a.click();
+    };
+
+    window.importRestaurantConfigJson = function() {
+        const inp = document.createElement('input');
+        inp.type = 'file'; inp.accept = '.json';
+        inp.onchange = (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            const rd = new FileReader();
+            rd.onload = () => {
+                try {
+                    const parsed = JSON.parse(rd.result);
+                    diSaveCfg(Object.assign({}, DEFAULT_RESTAURANT_CFG, parsed));
+                    window.openRestaurantConfigModal();
+                    diToast('✅ បាន Restore ការកំណត់អាហារដ្ឋានជោគជ័យ!');
+                } catch (err) { diToast('❌ ឯកសារ JSON មិនត្រឹមត្រូវ!', true); }
+            };
+            rd.readAsText(f);
+        };
+        inp.click();
+    };
+
+    // -------------------------------------------------------------------------
+    // 9. PRE-BILL & FINAL TABLE SETTLEMENT (WITH SERVICE CHARGE % + VIP FEE + KHQR)
+    // -------------------------------------------------------------------------
+    window.printOpenTablePreBill = function(tbNameOverride) {
+        const tbName = tbNameOverride || window.diActiveTableName || '';
+        const inv = diGetPrimaryOpenInvoice(tbName);
+        if (!inv || !Array.isArray(inv.items) || inv.items.length === 0) {
+            return diToast('⚠️ តុនេះមិនទាន់មានមុខទំនិញក្នុងវិក្កយបត្រទេ!', true);
+        }
+        const cfg = diLoadCfg();
+        const svcPct = Math.max(0, Number(cfg.defaultServiceChargePct || 0));
+        const sub = (inv.items || []).reduce((s, it) => s + diCalcItemLineTotal(it), 0);
+        const svcUsd = Number((sub * svcPct / 100).toFixed(2));
+        diPrintCustomerTableReceipt(inv, true, { svcPct, svcUsd, finalUsd: Number((sub + svcUsd).toFixed(2)) });
+    };
+
+    function diPrintCustomerTableReceipt(inv, isPreBill = false, payMeta = {}) {
+        const br = diGetBranch();
+        const sys = window.sysSettings || {};
+        const shop = localStorage.getItem(`ks2_${br}_shop_name`) || window.shopName || 'SKM STORE';
+        const phone = localStorage.getItem(`ks2_${br}_shop_phone`) || window.shopPhone || '';
+        const addr = localStorage.getItem(`ks2_${br}_shop_address`) || window.shopAddress || '';
+        const logo = localStorage.getItem(`ks2_${br}_shop_logo`) || sys.shopLogo || '';
+        const rate = window.cartRate || parseFloat(document.getElementById('globalExchangeRate')?.value) || 4000;
+        const paperMm = parseFloat(sys.customReceiptConfig?.paperMm) || 80;
+
+        const subtotal = (inv.items || []).reduce((s, it) => s + diCalcItemLineTotal(it), 0);
+        const discUsd = Number(payMeta.discUsd ?? inv.discountUsd ?? 0) || 0;
+        const svcPct = Number(payMeta.svcPct ?? inv.serviceChargePct ?? 0) || 0;
+        const svcUsd = Number(payMeta.svcUsd ?? inv.serviceChargeUsd ?? 0) || 0;
+        const finalUsd = Math.max(0, Number(payMeta.finalUsd ?? inv.totalAmount ?? (subtotal - discUsd + svcUsd)) || 0);
+        const finalKhr = Math.round(finalUsd * rate);
+
+        let qrSrc = '';
+        if (sys.bakongId && typeof window.getBakongQrImageUrl === 'function') {
+            qrSrc = window.getBakongQrImageUrl(sys.bakongId, sys.bakongName || shop, finalUsd, 'USD');
+        } else {
+            qrSrc = sys.menuQR || localStorage.getItem(`ks2_${br}_shop_qr`) || window.shopQR || '';
+        }
+
+        const rowsHtml = (inv.items || []).map(it => {
+            const q = it.cartQty || it.qty || 1;
+            const lt = diCalcItemLineTotal(it);
+            return `<tr>
+                <td style="padding:4px 0;">${diEsc(it.name)}</td>
+                <td style="text-align:center;padding:4px 4px;">${q}</td>
+                <td style="text-align:right;padding:4px 0;font-weight:700;">$${lt.toFixed(2)}</td>
+            </tr>`;
+        }).join('');
+
+        const titleTxt = isPreBill ? '🧾 វិក្កយបត្របណ្តោះអាសន្ន (PRE-BILL)' : '🧾 វិក្កយបត្រទូទាត់រួច (RECEIPT)';
+        const footerTxt = sys.receiptFooter || 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។';
+
+        const htmlBody = `<div style="font-family:'Battambang','Kantumruy Pro',sans-serif;color:#000;font-size:12px;">
+            <div style="text-align:center;margin-bottom:8px;">
+                ${logo ? `<img src="${logo}" style="width:64px;height:64px;object-fit:cover;border-radius:50%;margin-bottom:4px;">` : ''}
+                <div style="font-size:16px;font-weight:900;">${diEsc(shop)}</div>
+                ${phone ? `<div style="font-size:11px;">📞 ${diEsc(phone)}</div>` : ''}
+                ${addr ? `<div style="font-size:10.5px;">${diEsc(addr)}</div>` : ''}
+                <div style="font-weight:900;margin-top:6px;padding:3px 0;border-top:1px dashed #000;border-bottom:1px dashed #000;">${titleTxt}</div>
+            </div>
+            <div style="font-size:11.5px;margin-bottom:6px;">
+                <div><b>តុ៖</b> ${diEsc(inv.customerName || '-')} | <b>លេខ៖</b> #${diEsc(inv.id)}</div>
+                <div><b>ថ្ងៃម៉ោង៖</b> ${new Date().toLocaleString('km-KH')}</div>
+            </div>
+            <table style="width:100%;border-collapse:collapse;border-top:1px dashed #000;border-bottom:1px dashed #000;font-size:12px;">
+                <thead><tr><th style="text-align:left;padding:4px 0;">ទំនិញ</th><th style="text-align:center;padding:4px;">ចំនួន</th><th style="text-align:right;padding:4px 0;">សរុប</th></tr></thead>
+                <tbody>${rowsHtml}</tbody>
+            </table>
+            <div style="margin-top:8px;font-size:12.5px;">
+                ${(discUsd > 0 || svcUsd > 0) ? `<div style="display:flex;justify-content:space-between;"><span>សរុបដើម:</span><span>$${subtotal.toFixed(2)}</span></div>` : ''}
+                ${discUsd > 0 ? `<div style="display:flex;justify-content:space-between;"><span>បញ្ចុះតម្លៃ:</span><span>-$${discUsd.toFixed(2)}</span></div>` : ''}
+                ${svcUsd > 0 ? `<div style="display:flex;justify-content:space-between;"><span>ថ្លៃសេវាកម្ម (${svcPct}%):</span><span>+$${svcUsd.toFixed(2)}</span></div>` : ''}
+                <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:900;margin-top:4px;">
+                    <span>សរុបត្រូវបង់:</span><span>$${finalUsd.toFixed(2)}</span>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:12px;color:#333;">
+                    <span>គិតជារៀល (${rate} ៛/$):</span><b>${finalKhr.toLocaleString()} ៛</b>
+                </div>
+                ${!isPreBill && payMeta.receivedUsd != null ? `
+                <div style="display:flex;justify-content:space-between;margin-top:4px;border-top:1px dashed #000;padding-top:4px;"><span>ប្រាក់ទទួល:</span><span>$${Number(payMeta.receivedUsd).toFixed(2)}</span></div>
+                <div style="display:flex;justify-content:space-between;"><span>ប្រាក់អាប់:</span><b>$${Number(payMeta.changeUsd || 0).toFixed(2)} (${Math.round(Number(payMeta.changeUsd || 0) * rate).toLocaleString()} ៛)</b></div>` : ''}
+            </div>
+            ${qrSrc && isPreBill ? `<div style="text-align:center;margin-top:10px;"><div style="font-size:11px;font-weight:700;margin-bottom:3px;">📱 ស្កេន KHQR ដើម្បីទូទាត់</div><img src="${qrSrc}" style="width:140px;height:140px;object-fit:contain;"></div>` : ''}
+            <div style="text-align:center;margin-top:10px;font-size:11px;border-top:1px dashed #000;padding-top:6px;">${diEsc(footerTxt)}</div>
+        </div>`;
+
+        if (window.SKMDesktopBridge && typeof window.SKMDesktopBridge.printSilentHtml === 'function' && sys.silentPrintMode === 'desktop_silent') {
+            window.SKMDesktopBridge.printSilentHtml({
+                html: htmlBody,
+                deviceName: String(sys.cashierWinPrinter || '').trim(),
+                paperMm,
+                title: titleTxt
+            }).catch(() => {});
+            return;
+        }
+
+        const w = window.open('', '_blank', 'width=420,height=660');
+        if (!w) return;
+        w.document.write(`<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title>${diEsc(titleTxt)}</title>
+            <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&display=swap" rel="stylesheet">
+            <style>@page{size:${paperMm}mm auto;margin:0;}body{width:${Math.max(52, paperMm - 4)}mm;margin:0 auto;padding:4mm;font-family:'Battambang',sans-serif;} @media print{.np{display:none;}}</style></head><body>${htmlBody}
+            <div class="np" style="text-align:center;margin-top:12px;"><button onclick="window.print()" style="padding:8px 20px;background:#10b981;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700;">🖨️ បោះពុម្ព</button></div>
+            </body></html>`);
+        w.document.close();
+        setTimeout(() => { try { w.print(); } catch (e) {} }, 350);
+    }
+
+    window.openDineInTableSettlementModal = async function(tbNameOverride) {
+        const tbName = tbNameOverride || window.diActiveTableName || '';
+        if (!tbName) return diToast('⚠️ សូមជ្រើសរើសតុជាមុនសិន!', true);
+
+        if (Array.isArray(window.cart) && window.cart.length > 0) {
+            if (confirm(`កន្ត្រកនៅមានមុខទំនិញថ្មី ${window.cart.length} មុខដែលមិនទាន់បញ្ជូនទៅផ្ទះបាយ។\nចុច OK ដើម្បីបូកបញ្ចូល & បញ្ជូនទៅផ្ទះបាយសិន រួចបន្តគិតលុយ?`)) {
+                await window.sendNewItemsToKitchenForActiveTable();
+            }
+        }
+
+        const inv = diGetPrimaryOpenInvoice(tbName);
+        if (!inv || !Array.isArray(inv.items) || inv.items.length === 0) {
+            return diToast('⚠️ តុនេះមិនទាន់មានមុខទំនិញសម្រាប់គិតលុយទេ!', true);
+        }
+
+        // Offer to auto-include VIP room fee if VIP table hasn't added it yet
+        const vipInfo = diCalcVipTimerInfo(inv, tbName);
+        if (vipInfo && !inv.items.some(x => x && x._isVipRoomFee)) {
+            if (confirm(`⏱️ បន្ទប់ ${tbName} បានប្រើអស់ ${vipInfo.label} (ថ្លៃបន្ទប់ $${vipInfo.feeUsd.toFixed(2)})។\nចុច OK ដើម្បីបូកថ្លៃបន្ទប់ចូលវិក្កយបត្រឥឡូវនេះ?`)) {
+                await window.addVipHourlyFeeToOpenBill();
+            }
+        }
+
+        let modal = document.getElementById('skmDineInSettleModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'skmDineInSettleModal';
+            modal.className = 'modal-overlay';
+            modal.style.zIndex = '10042';
+            modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+            modal.innerHTML = `
+                <div class="modal" style="max-width:480px; width:95%;">
+                    <div class="modal-header">
+                        <h2 id="diSettleTitle" style="font-size:18px; color:var(--success);">💰 គិតលុយបិទតុ (Table Checkout)</h2>
+                        <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmDineInSettleModal').style.display='none'">✕</button>
+                    </div>
+                    <div class="modal-body" style="display:flex; flex-direction:column; gap:10px;">
+                        <input type="hidden" id="diSettleInvId">
+                        <div id="diSettleSummary" style="background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.35); border-radius:12px; padding:12px; text-align:center;"></div>
+                        <div style="display:grid; grid-template-columns:1.2fr 0.8fr; gap:8px;">
+                            <div style="display:flex; gap:5px; align-items:center;">
+                                <label style="font-size:11.5px; font-weight:800; white-space:nowrap;">🏷️ បញ្ចុះ:</label>
+                                <input type="number" id="diSettleDiscVal" class="form-control" min="0" step="0.01" value="0" style="flex:1; text-align:center; font-weight:800;" oninput="window.recalcDineInSettle()">
+                                <select id="diSettleDiscType" class="form-control" style="width:58px; font-weight:800;" onchange="window.recalcDineInSettle()">
+                                    <option value="%">%</option>
+                                    <option value="$">$</option>
+                                </select>
+                            </div>
+                            <div style="display:flex; gap:5px; align-items:center;">
+                                <label style="font-size:11.5px; font-weight:800; white-space:nowrap;">💼 សេវា%:</label>
+                                <input type="number" id="diSettleSvcPct" class="form-control" min="0" max="50" step="1" value="0" style="flex:1; text-align:center; font-weight:800;" oninput="window.recalcDineInSettle()">
+                            </div>
+                        </div>
+                        <div id="diSettleQrWrap" style="text-align:center; display:none;">
+                            <img id="diSettleQrImg" src="" style="width:136px; height:136px; object-fit:contain; background:#fff; padding:4px; border-radius:10px; border:2px solid var(--success);">
+                        </div>
+                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                            <div>
+                                <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ប្រាក់ទទួល ($):</label>
+                                <input type="number" id="diSettleRecUsd" class="form-control" step="0.01" placeholder="0.00" style="width:100%; font-size:18px; font-weight:900; text-align:center;" oninput="window.recalcDineInSettle()" onkeydown="if(event.key==='Enter') window.confirmDineInTablePayment()">
+                            </div>
+                            <div>
+                                <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ប្រាក់ទទួល (៛):</label>
+                                <input type="number" id="diSettleRecKhr" class="form-control" step="100" placeholder="0" style="width:100%; font-size:18px; font-weight:900; text-align:center;" oninput="window.recalcDineInSettle()" onkeydown="if(event.key==='Enter') window.confirmDineInTablePayment()">
+                            </div>
+                        </div>
+                        <div id="diSettleChangeBox" style="background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); border-radius:10px; padding:9px; text-align:center; font-weight:900; font-size:15px; color:#f59e0b;">ប្រាក់អាប់: $0.00 | 0 ៛</div>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" class="btn btn-outline" style="flex:1;" onclick="window.printOpenTablePreBill()">🧾 Pre-Bill</button>
+                            <button type="button" class="btn btn-success" style="flex:2; padding:11px; font-size:15px;" onclick="window.confirmDineInTablePayment()">✅ បញ្ជាក់គិតលុយ & បិទតុ</button>
+                        </div>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+        }
+
+        const cfg = diLoadCfg();
+        document.getElementById('diSettleInvId').value = inv.id;
+        document.getElementById('diSettleTitle').innerText = `💰 គិតលុយបិទតុ — ${tbName}`;
+        document.getElementById('diSettleDiscVal').value = '0';
+        document.getElementById('diSettleSvcPct').value = String(cfg.defaultServiceChargePct || 0);
+        document.getElementById('diSettleRecUsd').value = '';
+        document.getElementById('diSettleRecKhr').value = '';
+        window.recalcDineInSettle();
+        modal.style.display = 'flex';
+        setTimeout(() => document.getElementById('diSettleRecUsd')?.focus(), 70);
+    };
+
+    window.recalcDineInSettle = function() {
+        const invId = document.getElementById('diSettleInvId')?.value;
+        const inv = (window.invoices || []).find(i => i && String(i.id) === String(invId));
+        if (!inv) return;
+        const rate = window.cartRate || parseFloat(document.getElementById('globalExchangeRate')?.value) || 4000;
+        const subtotal = (inv.items || []).reduce((s, it) => s + diCalcItemLineTotal(it), 0);
+        const dv = Math.max(0, parseFloat(document.getElementById('diSettleDiscVal')?.value) || 0);
+        const dt = document.getElementById('diSettleDiscType')?.value || '%';
+        const discUsd = dt === '$' ? Math.min(subtotal, dv) : Number((subtotal * Math.min(100, dv) / 100).toFixed(2));
+        const afterDisc = Math.max(0, subtotal - discUsd);
+        const svcPct = Math.max(0, Math.min(50, parseFloat(document.getElementById('diSettleSvcPct')?.value) || 0));
+        const svcUsd = Number((afterDisc * svcPct / 100).toFixed(2));
+        const finalUsd = Math.max(0, Number((afterDisc + svcUsd).toFixed(2)));
+        const finalKhr = Math.round(finalUsd * rate);
+
+        const sumEl = document.getElementById('diSettleSummary');
+        if (sumEl) {
+            sumEl.innerHTML = `<div style="font-size:12px; color:var(--text-muted);">សរុបមុខទំនិញ ${(inv.items || []).length} មុខ (#${diEsc(inv.id)})${svcUsd > 0 ? ` • សេវា +$${svcUsd.toFixed(2)}` : ''}</div>
+                <div style="font-size:28px; font-weight:900; color:var(--success); margin:2px 0;">$${finalUsd.toFixed(2)}</div>
+                <div style="font-size:13px; color:var(--text-muted); font-weight:700;">${finalKhr.toLocaleString()} ៛</div>`;
+        }
+
+        const br = diGetBranch();
+        const sys = window.sysSettings || {};
+        const qrWrap = document.getElementById('diSettleQrWrap');
+        const qrImg = document.getElementById('diSettleQrImg');
+        let qrSrc = '';
+        if (sys.bakongId && typeof window.getBakongQrImageUrl === 'function') {
+            qrSrc = window.getBakongQrImageUrl(sys.bakongId, sys.bakongName || window.shopName || 'SKM', finalUsd, 'USD');
+        } else {
+            qrSrc = sys.menuQR || localStorage.getItem(`ks2_${br}_shop_qr`) || window.shopQR || '';
+        }
+        if (qrWrap && qrImg) {
+            if (qrSrc) { qrImg.src = qrSrc; qrWrap.style.display = 'block'; }
+            else qrWrap.style.display = 'none';
+        }
+
+        const recU = parseFloat(document.getElementById('diSettleRecUsd')?.value) || 0;
+        const recK = parseFloat(document.getElementById('diSettleRecKhr')?.value) || 0;
+        const totalRecUsd = recU + (recK / rate);
+        const changeEl = document.getElementById('diSettleChangeBox');
+        if (changeEl) {
+            if (recU === 0 && recK === 0) {
+                changeEl.style.color = '#f59e0b';
+                changeEl.innerText = 'ប្រាក់អាប់: $0.00 | 0 ៛ (ទុកទទេ = បង់គ្រប់/KHQR)';
+            } else if (totalRecUsd + 0.005 < finalUsd) {
+                const shortUsd = finalUsd - totalRecUsd;
+                changeEl.style.color = '#ef4444';
+                changeEl.innerText = `⚠️ នៅខ្វះប្រាក់: $${shortUsd.toFixed(2)} (${Math.round(shortUsd * rate).toLocaleString()} ៛)`;
+            } else {
+                const chgUsd = Math.max(0, totalRecUsd - finalUsd);
+                changeEl.style.color = '#10b981';
+                changeEl.innerText = `✅ ប្រាក់អាប់: $${chgUsd.toFixed(2)} | ${Math.round(chgUsd * rate).toLocaleString()} ៛`;
+            }
+        }
+    };
+
+    window.confirmDineInTablePayment = async function() {
+        const invId = document.getElementById('diSettleInvId')?.value;
+        const inv = (window.invoices || []).find(i => i && String(i.id) === String(invId));
+        if (!inv) return;
+
+        const rate = window.cartRate || parseFloat(document.getElementById('globalExchangeRate')?.value) || 4000;
+        const subtotal = (inv.items || []).reduce((s, it) => s + diCalcItemLineTotal(it), 0);
+        const dv = Math.max(0, parseFloat(document.getElementById('diSettleDiscVal')?.value) || 0);
+        const dt = document.getElementById('diSettleDiscType')?.value || '%';
+        const discUsd = dt === '$' ? Math.min(subtotal, dv) : Number((subtotal * Math.min(100, dv) / 100).toFixed(2));
+        const afterDisc = Math.max(0, subtotal - discUsd);
+        const svcPct = Math.max(0, Math.min(50, parseFloat(document.getElementById('diSettleSvcPct')?.value) || 0));
+        const svcUsd = Number((afterDisc * svcPct / 100).toFixed(2));
+        const finalUsd = Math.max(0, Number((afterDisc + svcUsd).toFixed(2)));
+
+        const recUVal = document.getElementById('diSettleRecUsd')?.value;
+        const recKVal = document.getElementById('diSettleRecKhr')?.value;
+        const hasCashInput = (recUVal !== '' && recUVal != null) || (recKVal !== '' && recKVal != null);
+        const totalRecUsd = hasCashInput ? ((parseFloat(recUVal) || 0) + ((parseFloat(recKVal) || 0) / rate)) : finalUsd;
+
+        if (hasCashInput && totalRecUsd + 0.005 < finalUsd) {
+            return diToast(`⚠️ ប្រាក់ទទួលមិនទាន់គ្រប់ទេ! ត្រូវបង់ $${finalUsd.toFixed(2)}`, true);
+        }
+
+        const changeUsd = Math.max(0, Number((totalRecUsd - finalUsd).toFixed(2)));
+        const tbName = inv.customerName || inv.customer || window.diActiveTableName || '';
+
+        inv.status = 'paid';
+        inv.discountUsd = discUsd;
+        inv.serviceChargePct = svcPct;
+        inv.serviceChargeUsd = svcUsd;
+        inv.totalAmount = finalUsd;
+        inv.total = finalUsd;
+        inv.paidUsd = finalUsd;
+        inv.paidAmount = finalUsd;
+        inv.paidAt = Date.now();
+        inv.date = new Date().toLocaleString('km-KH');
+
+        await diPersistInvoices(inv);
+        document.getElementById('skmDineInSettleModal').style.display = 'none';
+
+        window.skmLogRestaurantAction('💰 គិតលុយបិទតុ', tbName || inv.id, (inv.items || []).length || 1, `សរុប $${finalUsd.toFixed(2)}`);
+        if (hasCashInput) diKickCashDrawer();
+        diPrintCustomerTableReceipt(inv, false, { discUsd, svcPct, svcUsd, finalUsd, receivedUsd: totalRecUsd, changeUsd });
+
+        window.diActiveTableName = '';
+        const cName = document.getElementById('posCustomerName');
+        if (cName) { cName.value = ''; cName.style.borderLeft = ''; }
+        const tSel = document.getElementById('posTableSelect');
+        if (tSel) tSel.value = '';
+        window.renderDineInCartPanel();
+        diToast(`✅ គិតលុយបិទតុ "${tbName}" ($${finalUsd.toFixed(2)}) រួចរាល់! តុទំនេរវិញហើយ។`);
+    };
+
+    // -------------------------------------------------------------------------
+    // KITCHEN TICKET LOG MODAL
+    // -------------------------------------------------------------------------
+    window.openKitchenTicketLogModal = function() {
+        let modal = document.getElementById('skmKitchenLogModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'skmKitchenLogModal';
+            modal.className = 'modal-overlay';
+            modal.style.zIndex = '10043';
+            modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+            modal.innerHTML = `
+                <div class="modal" style="max-width:560px; width:95%;">
+                    <div class="modal-header">
+                        <h2 style="font-size:17px;">📜 ប្រវត្តិសំបុត្រផ្ទះបាយ/ផ្នែក & សងភេសជ្ជៈ</h2>
+                        <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmKitchenLogModal').style.display='none'">✕</button>
+                    </div>
+                    <div class="modal-body" id="skmKitchenLogBody" style="max-height:72vh; overflow-y:auto; display:flex; flex-direction:column; gap:8px;"></div>
+                </div>`;
+            document.body.appendChild(modal);
+        }
+        const logs = diLoadTicketLog();
+        const body = document.getElementById('skmKitchenLogBody');
+        body.innerHTML = logs.length ? logs.map(l => {
+            const borderCol = l.type === 'void' ? '#ef4444' : (l.type === 'move' ? '#f59e0b' : (l.type === 'return' ? '#38bdf8' : '#10b981'));
+            return `<div style="background:var(--bg-dark); border:1px solid var(--border); border-left:4px solid ${borderCol}; border-radius:10px; padding:10px; font-size:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+                    <b>${diEsc(l.title)} — ${diEsc(l.table)}</b>
+                    <span style="font-size:11px; color:var(--text-muted);">${diEsc(l.dept)} • ${diEsc(l.time)}</span>
+                </div>
+                <div style="color:var(--text-muted); line-height:1.5;">
+                    ${(l.items || []).map(x => `• <b>${(l.type === 'void' || l.type === 'return') ? '-' : ''}${x.qty}x</b> ${diEsc(x.name)}`).join('<br>')}
+                </div>
+                ${l.note ? `<div style="font-size:11px; color:#fbbf24; margin-top:3px;">📝 ${diEsc(l.note)}</div>` : ''}
+            </div>`;
+        }).join('') : '<div style="text-align:center; padding:24px; color:var(--text-muted);">មិនទាន់មានសំបុត្រផ្ញើទៅផ្ទះបាយនៅឡើយទេ។</div>';
+        modal.style.display = 'flex';
+    };
+
+    // -------------------------------------------------------------------------
+    // UI RENDERER: ACTIVE TABLE PANEL INSIDE POS CART + POS RESTAURANT QUICK STRIP
+    // -------------------------------------------------------------------------
+    window.clearActiveDineInTable = function() {
+        window.diActiveTableName = '';
+        window.diActiveRoundTags = [];
+        window.diDraftRoundNote = '';
+        const cName = document.getElementById('posCustomerName');
+        if (cName) { cName.value = ''; cName.style.borderLeft = ''; }
+        const tSel = document.getElementById('posTableSelect');
+        if (tSel) tSel.value = '';
+        window.renderDineInCartPanel();
+    };
+
+    window.toggleDiExtrasStrip = function() {
+        window.diShowExtrasStrip = !window.diShowExtrasStrip;
+        window.renderDineInCartPanel();
+    };
+
+    window.renderDineInCartPanel = function() {
+        const existingNoteInp = document.getElementById('diRoundCustomNoteInp');
+        if (existingNoteInp) window.diDraftRoundNote = existingNoteInp.value;
+        const cartItemsEl = document.getElementById('cartItems');
+        const checkoutBtns = document.querySelector('.pos-checkout-btns');
+        if (!cartItemsEl) return;
+
+        // Also mount compact Restaurant Quick Tools on POS toolbar when Open Bill mode is ON
+        const advBar = document.getElementById('skmPosAdvancedBar');
+        if (advBar && window.isDineInOpenBillEnabled()) {
+            let restBtns = document.getElementById('skmDiPosToolbarExtras');
+            if (!restBtns) {
+                restBtns = document.createElement('span');
+                restBtns.id = 'skmDiPosToolbarExtras';
+                restBtns.style.cssText = 'display:inline-flex; gap:6px; flex-wrap:wrap;';
+                advBar.appendChild(restBtns);
+            }
+            const cfg = diLoadCfg();
+            const soCnt = (cfg.soldOutIds || []).length;
+            restBtns.innerHTML = `
+                <button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#f59e0b; color:#f59e0b;" onclick="window.openMarketWeightPriceModal()">🦀 គីឡូ/តម្លៃទីផ្សារ</button>
+                <button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#ef4444; color:#ef4444;" onclick="window.openSoldOut86Modal()">🚫 អស់ថ្ងៃនេះ${soCnt > 0 ? ` (${soCnt})` : ''}</button>
+                ${diIsMgrOrAdmin() ? `<button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#94a3b8; color:#cbd5e1;" onclick="window.openRestaurantConfigModal()">⚙️ អាហារដ្ឋាន</button>` : ''}`;
+        } else {
+            const restBtns = document.getElementById('skmDiPosToolbarExtras');
+            if (restBtns) restBtns.remove();
+        }
+
+        let panel = document.getElementById('skmDineInTablePanel');
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'skmDineInTablePanel';
+            panel.style.cssText = 'display:none; margin:6px 8px 4px; border-radius:12px; overflow:hidden; border:1.5px solid rgba(16,185,129,0.45); background:rgba(15,23,42,0.58); font-size:12px;';
+            cartItemsEl.before(panel);
+        }
+
+        let actionBar = document.getElementById('skmDineInSendBar');
+        if (!actionBar && checkoutBtns) {
+            actionBar = document.createElement('div');
+            actionBar.id = 'skmDineInSendBar';
+            actionBar.style.cssText = 'display:none; gap:6px; margin-bottom:8px; flex-wrap:wrap;';
+            checkoutBtns.before(actionBar);
+        }
+
+        if (!window.isDineInOpenBillEnabled() || !window.diActiveTableName) {
+            panel.style.display = 'none';
+            if (actionBar) actionBar.style.display = 'none';
+            return;
+        }
+
+        const cfg = diLoadCfg();
+        const tbName = window.diActiveTableName;
+        const openInv = diGetPrimaryOpenInvoice(tbName);
+        const sentItems = (openInv && Array.isArray(openInv.items)) ? openInv.items : [];
+        const sentTotal = openInv ? diRecalcInvoiceTotal(openInv) : 0;
+        const draftCount = Array.isArray(window.cart) ? window.cart.length : 0;
+        const vipInfo = diCalcVipTimerInfo(openInv, tbName);
+
+        const sentRowsHtml = sentItems.length > 0 ? sentItems.map((it, idx) => {
+            const q = it.cartQty || it.qty || 1;
+            const lt = diCalcItemLineTotal(it);
+            const rTag = it._sentRound ? `<span style="font-size:10px; opacity:0.7;">(លើក ${it._sentRound})</span>` : '';
+            const isDrinkTracked = !window.isRestaurantUnlimitedItem(it) && !it._isVipRoomFee;
+            return `<div style="display:flex; justify-content:space-between; align-items:center; gap:5px; padding:4px 0; border-bottom:1px dashed rgba(148,163,184,0.2);">
+                <div style="flex:1; min-width:0;">
+                    <span style="font-weight:800; color:#e2e8f0;">${q}× ${diEsc(it.name)}</span> ${rTag}
+                    ${it.kitchenNote ? `<div style="font-size:10px; color:#7dd3fc;">📝 ${diEsc(it.kitchenNote)}</div>` : ''}
+                </div>
+                <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+                    <b style="color:#fbbf24;">$${lt.toFixed(2)}</b>
+                    ${isDrinkTracked ? `<button type="button" title="សងភេសជ្ជៈមិនទាន់គាស់ (បូកស្តុកវិញ មិនព្រីន VOID)" onclick="window.returnUnopenedTableItem('${diEsc(openInv.id)}','${diEsc(it.uid || '')}',${idx})" style="background:rgba(56,189,248,0.18); color:#7dd3fc; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer;">🍺 សង</button>` : ''}
+                    <button type="button" title="លុបមុខចាស់ (ត្រូវមានលេខកូដ + ផ្ញើ VOID ទៅផ្ទះបាយ)" onclick="window.voidSentTableItem('${diEsc(openInv.id)}','${diEsc(it.uid || '')}',${idx})" style="background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid rgba(239,68,68,0.45); border-radius:6px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer;">✕</button>
+                </div>
+            </div>`;
+        }).join('') : `<div style="font-size:11.5px; color:#94a3b8; padding:4px 0;">🟢 តុទំនេរ — រើសមុខម្ហូបខាងឆ្វេង រួចចុច «👨‍🍳 បញ្ជូនទៅផ្ទះបាយ»</div>`;
+
+        const quickTags = String(cfg.quickKitchenTags || '').split(',').map(s => s.trim()).filter(Boolean);
+        const tagsHtml = quickTags.map(tg => {
+            const active = window.diActiveRoundTags.includes(tg);
+            return `<button type="button" onclick="window.toggleDiKitchenTag('${diEsc(tg)}')" style="padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:800; cursor:pointer; border:1px solid ${active ? '#f59e0b' : 'rgba(148,163,184,0.3)'}; background:${active ? 'rgba(245,158,11,0.28)' : 'rgba(15,23,42,0.5)'}; color:${active ? '#fde047' : '#cbd5e1'};">${diEsc(tg)}</button>`;
+        }).join('');
+
+        const extrasList = diParseExtrasList(cfg.quickExtrasList);
+        const extrasHtml = extrasList.map(ex =>
+            `<button type="button" onclick="window.addQuickExtraToActiveTable('${diEsc(ex.name)}', ${ex.price})" style="padding:3px 7px; border-radius:8px; font-size:10.5px; font-weight:800; cursor:pointer; border:1px solid rgba(56,189,248,0.35); background:rgba(56,189,248,0.14); color:#e0f2fe;">${diEsc(ex.name)} $${ex.price.toFixed(2)}</button>`
+        ).join('');
+
+        panel.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:5px; padding:7px 9px; background:${openInv ? 'rgba(245,158,11,0.18)' : 'rgba(16,185,129,0.18)'}; border-bottom:1px solid rgba(148,163,184,0.2); flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+                    <b style="font-size:13px; color:#fff;">🪑 ${diEsc(tbName)}</b>
+                    <span style="font-size:10.5px; padding:1px 7px; border-radius:999px; font-weight:800; background:${openInv ? 'rgba(245,158,11,0.3);color:#fde047;' : 'rgba(16,185,129,0.3);color:#6ee7b7;'}">${openInv ? `🔒 $${sentTotal.toFixed(2)}` : '🟢 ទំនេរ'}</span>
+                    <button type="button" onclick="window.setActiveTableGuestCount()" title="កំណត់ចំនួនភ្ញៀវតាមតុ" style="font-size:10px; padding:1px 6px; border-radius:999px; font-weight:800; background:rgba(56,189,248,0.22); color:#bae6fd; border:1px solid rgba(56,189,248,0.45); cursor:pointer;">${((openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName]) ? `👥 ${(openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName]}នាក់` : '👥 +ភ្ញៀវ'}</button>
+                    ${openInv ? `<button type="button" onclick="window.sendRushKitchenAlert()" title="ចុចរំលឹកផ្ទះបាយឱ្យជួយធ្វើមុន (Rush Order)" style="font-size:10px; padding:1px 6px; border-radius:999px; font-weight:800; background:rgba(239,68,68,0.22); color:#fecaca; border:1px solid rgba(239,68,68,0.5); cursor:pointer;">🔔 រំលឹក</button>` : ''}
+                    ${vipInfo ? `<button type="button" onclick="window.addVipHourlyFeeToOpenBill()" title="ចុចដើម្បីគិតថ្លៃបន្ទប់ VIP ចូលវិក្កយបត្រ" style="font-size:10px; padding:1px 7px; border-radius:999px; font-weight:800; background:rgba(168,85,247,0.28); color:#e9d5ff; border:1px solid rgba(168,85,247,0.5); cursor:pointer;">⏱️ ${vipInfo.label} (+$${vipInfo.feeUsd.toFixed(2)})</button>` : ''}
+                </div>
+                <div style="display:flex; gap:3px;">
+                    <button type="button" title="ទឹកកក / កន្សែង / គ្រឿងបន្ថែម ១ ចុច" onclick="window.toggleDiExtrasStrip()" style="background:rgba(56,189,248,0.2); color:#7dd3fc; border:1px solid rgba(56,189,248,0.4); border-radius:6px; padding:2px 6px; font-size:10.5px; font-weight:800; cursor:pointer;">🧊 +ថែម</button>
+                    <button type="button" title="គិតតាមទម្ងន់ / តម្លៃទីផ្សារ" onclick="window.openMarketWeightPriceModal()" style="background:rgba(245,158,11,0.2); color:#fde047; border:1px solid rgba(245,158,11,0.4); border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">🦀</button>
+                    ${openInv ? `<button type="button" title="បំបែកវិក្កយបត្រ / ផ្ទេរ ១-២ មុខ" onclick="window.openSplitOrMoveItemModal('split')" style="background:rgba(168,85,247,0.22); color:#e9d5ff; border:1px solid rgba(168,85,247,0.45); border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">✂️</button>` : ''}
+                    <button type="button" title="ប្រវត្តិសំបុត្រផ្ទះបាយ" onclick="window.openKitchenTicketLogModal()" style="background:rgba(56,189,248,0.15); color:#7dd3fc; border:none; border-radius:6px; padding:2px 5px; font-size:10.5px; cursor:pointer;">📜</button>
+                    <button type="button" title="ប្តូរតុ" onclick="if(typeof window.openFloorPlanModal==='function') window.openFloorPlanModal()" style="background:rgba(16,185,129,0.2); color:#6ee7b7; border:none; border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">🗺️</button>
+                    <button type="button" title="ចាកចេញពីតុនេះ" onclick="window.clearActiveDineInTable()" style="background:rgba(148,163,184,0.18); color:#cbd5e1; border:none; border-radius:6px; padding:2px 5px; font-size:10.5px; cursor:pointer;">✕</button>
+                </div>
+            </div>
+            ${window.diShowExtrasStrip && extrasHtml ? `<div style="padding:6px 9px; background:rgba(2,132,199,0.12); border-bottom:1px solid rgba(148,163,184,0.18); display:flex; flex-wrap:wrap; gap:5px;">${extrasHtml}</div>` : ''}
+            <div style="padding:6px 9px; max-height:130px; overflow-y:auto;">
+                ${openInv ? `<div style="font-size:10.5px; font-weight:800; color:#fbbf24; margin-bottom:3px;">🔒 មុខចាស់បានបញ្ជូនទៅផ្ទះបាយរួច (${sentItems.length} មុខ)៖</div>` : ''}
+                ${sentRowsHtml}
+            </div>
+            <div style="padding:6px 9px; background:rgba(56,189,248,0.08); border-top:1px solid rgba(148,163,184,0.15);">
+                <div style="font-size:11px; font-weight:800; color:#7dd3fc; margin-bottom:4px;">🆕 មុខថ្មីកម្មងថែម (មិនទាន់បញ្ជូន៖ ${draftCount} មុខ) • ចំណាំចុងភៅ ១ ចុច៖</div>
+                <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px;">${tagsHtml}</div>
+                <div style="display:flex; gap:5px; align-items:center;">
+                    <input id="diRoundCustomNoteInp" class="form-control" value="${diEsc(window.diDraftRoundNote || '')}" oninput="window.diDraftRoundNote=this.value" placeholder="📝 ចំណាំបន្ថែមជូនចុងភៅ (បើមាន)..." style="flex:1; height:28px; font-size:11.5px; padding:2px 8px;">
+                    <button type="button" onclick="window.compLastDraftCartItem()" title="ដាក់មុខចុងក្រោយក្នុងកន្ត្រកជាថែមហ្វ្រី ($0)" style="height:28px; padding:0 8px; border-radius:7px; font-size:10.5px; font-weight:800; background:rgba(16,185,129,0.18); color:#6ee7b7; border:1px solid rgba(16,185,129,0.45); cursor:pointer; white-space:nowrap;">🆓 ហ្វ្រី $0</button>
+                </div>
+            </div>`;
+        panel.style.display = 'block';
+
+        if (actionBar) {
+            actionBar.innerHTML = `
+                <button type="button" class="btn btn-primary" style="flex:1.4; padding:9px 7px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.sendNewItemsToKitchenForActiveTable()">
+                    👨‍🍳 ${openInv ? 'បញ្ជូនមុខថ្មី' : 'បញ្ជូនផ្ទះបាយ'}${draftCount > 0 ? ` (${draftCount})` : ''}
+                </button>
+                ${openInv ? `<button type="button" class="btn btn-outline" style="padding:9px 7px; font-size:11.5px; border-color:#38bdf8; color:#38bdf8;" onclick="window.printOpenTablePreBill()" title="ព្រីនវិក្កយបត្រឱ្យភ្ញៀវពិនិត្យ">🧾 Pre-Bill</button>
+                <button type="button" class="btn btn-success" style="flex:1.15; padding:9px 7px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.openDineInTableSettlementModal()">💰 បិទតុ ($${sentTotal.toFixed(2)})</button>` : ''}`;
+            actionBar.style.display = 'flex';
+        }
+    };
+
+    // -------------------------------------------------------------------------
+    // DECORATE POS CARDS (Sold Out 86 Overlay + Unlimited Food Indicator)
+    // AND HIDE UNLIMITED FOOD FROM LOW STOCK TABLE
+    // -------------------------------------------------------------------------
+    function diDecoratePosProductCards() {
+        const grid = document.getElementById('posProductGridContainer');
+        if (!grid) return;
+        const enabled = window.isDineInOpenBillEnabled();
+        const cfg = diLoadCfg();
+        const soldSet = new Set((cfg.soldOutIds || []).map(String));
+        const invArr = Array.isArray(window.inventory) ? window.inventory : [];
+
+        grid.querySelectorAll('.skm-di-so-badge').forEach(b => b.remove());
+        if (!enabled) return;
+
+        // Match cards by data-id or product name text
+        const cards = grid.querySelectorAll('[onclick*="addToCart"], .product-card, .pos-card, tr');
+        cards.forEach(card => {
+            const oc = card.getAttribute('onclick') || card.querySelector('[onclick*="addToCart"]')?.getAttribute('onclick') || '';
+            const m = oc.match(/addToCart\(['"]?([^'")\s]+)['"]?\)/);
+            const pid = m ? m[1] : '';
+            let prod = pid ? invArr.find(p => p && String(p.id) === pid) : null;
+            if (!prod) {
+                const txt = (card.textContent || '').trim();
+                prod = invArr.find(p => p && p.name && txt.includes(p.name));
+            }
+            if (!prod) return;
+
+            if (soldSet.has(String(prod.id))) {
+                card.style.opacity = '0.52';
+                card.style.position = card.style.position || 'relative';
+                const b = document.createElement('span');
+                b.className = 'skm-di-so-badge';
+                b.style.cssText = 'position:absolute;top:6px;right:6px;z-index:5;background:#dc2626;color:#fff;font-size:10.5px;font-weight:900;padding:2px 7px;border-radius:999px;box-shadow:0 2px 8px rgba(0,0,0,0.4);pointer-events:none;';
+                b.textContent = '🚫 អស់ថ្ងៃនេះ';
+                card.appendChild(b);
+            } else {
+                card.style.opacity = '';
+                if (window.isRestaurantUnlimitedItem(prod)) {
+                    card.style.position = card.style.position || 'relative';
+                    const b = document.createElement('span');
+                    b.className = 'skm-di-so-badge';
+                    b.style.cssText = 'position:absolute;top:6px;right:6px;z-index:4;background:rgba(16,185,129,0.88);color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px;pointer-events:none;';
+                    b.textContent = '🍳 ∞';
+                    card.appendChild(b);
+                }
+            }
+        });
+    }
+
+    function diFilterUnlimitedFromLowStockTable() {
+        if (!window.isDineInOpenBillEnabled()) return;
+        const tb = document.getElementById('lowStockTable');
+        if (!tb) return;
+        const invArr = Array.isArray(window.inventory) ? window.inventory : [];
+        tb.querySelectorAll('tr').forEach(tr => {
+            const firstCell = tr.querySelector('td');
+            if (!firstCell) return;
+            const nm = (firstCell.textContent || '').trim().toLowerCase();
+            const prod = invArr.find(p => p && String(p.name || '').trim().toLowerCase() === nm);
+            if (prod && window.isRestaurantUnlimitedItem(prod)) {
+                tr.style.display = 'none';
+            }
+        });
+    }
+
+    // -------------------------------------------------------------------------
+    // HOOK INTO FLOOR PLAN, ADD TO CART (SOLD OUT + UNLIMITED 0-QTY BYPASS), MOVE TABLE, RENDERERS
+    // -------------------------------------------------------------------------
+    function attachDineInHooks() {
+        // 1. Hook addToCart: Block Sold-Out items + Allow Unlimited Food even when qty == 0!
+        if (typeof window.addToCart === 'function' && !window.addToCart.__skmDiHooked) {
+            const _origAdd = window.addToCart;
+            window.addToCart = function(prodId) {
+                if (window.isDineInOpenBillEnabled()) {
+                    if (window.isItemSoldOutToday(prodId)) {
+                        const p = (window.inventory || []).find(x => x && String(x.id) === String(prodId));
+                        return diToast(`🚫 មុខម្ហូប "${p?.name || prodId}" អស់ហើយសម្រាប់ថ្ងៃនេះ!`, true);
+                    }
+                    const p = (window.inventory || []).find(x => x && String(x.id) === String(prodId));
+                    if (p && window.isRestaurantUnlimitedItem(p) && (parseInt(p.qty) || 0) <= 0) {
+                        // Bypass retail out-of-stock block cleanly for unlimited restaurant food
+                        if (!Array.isArray(window.cart)) window.cart = [];
+                        const ex = window.cart.find(c => c && String(c.id) === String(p.id));
+                        if (ex) { ex.cartQty = (parseInt(ex.cartQty) || 1) + 1; ex.qty = ex.cartQty; }
+                        else {
+                            window.cart.push(Object.assign({}, p, { cartQty: 1, qty: 1, baseName: p.name, _isUnlimitedFood: true }));
+                        }
+                        if (typeof window.playBeep === 'function') window.playBeep();
+                        if (typeof window.renderCart === 'function') window.renderCart();
+                        return;
+                    }
+                }
+                return _origAdd.apply(this, arguments);
+            };
+            window.addToCart.__skmDiHooked = true;
+        }
+
+        // 2. Override selectFloorPlanTable
+        if (typeof window.selectFloorPlanTable === 'function' && !window.selectFloorPlanTable.__skmDiHooked) {
+            const _origSelect = window.selectFloorPlanTable;
+            window.selectFloorPlanTable = function(tbName) {
+                if (!window.isDineInOpenBillEnabled()) return _origSelect.apply(this, arguments);
+                window.diActiveTableName = String(tbName || '').trim();
+                const cName = document.getElementById('posCustomerName');
+                const tSel = document.getElementById('posTableSelect');
+                if (tSel) {
+                    let opt = Array.from(tSel.options).find(o => o.value === tbName);
+                    if (!opt) { opt = document.createElement('option'); opt.value = tbName; opt.textContent = tbName; tSel.appendChild(opt); }
+                    tSel.value = tbName;
+                }
+                if (cName) { cName.value = tbName; cName.style.borderLeft = '4px solid var(--success)'; }
+                const fpModal = document.getElementById('skmFloorPlanModal');
+                if (fpModal) fpModal.style.display = 'none';
+                if (typeof window.switchTab === 'function') window.switchTab('pos', '🛒 ប្រព័ន្ធលក់ (Point of Sale)', document.getElementById('nav-pos'));
+                const oldBanner = document.getElementById('skmTableUnpaidBanner');
+                if (oldBanner) oldBanner.style.display = 'none';
+
+                window.renderDineInCartPanel();
+                const openInv = diGetPrimaryOpenInvoice(tbName);
+                if (openInv) diToast(`🪑 បើកតុ "${tbName}" (កំពុងហូប $${Number(openInv.totalAmount || 0).toFixed(2)}) — រើសមុខថែម ឬចុចបិទតុ!`);
+                else diToast(`🪑 បើកតុទំនេរ "${tbName}" — រើសមុខម្ហូបរួចចុច «👨‍🍳 បញ្ជូនផ្ទះបាយ»!`);
+            };
+            window.selectFloorPlanTable.__skmDiHooked = true;
+        }
+
+        // 3. Add Open Bill ON/OFF + Restaurant Config + Sold Out 86 buttons inside Floor Plan Header
+        if (typeof window.renderFloorPlanUI === 'function' && !window.renderFloorPlanUI.__skmDiHooked) {
+            const _origFpRender = window.renderFloorPlanUI;
+            window.renderFloorPlanUI = function() {
+                const r = _origFpRender.apply(this, arguments);
+                const aCtrl = document.getElementById('skmFpAdminControls');
+                if (aCtrl && !document.getElementById('skmDiModeToggleBtn')) {
+                    const isOn = window.isDineInOpenBillEnabled();
+                    const wrap = document.createElement('span');
+                    wrap.style.cssText = 'display:inline-flex; gap:5px; flex-wrap:wrap;';
+                    wrap.innerHTML = `
+                        <button id="skmDiSyncTablesBtn" type="button" class="btn btn-outline" style="padding:6px 9px; font-size:12px; border-color:#38bdf8; color:#38bdf8;" onclick="window.syncOpenTablesFromCloud(false)" title="ទាញស្ថានភាពតុថ្មីពីឧបករណ៍ផ្សេង">🔄 អាប់ដេតតុ</button>
+                        <button id="skmDiModeToggleBtn" type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:${isOn ? '#10b981' : '#64748b'}; color:${isOn ? '#10b981' : '#94a3b8'};" onclick="window.toggleDineInOpenBillMode()">${isOn ? '🍽️ Open Bill: ON' : '🍽️ Open Bill: OFF'}</button>
+                        ${isOn && diIsMgrOrAdmin() ? `<button type="button" class="btn btn-outline" style="padding:6px 9px; font-size:12px; border-color:#38bdf8; color:#38bdf8;" onclick="window.openRestaurantConfigModal()">⚙️ កំណត់អាហារដ្ឋាន</button>` : ''}`;
+                    aCtrl.prepend(wrap);
+                }
+                return r;
+            };
+            window.renderFloorPlanUI.__skmDiHooked = true;
+        }
+
+        // 4. Print 🔄 TABLE MOVED notice when executeMoveTable runs
+        if (typeof window.executeMoveTable === 'function' && !window.executeMoveTable.__skmDiHooked) {
+            const _origMove = window.executeMoveTable;
+            window.executeMoveTable = async function() {
+                const invId = document.getElementById('skmMmSourceInv')?.value;
+                const dstTbl = document.getElementById('skmMmTargetTable')?.value;
+                const inv = (window.invoices || []).find(i => i && String(i.id || i.invoiceNo) === String(invId));
+                const oldTbl = inv ? (inv.customerName || inv.customer || '') : '';
+                const r = await _origMove.apply(this, arguments);
+                if (oldTbl && dstTbl && oldTbl !== dstTbl) {
+                    if (window.diActiveTableName === oldTbl) window.diActiveTableName = dstTbl;
+                    await diDispatchDepartmentTickets('move', `${oldTbl} ➔ ${dstTbl}`, [{ name: `ភ្ញៀវប្តូរតុពី ${oldTbl} ទៅ ${dstTbl}`, cartQty: 1 }], { noteText: 'សូមលើកមុខម្ហូបទៅតុថ្មី' });
+                    window.renderDineInCartPanel();
+                }
+                return r;
+            };
+            window.executeMoveTable.__skmDiHooked = true;
+        }
+
+        // 5. Hook renderCart, renderPOSProducts, renderDashboard
+        if (typeof window.renderCart === 'function' && !window.renderCart.__skmDiHooked) {
+            const _origRC = window.renderCart;
+            window.renderCart = function() {
+                const r = _origRC.apply(this, arguments);
+                setTimeout(window.renderDineInCartPanel, 15);
+                return r;
+            };
+            window.renderCart.__skmDiHooked = true;
+        }
+
+        if (typeof window.renderPOSProducts === 'function' && !window.renderPOSProducts.__skmDiHooked) {
+            const _origRPP = window.renderPOSProducts;
+            window.renderPOSProducts = function() {
+                const r = _origRPP.apply(this, arguments);
+                setTimeout(diDecoratePosProductCards, 30);
+                return r;
+            };
+            window.renderPOSProducts.__skmDiHooked = true;
+        }
+
+        if (typeof window.renderDashboard === 'function' && !window.renderDashboard.__skmDiHooked) {
+            const _origRD = window.renderDashboard;
+            window.renderDashboard = function() {
+                const r = _origRD.apply(this, arguments);
+                setTimeout(diFilterUnlimitedFromLowStockTable, 30);
+                return r;
+            };
+            window.renderDashboard.__skmDiHooked = true;
+        }
+
+        // 6. Clear draft cart freely without password when in Open Table Bill mode
+        if (typeof window.clearCart === 'function' && !window.clearCart.__skmDiDraftHooked) {
+            const _origClr = window.clearCart;
+            window.clearCart = function() {
+                if (window.isDineInOpenBillEnabled() && window.diActiveTableName) {
+                    window.cart = [];
+                    if (typeof window.renderCart === 'function') window.renderCart();
+                    window.renderDineInCartPanel();
+                    diToast('🗑️ បានសម្អាតមុខថ្មីដែលមិនទាន់បញ្ជូន!');
+                    return;
+                }
+                return _origClr.apply(this, arguments);
+            };
+            window.clearCart.__skmDiDraftHooked = true;
+        }
+    }
+
+    function bootDineInTabs() {
+        attachDineInHooks();
+        setTimeout(() => { attachDineInHooks(); window.renderDineInCartPanel(); diDecoratePosProductCards(); diFilterUnlimitedFromLowStockTable(); }, 900);
+        setTimeout(() => { attachDineInHooks(); window.renderDineInCartPanel(); diDecoratePosProductCards(); diFilterUnlimitedFromLowStockTable(); }, 2300);
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootDineInTabs);
+    else bootDineInTabs();
 })();

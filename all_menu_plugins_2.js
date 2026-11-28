@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * SKM INTEGRATE MENU - PLUGINS BUNDLE PACK 2 v7.4 (Power QR Share Default OFF per Branch + Ultra-Low-Egress TTL Cache)
+ * SKM INTEGRATE MENU - PLUGINS BUNDLE PACK 2 v7.5 (Power QR Share Default OFF + Digital Menu Sold Out 86 Sync + Ultra-Low-Egress TTL Cache)
  * File: all_menu_plugins_2.js (Root Folder — alongside all_menu_plugins.js)
  * Features:
  *   1. Adds 1-Click Share to Facebook & Telegram buttons inside Menu Toolbox & Product Modals
@@ -104,7 +104,7 @@
         const _origApplyM2 = window.skmApplyActivePlugins;
         window.skmApplyActivePlugins = function () {
             const r = _origApplyM2.apply(this, arguments);
-            setTimeout(syncMenuShareVisibility, 80);
+            setTimeout(() => { syncMenuShareVisibility(); applyMenuSoldOutBadges(); }, 80);
             return r;
         };
         window.skmApplyActivePlugins.__skmM2Wrapped = true;
@@ -237,9 +237,91 @@
         }
     }
 
+
+    // 6. Restaurant Pro Sold Out (86) Sync on Digital Menu (menu.html) — Zero Extra Supabase Egress!
+    function getMenuSoldOutSet() {
+        const set = new Set();
+        try {
+            const localSys = JSON.parse(localStorage.getItem(`ks2_${BRANCH_ID}_sys_settings`) || '{}');
+            const sys = Object.assign({}, localSys, window.sysSettings || {});
+            const cloudIds = sys?.restaurantProCfg?.soldOutIds;
+            if (Array.isArray(cloudIds)) cloudIds.forEach(id => set.add(String(id)));
+            const localRest = JSON.parse(localStorage.getItem(`ks2_${BRANCH_ID}_dinein_restaurant_cfg_v2`) || '{}');
+            if (Array.isArray(localRest.soldOutIds) && (!cloudIds || (localRest._updatedAt || 0) > (sys?.restaurantProCfg?._updatedAt || 0))) {
+                set.clear();
+                localRest.soldOutIds.forEach(id => set.add(String(id)));
+            }
+        } catch (e) {}
+        return set;
+    }
+
+    function applyMenuSoldOutBadges() {
+        const soldSet = getMenuSoldOutSet();
+        document.querySelectorAll('.skm-m2-soldout-badge').forEach(b => b.remove());
+        if (soldSet.size === 0) return;
+
+        const invArr = Array.isArray(window.inventory) ? window.inventory : [];
+        const soldNames = new Set();
+        invArr.forEach(p => {
+            if (p && soldSet.has(String(p.id)) && p.name) soldNames.add(String(p.name).trim());
+        });
+
+        const grid = document.getElementById('menuGrid') || document.getElementById('productGrid') || document.getElementById('menuContainer') || document.body;
+        const cards = grid.querySelectorAll('.card, .menu-card, .product-card, .item-card, [onclick*="openDetail"], [onclick*="addToCart"], [onclick*="openProduct"]');
+        cards.forEach(card => {
+            const oc = card.getAttribute('onclick') || '';
+            let matchedId = '';
+            const m = oc.match(/\(\s*['"]?([^'",)\s]+)['"]?\s*\)/);
+            if (m && soldSet.has(String(m[1]))) matchedId = String(m[1]);
+
+            if (!matchedId && soldNames.size > 0) {
+                const txt = (card.textContent || '').trim();
+                for (const nm of soldNames) {
+                    if (nm && txt.includes(nm)) { matchedId = nm; break; }
+                }
+            }
+            if (!matchedId) return;
+
+            card.style.opacity = '0.55';
+            card.style.position = card.style.position || 'relative';
+            card.setAttribute('data-skm-soldout', '1');
+            const badge = document.createElement('div');
+            badge.className = 'skm-m2-soldout-badge';
+            badge.style.cssText = "position:absolute;top:8px;left:8px;z-index:12;background:rgba(220,38,38,0.95);color:#fff;font-family:'Battambang',sans-serif;font-size:11px;font-weight:900;padding:3px 9px;border-radius:999px;box-shadow:0 3px 10px rgba(0,0,0,0.4);pointer-events:none;";
+            badge.textContent = '🚫 អស់ថ្ងៃនេះ (Sold Out)';
+            card.appendChild(badge);
+        });
+    }
+
+    function hookMenuSoldOutGuards() {
+        // Intercept clicks on any card marked sold-out
+        if (!window.__skmM2SoldOutClickHooked) {
+            document.addEventListener('click', (e) => {
+                const soCard = e.target.closest && e.target.closest('[data-skm-soldout="1"]');
+                if (!soCard) return;
+                e.preventDefault();
+                e.stopPropagation();
+                if (typeof window.showToast === 'function') window.showToast('🚫 សូមអភ័យទោស! មុខម្ហូបនេះអស់ហើយសម្រាប់ថ្ងៃនេះ។', true);
+            }, true);
+            window.__skmM2SoldOutClickHooked = true;
+        }
+        // Re-apply badges whenever renderMenu runs
+        if (typeof window.renderMenu === 'function' && !window.renderMenu.__skmM2SoldOutHooked) {
+            const _origRM = window.renderMenu;
+            window.renderMenu = function () {
+                const r = _origRM.apply(this, arguments);
+                setTimeout(applyMenuSoldOutBadges, 35);
+                return r;
+            };
+            window.renderMenu.__skmM2SoldOutHooked = true;
+        }
+    }
+
     function bootMenuPack2() {
-        setTimeout(() => { attachProductModalShareBar(); syncMenuShareVisibility(); }, 900);
-        setTimeout(() => { attachProductModalShareBar(); syncMenuShareVisibility(); }, 2500);
+        hookMenuSoldOutGuards();
+        setTimeout(() => { attachProductModalShareBar(); syncMenuShareVisibility(); hookMenuSoldOutGuards(); applyMenuSoldOutBadges(); }, 900);
+        setTimeout(() => { attachProductModalShareBar(); syncMenuShareVisibility(); hookMenuSoldOutGuards(); applyMenuSoldOutBadges(); }, 2500);
+        setTimeout(() => { hookMenuSoldOutGuards(); applyMenuSoldOutBadges(); }, 5000);
         // Mark boot time so we don't fire a redundant Supabase request right after menu.html's init()!
         try {
             const meta = JSON.parse(localStorage.getItem(TTL_META_KEY) || '{}');
