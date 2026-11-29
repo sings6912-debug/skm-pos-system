@@ -46,8 +46,116 @@
         vipHourlyRate: 5.00,
         vipRounding: '15min', // '15min' | 'hour_up' | 'exact'
         defaultServiceChargePct: 0,
-        requirePwForDrinkReturn: false
+        requirePwForDrinkReturn: false,
+        showBtnPax: true,
+        showBtnRush: true,
+        showBtnExtras: true,
+        showBtnMarket: true,
+        showBtnSplit: true,
+        showBtnLog: true,
+        showBtnComp: true,
+        showQuickTags: true
     };
+
+    function diEnsureThemeStyles() {
+        if (document.getElementById('skmDiThemeStyles')) return;
+        const st = document.createElement('style');
+        st.id = 'skmDiThemeStyles';
+        st.textContent = `
+            #skmDineInTablePanel {
+                margin: 6px 8px 4px; border-radius: 12px; overflow: hidden;
+                border: 1.5px solid rgba(16,185,129,0.45);
+                background: #111c30; color: #f8fafc; font-size: 12px; flex-shrink: 0;
+            }
+            #skmDineInTablePanel .di-head {
+                display:flex; justify-content:space-between; align-items:center; gap:5px;
+                padding:7px 9px; cursor:pointer; user-select:none;
+                background: rgba(16,185,129,0.2); border-bottom:1px solid rgba(148,163,184,0.2);
+            }
+            #skmDineInTablePanel .di-head.has-open { background: rgba(245,158,11,0.2); }
+            #skmDineInTablePanel .di-head.collapsed { border-bottom: none; }
+            #skmDineInTablePanel .di-title { font-size:13px; font-weight:900; color:#ffffff; }
+            #skmDineInTablePanel .di-tools-row {
+                display:flex; justify-content:space-between; align-items:center; gap:4px;
+                padding:5px 9px; background:rgba(15,23,42,0.55);
+                border-bottom:1px solid rgba(148,163,184,0.16); flex-wrap:wrap;
+            }
+            #skmDineInTablePanel .di-extras-row {
+                padding:6px 9px; background:rgba(2,132,199,0.14);
+                border-bottom:1px solid rgba(148,163,184,0.18);
+                display:flex; flex-wrap:wrap; gap:5px; align-items:center;
+            }
+            #skmDineInTablePanel .di-sent-box { padding:6px 9px; max-height:120px; overflow-y:auto; }
+            #skmDineInTablePanel .di-sent-item {
+                display:flex; justify-content:space-between; align-items:center; gap:5px;
+                padding:4px 0; border-bottom:1px dashed rgba(148,163,184,0.22);
+            }
+            #skmDineInTablePanel .di-sent-name { font-weight:800; color:#e2e8f0; }
+            #skmDineInTablePanel .di-sent-price { font-weight:900; color:#fbbf24; }
+            #skmDineInTablePanel .di-note-box {
+                padding:6px 9px; background:rgba(56,189,248,0.08);
+                border-top:1px solid rgba(148,163,184,0.15);
+            }
+            #skmDineInTablePanel .di-tag-btn {
+                padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:800; cursor:pointer;
+                border:1px solid rgba(148,163,184,0.35); background:rgba(15,23,42,0.55); color:#cbd5e1;
+            }
+            #skmDineInTablePanel .di-tag-btn.active {
+                border-color:#f59e0b; background:rgba(245,158,11,0.28); color:#fde047;
+            }
+            #skmDineInTablePanel .di-extra-btn {
+                padding:3px 7px; border-radius:8px; font-size:10.5px; font-weight:800; cursor:pointer;
+                border:1px solid rgba(56,189,248,0.4); background:rgba(56,189,248,0.16); color:#e0f2fe;
+            }
+            #skmDineInTablePanel .di-toggle-btn {
+                background:rgba(15,23,42,0.6); color:#f8fafc; border:1px solid rgba(148,163,184,0.45);
+                border-radius:7px; padding:2px 7px; font-size:10.5px; font-weight:800; cursor:pointer;
+            }
+            #skmDineInSendBar {
+                display:none; gap:6px; padding:7px 10px 6px; flex-wrap:wrap; flex-shrink:0;
+                border-top:1px solid var(--border); background:var(--bg-card);
+            }
+
+            /* ☀️ CRISP LIGHT THEME OVERRIDES (100% legible on white POS!) */
+            :root.light-theme #skmDineInTablePanel {
+                background: #ffffff; color: #0f172a;
+                border-color: rgba(16,185,129,0.55);
+                box-shadow: 0 3px 12px rgba(15,23,42,0.08);
+            }
+            :root.light-theme #skmDineInTablePanel .di-head {
+                background: #ecfdf5; border-bottom-color: #d1fae5;
+            }
+            :root.light-theme #skmDineInTablePanel .di-head.has-open {
+                background: #fffbeb; border-bottom-color: #fde68a;
+            }
+            :root.light-theme #skmDineInTablePanel .di-title { color: #0f172a; }
+            :root.light-theme #skmDineInTablePanel .di-tools-row {
+                background: #f8fafc; border-bottom-color: #e2e8f0;
+            }
+            :root.light-theme #skmDineInTablePanel .di-extras-row {
+                background: #f0f9ff; border-bottom-color: #bae6fd;
+            }
+            :root.light-theme #skmDineInTablePanel .di-sent-name { color: #0f172a; }
+            :root.light-theme #skmDineInTablePanel .di-sent-price { color: #d97706; }
+            :root.light-theme #skmDineInTablePanel .di-sent-item { border-bottom-color: #e2e8f0; }
+            :root.light-theme #skmDineInTablePanel .di-note-box {
+                background: #f8fafc; border-top-color: #e2e8f0;
+            }
+            :root.light-theme #skmDineInTablePanel .di-tag-btn {
+                background: #ffffff; color: #334155; border-color: #cbd5e1;
+            }
+            :root.light-theme #skmDineInTablePanel .di-tag-btn.active {
+                background: #fef3c7; color: #b45309; border-color: #f59e0b;
+            }
+            :root.light-theme #skmDineInTablePanel .di-extra-btn {
+                background: #e0f2fe; color: #0369a1; border-color: #7dd3fc;
+            }
+            :root.light-theme #skmDineInTablePanel .di-toggle-btn {
+                background: #ffffff; color: #0f172a; border-color: #cbd5e1;
+            }
+        `;
+        document.head.appendChild(st);
+    }
 
     function diLoadCfg() {
         try {
@@ -142,12 +250,29 @@
         return String(str || '').split(',').map(part => {
             const t = part.trim();
             if (!t) return null;
-            const idx = t.lastIndexOf(':');
-            if (idx === -1) return { name: t, price: 0 };
-            const name = t.slice(0, idx).trim();
-            const price = Math.max(0, parseFloat(t.slice(idx + 1).replace(/[^0-9.]/g, '')) || 0);
-            return name ? { name, price } : null;
+            const segs = t.split(':').map(s => s.trim());
+            if (segs.length >= 3) {
+                const cat = segs.pop() || 'គ្រឿងបន្ថែម';
+                const price = Math.max(0, parseFloat(segs.pop().replace(/[^0-9.]/g, '')) || 0);
+                const name = segs.join(':').trim();
+                return name ? { name, price, category: cat } : null;
+            }
+            if (segs.length === 2) {
+                const price = Math.max(0, parseFloat(segs[1].replace(/[^0-9.]/g, '')) || 0);
+                const name = segs[0].trim();
+                return name ? { name, price, category: 'គ្រឿងបន្ថែម' } : null;
+            }
+            return { name: t, price: 0, category: 'គ្រឿងបន្ថែម' };
         }).filter(Boolean);
+    }
+
+    function diSerializeExtrasList(arr) {
+        return (arr || []).filter(x => x && x.name).map(x => {
+            const cleanName = String(x.name).replace(/[,:]/g, ' ').trim();
+            const p = Math.max(0, Number(x.price || 0)).toFixed(2);
+            const cat = String(x.category || 'គ្រឿងបន្ថែម').replace(/[,:]/g, ' ').trim() || 'គ្រឿងបន្ថែម';
+            return `${cleanName}:${p}:${cat}`;
+        }).join(', ');
     }
 
     // -------------------------------------------------------------------------
@@ -1316,10 +1441,11 @@
     // -------------------------------------------------------------------------
     // 6. QUICK EXTRAS (🧊 ទឹកកក / កន្សែង / បាយស) & VIP ROOM HOURLY FEE 1-CLICK ADD
     // -------------------------------------------------------------------------
-    window.addQuickExtraToActiveTable = async function(extraName, extraPrice) {
+    window.addQuickExtraToActiveTable = async function(extraName, extraPrice, extraCategory) {
         const tbName = window.diActiveTableName || '';
         const rate = window.cartRate || 4000;
         const price = Math.max(0, Number(extraPrice || 0));
+        const cat = String(extraCategory || 'គ្រឿងបន្ថែម').trim() || 'គ្រឿងបន្ថែម';
         if (!Array.isArray(window.cart)) window.cart = [];
         const exId = 'EXT_' + extraName.replace(/\s+/g, '_');
         const ex = window.cart.find(c => c && c.id === exId);
@@ -1334,7 +1460,7 @@
                 price,
                 riel: Math.round(price * rate),
                 unit: 'ឯកតា',
-                category: 'គ្រឿងបន្ថែម',
+                category: cat,
                 cartQty: 1,
                 qty: 1,
                 _isQuickExtra: true
@@ -1706,9 +1832,37 @@
                             <label style="font-weight:800; display:block; margin-bottom:3px;">📝 ប៊ូតុងចំណាំរហ័សសម្រាប់ចុងភៅ (Quick Kitchen Tags — ខណ្ឌដោយ ","):</label>
                             <input id="diCfgTags" class="form-control" style="width:100%;">
                         </div>
-                        <div>
-                            <label style="font-weight:800; display:block; margin-bottom:3px;">🧊 ទឹកកក / កន្សែង / គ្រឿងបន្ថែម ១ ចុច (ឈ្មោះ:តម្លៃ$, ខណ្ឌដោយ ","):</label>
-                            <input id="diCfgExtras" class="form-control" style="width:100%;">
+                        <div style="border:1px solid var(--border); border-radius:10px; padding:10px; background:rgba(56,189,248,0.06);">
+                            <div style="font-weight:900; color:#38bdf8; margin-bottom:6px;">🎛️ បិទ/បើកប៊ូតុង Emoji តូចៗលើប្រអប់តុ (ដកធីកបើហាងមិនប្រើ)៖</div>
+                            <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:6px; font-size:12px;">
+                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="diCfgShowPax"> 👥 +ភ្ញៀវ (Pax)</label>
+                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="diCfgShowRush"> 🔔 រំលឹកផ្ទះបាយ</label>
+                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="diCfgShowExtras"> 🧊 +ថែម (ទឹកកក/បាយ)</label>
+                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="diCfgShowMarket"> 🦀 គីឡូ/តម្លៃទីផ្សារ</label>
+                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="diCfgShowSplit"> ✂️ បំបែក/ផ្ទេរមុខ</label>
+                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="diCfgShowLog"> 📜 ប្រវត្តិសំបុត្រ</label>
+                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="diCfgShowComp"> 🆓 ហ្វ្រី $0 (Comp)</label>
+                                <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="diCfgShowTags"> 📝 ចំណាំចុងភៅ ១ ចុច</label>
+                            </div>
+                        </div>
+
+                        <div style="border:1px solid var(--border); border-radius:10px; padding:10px; background:rgba(16,185,129,0.05);">
+                            <div style="font-weight:900; color:#10b981; margin-bottom:6px;">🧊 កែ ឬថែមបញ្ជី «+ថែម ១ ចុច» (ឈ្មោះ + តម្លៃ + ផ្នែក/ប្រភេទ)៖</div>
+                            <div id="diCfgExtrasTable" style="display:flex; flex-direction:column; gap:5px; margin-bottom:8px;"></div>
+                            <div style="display:grid; grid-template-columns:1.5fr 0.7fr 1.1fr auto; gap:5px; align-items:center;">
+                                <input id="diNewExtraName" class="form-control" placeholder="ឧ. 🥡 ប្រអប់ខ្ចប់ ឬ 🥚 ពងទា" style="height:34px; font-size:12px;">
+                                <input id="diNewExtraPrice" type="number" step="0.05" min="0" value="0.50" class="form-control" placeholder="$" style="height:34px; font-size:12px; text-align:center;">
+                                <input id="diNewExtraCat" class="form-control" list="diExtraCatSuggest" value="ម្ហូប" placeholder="ប្រភេទ/ផ្នែក" style="height:34px; font-size:12px;">
+                                <datalist id="diExtraCatSuggest"><option value="ម្ហូប"><option value="ភេសជ្ជៈ"><option value="នំ"><option value="គ្រឿងបន្ថែម"></datalist>
+                                <button type="button" class="btn btn-primary" style="height:34px; padding:0 10px; font-size:12px;" onclick="window.addDiExtraDraftRow()">➕ ថែម</button>
+                            </div>
+                            <input type="hidden" id="diCfgExtras">
+                        </div>
+
+                        <div style="border:1px dashed rgba(139,92,246,0.5); border-radius:10px; padding:10px; background:rgba(139,92,246,0.08);">
+                            <div style="font-weight:900; color:#a855f7; margin-bottom:5px;">📺 ស្ថានីយ៍ Browser តាមផ្នែក (station.html — មិនបាច់តំឡើង App!)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:7px;">បើកលើទូរស័ព្ទ/Tablet/PC នៅតាមផ្នែកនីមួយៗ (មានសំឡេងកណ្តឹង + ព្រីនអូតូតាម USB ឬ Bluetooth 58/80mm)៖</div>
+                            <div id="diCfgStationLinks" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
                         </div>
                         <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
                             <div>
@@ -1756,6 +1910,17 @@
         document.getElementById('diCfgUnlCats').value = cfg.unlimitedCategories || '';
         document.getElementById('diCfgTags').value = cfg.quickKitchenTags || '';
         document.getElementById('diCfgExtras').value = cfg.quickExtrasList || '';
+        document.getElementById('diCfgShowPax').checked = cfg.showBtnPax !== false;
+        document.getElementById('diCfgShowRush').checked = cfg.showBtnRush !== false;
+        document.getElementById('diCfgShowExtras').checked = cfg.showBtnExtras !== false;
+        document.getElementById('diCfgShowMarket').checked = cfg.showBtnMarket !== false;
+        document.getElementById('diCfgShowSplit').checked = cfg.showBtnSplit !== false;
+        document.getElementById('diCfgShowLog').checked = cfg.showBtnLog !== false;
+        document.getElementById('diCfgShowComp').checked = cfg.showBtnComp !== false;
+        document.getElementById('diCfgShowTags').checked = cfg.showQuickTags !== false;
+        window._diDraftExtrasArr = diParseExtrasList(cfg.quickExtrasList);
+        window.renderDiExtrasConfigTable();
+        window.renderDiStationLaunchLinks();
         document.getElementById('diCfgVipRate').value = cfg.vipHourlyRate ?? 5;
         document.getElementById('diCfgVipRound').value = cfg.vipRounding || '15min';
         document.getElementById('diCfgServicePct').value = cfg.defaultServiceChargePct ?? 0;
@@ -1766,19 +1931,87 @@
         modal.style.display = 'flex';
     };
 
+    window.renderDiExtrasConfigTable = function() {
+        const box = document.getElementById('diCfgExtrasTable');
+        if (!box) return;
+        const arr = Array.isArray(window._diDraftExtrasArr) ? window._diDraftExtrasArr : [];
+        const hiddenInp = document.getElementById('diCfgExtras');
+        if (hiddenInp) hiddenInp.value = diSerializeExtrasList(arr);
+        if (!arr.length) {
+            box.innerHTML = '<div style="font-size:11.5px; color:var(--text-muted); padding:4px;">មិនទាន់មានមុខបន្ថែមទេ — វាយខាងក្រោមរួចចុច ➕ ថែម</div>';
+            return;
+        }
+        box.innerHTML = arr.map((ex, i) => `
+            <div style="display:grid; grid-template-columns:1.5fr 0.7fr 1.1fr auto; gap:5px; align-items:center;">
+                <input class="form-control" value="${diEsc(ex.name)}" style="height:30px; font-size:12px;" onchange="window._diDraftExtrasArr[${i}].name=this.value.trim(); document.getElementById('diCfgExtras').value=window._diSerializeExtras();">
+                <input type="number" step="0.05" min="0" class="form-control" value="${Number(ex.price || 0).toFixed(2)}" style="height:30px; font-size:12px; text-align:center;" onchange="window._diDraftExtrasArr[${i}].price=Math.max(0,parseFloat(this.value)||0); document.getElementById('diCfgExtras').value=window._diSerializeExtras();">
+                <input class="form-control" list="diExtraCatSuggest" value="${diEsc(ex.category || 'គ្រឿងបន្ថែម')}" style="height:30px; font-size:12px;" onchange="window._diDraftExtrasArr[${i}].category=this.value.trim()||'គ្រឿងបន្ថែម'; document.getElementById('diCfgExtras').value=window._diSerializeExtras();">
+                <button type="button" class="btn btn-danger" style="height:30px; padding:0 8px; font-size:11px;" onclick="window.removeDiExtraDraftRow(${i})">🗑️</button>
+            </div>`).join('');
+    };
+    window._diSerializeExtras = () => diSerializeExtrasList(window._diDraftExtrasArr || []);
+
+    window.addDiExtraDraftRow = function() {
+        const nm = (document.getElementById('diNewExtraName')?.value || '').trim();
+        const pr = Math.max(0, parseFloat(document.getElementById('diNewExtraPrice')?.value) || 0);
+        const ct = (document.getElementById('diNewExtraCat')?.value || 'គ្រឿងបន្ថែម').trim() || 'គ្រឿងបន្ថែម';
+        if (!nm) return diToast('⚠️ សូមវាយឈ្មោះរបស់បន្ថែម!', true);
+        if (!Array.isArray(window._diDraftExtrasArr)) window._diDraftExtrasArr = [];
+        window._diDraftExtrasArr.push({ name: nm, price: pr, category: ct });
+        document.getElementById('diNewExtraName').value = '';
+        window.renderDiExtrasConfigTable();
+    };
+
+    window.removeDiExtraDraftRow = function(idx) {
+        if (!Array.isArray(window._diDraftExtrasArr)) return;
+        window._diDraftExtrasArr.splice(idx, 1);
+        window.renderDiExtrasConfigTable();
+    };
+
+    window.renderDiStationLaunchLinks = function() {
+        const box = document.getElementById('diCfgStationLinks');
+        if (!box) return;
+        const br = diGetBranch();
+        const depts = Array.isArray(window.sysSettings?.deptPrinters) ? window.sysSettings.deptPrinters.filter(p => p && p.name) : [];
+        const links = [
+            { id: 'all', label: '📺 គ្រប់ផ្នែក (All)' },
+            ...depts.map(d => ({ id: d.id, label: '🖨️ ' + d.name }))
+        ];
+        if (depts.length === 0) {
+            links.push(
+                { id: 'kitchen', label: '👨‍🍳 ចុងភៅ (Kitchen)' },
+                { id: 'drinks', label: '🧋 ផ្នែកទឹក (Bar/Drinks)' },
+                { id: 'bakery', label: '🥐 ផ្នែកនំ (Bakery)' }
+            );
+        }
+        box.innerHTML = links.map(l => {
+            const url = `station.html?branch=${encodeURIComponent(br)}&dept=${encodeURIComponent(l.id)}`;
+            return `<button type="button" class="btn btn-outline" style="padding:5px 9px; font-size:11.5px; border-color:#8b5cf6; color:#a855f7;" onclick="window.open('${diEscJsAttr(url)}','_blank')">${diEsc(l.label)}</button>`;
+        }).join('');
+    };
+
     window.saveRestaurantConfigForm = function() {
         const cur = diLoadCfg();
+        const extrasStr = Array.isArray(window._diDraftExtrasArr) ? diSerializeExtrasList(window._diDraftExtrasArr) : (document.getElementById('diCfgExtras')?.value || '').trim();
         const next = Object.assign({}, cur, {
             stockMode: document.getElementById('diCfgStockMode').value,
             trackedDrinkCategories: document.getElementById('diCfgTrackedDrinks').value.trim(),
             unlimitedCategories: document.getElementById('diCfgUnlCats').value.trim(),
             quickKitchenTags: document.getElementById('diCfgTags').value.trim(),
-            quickExtrasList: document.getElementById('diCfgExtras').value.trim(),
+            quickExtrasList: extrasStr,
             vipHourlyRate: Math.max(0, parseFloat(document.getElementById('diCfgVipRate').value) || 0),
             vipRounding: document.getElementById('diCfgVipRound').value,
             defaultServiceChargePct: Math.max(0, Math.min(50, parseFloat(document.getElementById('diCfgServicePct').value) || 0)),
             vipKeywords: document.getElementById('diCfgVipKw').value.trim(),
-            requirePwForDrinkReturn: Boolean(document.getElementById('diCfgDrinkRetPw').checked)
+            requirePwForDrinkReturn: Boolean(document.getElementById('diCfgDrinkRetPw').checked),
+            showBtnPax: Boolean(document.getElementById('diCfgShowPax')?.checked),
+            showBtnRush: Boolean(document.getElementById('diCfgShowRush')?.checked),
+            showBtnExtras: Boolean(document.getElementById('diCfgShowExtras')?.checked),
+            showBtnMarket: Boolean(document.getElementById('diCfgShowMarket')?.checked),
+            showBtnSplit: Boolean(document.getElementById('diCfgShowSplit')?.checked),
+            showBtnLog: Boolean(document.getElementById('diCfgShowLog')?.checked),
+            showBtnComp: Boolean(document.getElementById('diCfgShowComp')?.checked),
+            showQuickTags: Boolean(document.getElementById('diCfgShowTags')?.checked)
         });
         diSaveCfg(next);
         document.getElementById('skmDiRestCfgModal').style.display = 'none';
@@ -2187,11 +2420,15 @@
     };
 
     window.renderDineInCartPanel = function() {
+        diEnsureThemeStyles();
         const existingNoteInp = document.getElementById('diRoundCustomNoteInp');
         if (existingNoteInp) window.diDraftRoundNote = existingNoteInp.value;
         const cartItemsEl = document.getElementById('cartItems');
         const checkoutBtns = document.querySelector('.pos-checkout-btns');
+        const toggleCartBtn = document.getElementById('toggleCartBtn');
         if (!cartItemsEl) return;
+
+        const cfg = diLoadCfg();
 
         // Also mount compact Restaurant Quick Tools on POS toolbar when Open Bill mode is ON
         const advBar = document.getElementById('skmPosAdvancedBar');
@@ -2203,12 +2440,12 @@
                 restBtns.style.cssText = 'display:inline-flex; gap:6px; flex-wrap:wrap;';
                 advBar.appendChild(restBtns);
             }
-            const cfg = diLoadCfg();
             const soCnt = (cfg.soldOutIds || []).length;
             restBtns.innerHTML = `
-                <button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#f59e0b; color:#f59e0b;" onclick="window.openMarketWeightPriceModal()">🦀 គីឡូ/តម្លៃទីផ្សារ</button>
+                ${cfg.showBtnMarket !== false ? `<button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#f59e0b; color:#f59e0b;" onclick="window.openMarketWeightPriceModal()">🦀 គីឡូ/តម្លៃទីផ្សារ</button>` : ''}
                 <button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#ef4444; color:#ef4444;" onclick="window.openSoldOut86Modal()">🚫 អស់ថ្ងៃនេះ${soCnt > 0 ? ` (${soCnt})` : ''}</button>
-                ${diIsMgrOrAdmin() ? `<button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#94a3b8; color:#cbd5e1;" onclick="window.openRestaurantConfigModal()">⚙️ អាហារដ្ឋាន</button>` : ''}`;
+                <button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#8b5cf6; color:#8b5cf6;" onclick="window.open('station.html?branch='+encodeURIComponent('${diEscJsAttr(diGetBranch())}')+'&dept=all','_blank')" title="បើកអេក្រង់តាមផ្នែក (ចុងភៅ/ទឹក/នំ)">📺 ស្ថានីយ៍ផ្នែក</button>
+                ${diIsMgrOrAdmin() ? `<button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#64748b; color:var(--text-main);" onclick="window.openRestaurantConfigModal()">⚙️ អាហារដ្ឋាន</button>` : ''}`;
         } else {
             const restBtns = document.getElementById('skmDiPosToolbarExtras');
             if (restBtns) restBtns.remove();
@@ -2218,16 +2455,19 @@
         if (!panel) {
             panel = document.createElement('div');
             panel.id = 'skmDineInTablePanel';
-            panel.style.cssText = 'display:none; margin:6px 8px 4px; border-radius:12px; overflow:hidden; border:1.5px solid rgba(16,185,129,0.45); background:rgba(15,23,42,0.58); font-size:12px;';
+            panel.style.display = 'none';
             cartItemsEl.before(panel);
         }
 
+        // Mount actionBar RIGHT ABOVE #toggleCartBtn so បញ្ជូន / Pre-Bill / បិទតុ are ALWAYS visible!
         let actionBar = document.getElementById('skmDineInSendBar');
-        if (!actionBar && checkoutBtns) {
+        const anchorForBar = toggleCartBtn || checkoutBtns;
+        if (!actionBar && anchorForBar) {
             actionBar = document.createElement('div');
             actionBar.id = 'skmDineInSendBar';
-            actionBar.style.cssText = 'display:none; gap:6px; margin-bottom:8px; flex-wrap:wrap;';
-            checkoutBtns.before(actionBar);
+            anchorForBar.before(actionBar);
+        } else if (actionBar && toggleCartBtn && actionBar.nextElementSibling !== toggleCartBtn) {
+            toggleCartBtn.before(actionBar);
         }
 
         if (!window.isDineInOpenBillEnabled() || !window.diActiveTableName) {
@@ -2238,84 +2478,92 @@
         }
         if (checkoutBtns) checkoutBtns.style.display = 'none';
 
-        const cfg = diLoadCfg();
         const tbName = window.diActiveTableName;
         const openInv = diGetPrimaryOpenInvoice(tbName);
         const sentItems = (openInv && Array.isArray(openInv.items)) ? openInv.items : [];
         const sentTotal = openInv ? diRecalcInvoiceTotal(openInv) : 0;
         const draftCount = Array.isArray(window.cart) ? window.cart.length : 0;
+        const draftUsd = Number(window.cartFinalUsd || 0);
         const vipInfo = diCalcVipTimerInfo(openInv, tbName);
+
+        // Update bottom summary pill text so it never confusingly says "0 មុខ ($0.00)" when a table has an open bill!
+        const mobileInfo = document.getElementById('mobileCartTotalInfo');
+        if (mobileInfo) {
+            const combined = sentTotal + draftUsd;
+            mobileInfo.innerText = `🪑 ${tbName} • សរុប $${combined.toFixed(2)} (ចាស់ $${sentTotal.toFixed(2)} | ថ្មី ${draftCount}មុខ)`;
+        }
 
         const sentRowsHtml = sentItems.length > 0 ? sentItems.map((it, idx) => {
             const q = it.cartQty || it.qty || 1;
             const lt = diCalcItemLineTotal(it);
-            const rTag = it._sentRound ? `<span style="font-size:10px; opacity:0.7;">(លើក ${it._sentRound})</span>` : '';
+            const rTag = it._sentRound ? `<span style="font-size:10px; opacity:0.65;">(លើក ${it._sentRound})</span>` : '';
             const isDrinkTracked = !window.isRestaurantUnlimitedItem(it) && !it._isVipRoomFee;
-            return `<div style="display:flex; justify-content:space-between; align-items:center; gap:5px; padding:4px 0; border-bottom:1px dashed rgba(148,163,184,0.2);">
+            return `<div class="di-sent-item">
                 <div style="flex:1; min-width:0;">
-                    <span style="font-weight:800; color:#e2e8f0;">${q}× ${diEsc(it.name)}</span> ${(it.isTakeaway || it.orderMode === 'takeaway') ? '<span style="font-size:9.5px; background:rgba(249,115,22,0.28); color:#fdba74; padding:1px 5px; border-radius:999px; font-weight:900;">🛍️ ខ្ចប់</span>' : (it.orderMode === 'delivery' ? '<span style="font-size:9.5px; background:rgba(168,85,247,0.28); color:#e9d5ff; padding:1px 5px; border-radius:999px; font-weight:900;">🛵 ដឹក</span>' : '')} ${rTag}
-                    ${it.kitchenNote ? `<div style="font-size:10px; color:#7dd3fc;">📝 ${diEsc(it.kitchenNote)}</div>` : ''}
+                    <span class="di-sent-name">${q}× ${diEsc(it.name)}</span> ${(it.isTakeaway || it.orderMode === 'takeaway') ? '<span style="font-size:9.5px; background:rgba(249,115,22,0.22); color:#ea580c; padding:1px 5px; border-radius:999px; font-weight:900;">🛍️ ខ្ចប់</span>' : (it.orderMode === 'delivery' ? '<span style="font-size:9.5px; background:rgba(168,85,247,0.22); color:#9333ea; padding:1px 5px; border-radius:999px; font-weight:900;">🛵 ដឹក</span>' : '')} ${rTag}
+                    ${it.kitchenNote ? `<div style="font-size:10px; color:#0284c7; font-weight:700;">📝 ${diEsc(it.kitchenNote)}</div>` : ''}
                 </div>
                 <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
-                    <b style="color:#fbbf24;">$${lt.toFixed(2)}</b>
-                    ${isDrinkTracked ? `<button type="button" title="សងភេសជ្ជៈមិនទាន់គាស់ (បូកស្តុកវិញ មិនព្រីន VOID)" onclick="window.returnUnopenedTableItem('${diEscJsAttr(openInv.id)}','${diEscJsAttr(it.uid || '')}',${idx})" style="background:rgba(56,189,248,0.18); color:#7dd3fc; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer;">🍺 សង</button>` : ''}
-                    <button type="button" title="លុបមុខចាស់ (ត្រូវមានលេខកូដ + ផ្ញើ VOID ទៅផ្ទះបាយ)" onclick="window.voidSentTableItem('${diEscJsAttr(openInv.id)}','${diEscJsAttr(it.uid || '')}',${idx})" style="background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid rgba(239,68,68,0.45); border-radius:6px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer;">✕</button>
+                    <b class="di-sent-price">$${lt.toFixed(2)}</b>
+                    ${isDrinkTracked ? `<button type="button" title="សងភេសជ្ជៈមិនទាន់គាស់ (បូកស្តុកវិញ មិនព្រីន VOID)" onclick="window.returnUnopenedTableItem('${diEscJsAttr(openInv.id)}','${diEscJsAttr(it.uid || '')}',${idx})" style="background:rgba(56,189,248,0.18); color:#0284c7; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer;">🍺 សង</button>` : ''}
+                    <button type="button" title="លុបមុខចាស់ (ត្រូវមានលេខកូដ + ផ្ញើ VOID ទៅផ្ទះបាយ)" onclick="window.voidSentTableItem('${diEscJsAttr(openInv.id)}','${diEscJsAttr(it.uid || '')}',${idx})" style="background:rgba(239,68,68,0.16); color:#dc2626; border:1px solid rgba(239,68,68,0.45); border-radius:6px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer;">✕</button>
                 </div>
             </div>`;
-        }).join('') : `<div style="font-size:11.5px; color:#94a3b8; padding:4px 0;">🟢 តុទំនេរ — រើសមុខម្ហូបខាងឆ្វេង រួចចុច «👨‍🍳 បញ្ជូនទៅផ្ទះបាយ»</div>`;
+        }).join('') : `<div style="font-size:11.5px; color:var(--text-muted); padding:4px 0;">🟢 តុទំនេរ — រើសមុខម្ហូបខាងឆ្វេង រួចចុច «👨‍🍳 បញ្ជូនផ្ទះបាយ»</div>`;
 
         const quickTags = String(cfg.quickKitchenTags || '').split(',').map(s => s.trim()).filter(Boolean);
         const tagsHtml = quickTags.map(tg => {
             const active = window.diActiveRoundTags.includes(tg);
-            return `<button type="button" onclick="window.toggleDiKitchenTag('${diEscJsAttr(tg)}')" style="padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:800; cursor:pointer; border:1px solid ${active ? '#f59e0b' : 'rgba(148,163,184,0.3)'}; background:${active ? 'rgba(245,158,11,0.28)' : 'rgba(15,23,42,0.5)'}; color:${active ? '#fde047' : '#cbd5e1'};">${diEsc(tg)}</button>`;
+            return `<button type="button" class="di-tag-btn${active ? ' active' : ''}" onclick="window.toggleDiKitchenTag('${diEscJsAttr(tg)}')">${diEsc(tg)}</button>`;
         }).join('');
 
         const extrasList = diParseExtrasList(cfg.quickExtrasList);
         const extrasHtml = extrasList.map(ex =>
-            `<button type="button" onclick="window.addQuickExtraToActiveTable('${diEscJsAttr(ex.name)}', ${ex.price})" style="padding:3px 7px; border-radius:8px; font-size:10.5px; font-weight:800; cursor:pointer; border:1px solid rgba(56,189,248,0.35); background:rgba(56,189,248,0.14); color:#e0f2fe;">${diEsc(ex.name)} $${ex.price.toFixed(2)}</button>`
-        ).join('');
+            `<button type="button" class="di-extra-btn" onclick="window.addQuickExtraToActiveTable('${diEscJsAttr(ex.name)}', ${ex.price}, '${diEscJsAttr(ex.category || 'គ្រឿងបន្ថែម')}')">${diEsc(ex.name)} $${ex.price.toFixed(2)}</button>`
+        ).join('') + (diIsMgrOrAdmin() ? `<button type="button" title="កែ ឬថែមបញ្ជីនេះ" onclick="window.openRestaurantConfigModal()" style="padding:3px 7px; border-radius:8px; font-size:10.5px; font-weight:800; cursor:pointer; border:1px dashed var(--primary); background:transparent; color:var(--primary);">✏️ កែ</button>` : '');
 
+        const leftTools = [
+            cfg.showBtnPax !== false ? `<button type="button" onclick="window.setActiveTableGuestCount()" title="កំណត់ចំនួនភ្ញៀវតាមតុ" style="font-size:10px; padding:2px 6px; border-radius:999px; font-weight:800; background:rgba(56,189,248,0.18); color:#0284c7; border:1px solid rgba(56,189,248,0.45); cursor:pointer;">${((openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName]) ? `👥 ${(openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName]}នាក់` : '👥 +ភ្ញៀវ'}</button>` : '',
+            (openInv && cfg.showBtnRush !== false) ? `<button type="button" onclick="window.sendRushKitchenAlert()" title="ចុចរំលឹកផ្ទះបាយឱ្យជួយធ្វើមុន (Rush Order)" style="font-size:10px; padding:2px 6px; border-radius:999px; font-weight:800; background:rgba(239,68,68,0.16); color:#dc2626; border:1px solid rgba(239,68,68,0.45); cursor:pointer;">🔔 រំលឹក</button>` : '',
+            vipInfo ? `<button type="button" onclick="window.addVipHourlyFeeToOpenBill()" title="ចុចដើម្បីគិតថ្លៃបន្ទប់ VIP ចូលវិក្កយបត្រ" style="font-size:10px; padding:2px 7px; border-radius:999px; font-weight:800; background:rgba(168,85,247,0.2); color:#7e22ce; border:1px solid rgba(168,85,247,0.45); cursor:pointer;">⏱️ ${vipInfo.label} (+$${vipInfo.feeUsd.toFixed(2)})</button>` : ''
+        ].filter(Boolean).join('');
+
+        const rightTools = [
+            cfg.showBtnExtras !== false ? `<button type="button" title="ទឹកកក / កន្សែង / គ្រឿងបន្ថែម ១ ចុច" onclick="window.toggleDiExtrasStrip()" style="background:rgba(56,189,248,0.18); color:#0284c7; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:2px 6px; font-size:10.5px; font-weight:800; cursor:pointer;">🧊 +ថែម</button>` : '',
+            cfg.showBtnMarket !== false ? `<button type="button" title="គិតតាមទម្ងន់ / តម្លៃទីផ្សារ" onclick="window.openMarketWeightPriceModal()" style="background:rgba(245,158,11,0.18); color:#d97706; border:1px solid rgba(245,158,11,0.45); border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">🦀</button>` : '',
+            (openInv && cfg.showBtnSplit !== false) ? `<button type="button" title="បំបែកវិក្កយបត្រ / ផ្ទេរ ១-២ មុខ" onclick="window.openSplitOrMoveItemModal('split')" style="background:rgba(168,85,247,0.18); color:#7e22ce; border:1px solid rgba(168,85,247,0.45); border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">✂️</button>` : '',
+            cfg.showBtnLog !== false ? `<button type="button" title="ប្រវត្តិសំបុត្រផ្ទះបាយ" onclick="window.openKitchenTicketLogModal()" style="background:rgba(56,189,248,0.15); color:#0284c7; border:1px solid rgba(56,189,248,0.3); border-radius:6px; padding:2px 5px; font-size:10.5px; cursor:pointer;">📜</button>` : ''
+        ].filter(Boolean).join('');
+
+        const hasToolsRow = Boolean(leftTools || rightTools);
         const isCollapsed = Boolean(window.diTablePanelCollapsed);
         const toggleLabel = isCollapsed ? '▼ បើកមើល' : '▲ បង្រួម';
-        panel.style.flexShrink = '0';
+
         panel.innerHTML = `
-            <div onclick="window.toggleDiTablePanelCollapse()" style="display:flex; justify-content:space-between; align-items:center; gap:5px; padding:7px 9px; background:${openInv ? 'rgba(245,158,11,0.2)' : 'rgba(16,185,129,0.2)'}; border-bottom:${isCollapsed ? 'none' : '1px solid rgba(148,163,184,0.2)'}; cursor:pointer; user-select:none;">
+            <div class="di-head${openInv ? ' has-open' : ''}${isCollapsed ? ' collapsed' : ''}" onclick="window.toggleDiTablePanelCollapse()">
                 <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; min-width:0;">
-                    <b style="font-size:13px; color:#fff;">🪑 ${diEsc(tbName)}</b>
-                    <span style="font-size:10.5px; padding:1px 7px; border-radius:999px; font-weight:800; background:${openInv ? 'rgba(245,158,11,0.32);color:#fde047;' : 'rgba(16,185,129,0.32);color:#6ee7b7;'}">${openInv ? `🔒 $${sentTotal.toFixed(2)} (${sentItems.length}មុខ)` : '🟢 ទំនេរ'}</span>
-                    ${draftCount > 0 ? `<span style="font-size:10px; padding:1px 6px; border-radius:999px; font-weight:900; background:rgba(56,189,248,0.28); color:#e0f2fe;">🆕 +${draftCount}</span>` : ''}
+                    <b class="di-title">🪑 ${diEsc(tbName)}</b>
+                    <span style="font-size:10.5px; padding:1px 7px; border-radius:999px; font-weight:800; background:${openInv ? 'rgba(245,158,11,0.28);color:#d97706;' : 'rgba(16,185,129,0.24);color:#059669;'}">${openInv ? `🔒 $${sentTotal.toFixed(2)} (${sentItems.length}មុខ)` : '🟢 ទំនេរ'}</span>
+                    ${draftCount > 0 ? `<span style="font-size:10px; padding:1px 6px; border-radius:999px; font-weight:900; background:rgba(2,132,199,0.2); color:#0284c7;">🆕 +${draftCount}</span>` : ''}
                 </div>
                 <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;" onclick="event.stopPropagation()">
-                    <button type="button" onclick="window.toggleDiTablePanelCollapse()" style="background:rgba(15,23,42,0.55); color:#f8fafc; border:1px solid rgba(148,163,184,0.4); border-radius:7px; padding:2px 7px; font-size:10.5px; font-weight:800; cursor:pointer;">${toggleLabel}</button>
-                    <button type="button" title="ប្តូរតុ" onclick="if(typeof window.openFloorPlanModal==='function') window.openFloorPlanModal()" style="background:rgba(16,185,129,0.22); color:#6ee7b7; border:none; border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">🗺️</button>
-                    <button type="button" title="ចាកចេញពីតុនេះ" onclick="window.clearActiveDineInTable()" style="background:rgba(148,163,184,0.2); color:#cbd5e1; border:none; border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">✕</button>
+                    <button type="button" class="di-toggle-btn" onclick="window.toggleDiTablePanelCollapse()">${toggleLabel}</button>
+                    <button type="button" title="ប្តូរតុ" onclick="if(typeof window.openFloorPlanModal==='function') window.openFloorPlanModal()" style="background:rgba(16,185,129,0.2); color:#059669; border:none; border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">🗺️</button>
+                    <button type="button" title="ចាកចេញពីតុនេះ" onclick="window.clearActiveDineInTable()" style="background:rgba(148,163,184,0.22); color:var(--text-main); border:none; border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">✕</button>
                 </div>
             </div>
             ${isCollapsed ? '' : `
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:4px; padding:5px 9px; background:rgba(15,23,42,0.45); border-bottom:1px solid rgba(148,163,184,0.16); flex-wrap:wrap;">
-                <div style="display:flex; gap:4px; flex-wrap:wrap;">
-                    <button type="button" onclick="window.setActiveTableGuestCount()" title="កំណត់ចំនួនភ្ញៀវតាមតុ" style="font-size:10px; padding:2px 6px; border-radius:999px; font-weight:800; background:rgba(56,189,248,0.22); color:#bae6fd; border:1px solid rgba(56,189,248,0.45); cursor:pointer;">${((openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName]) ? `👥 ${(openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName]}នាក់` : '👥 +ភ្ញៀវ'}</button>
-                    ${openInv ? `<button type="button" onclick="window.sendRushKitchenAlert()" title="ចុចរំលឹកផ្ទះបាយឱ្យជួយធ្វើមុន (Rush Order)" style="font-size:10px; padding:2px 6px; border-radius:999px; font-weight:800; background:rgba(239,68,68,0.22); color:#fecaca; border:1px solid rgba(239,68,68,0.5); cursor:pointer;">🔔 រំលឹក</button>` : ''}
-                    ${vipInfo ? `<button type="button" onclick="window.addVipHourlyFeeToOpenBill()" title="ចុចដើម្បីគិតថ្លៃបន្ទប់ VIP ចូលវិក្កយបត្រ" style="font-size:10px; padding:2px 7px; border-radius:999px; font-weight:800; background:rgba(168,85,247,0.28); color:#e9d5ff; border:1px solid rgba(168,85,247,0.5); cursor:pointer;">⏱️ ${vipInfo.label} (+$${vipInfo.feeUsd.toFixed(2)})</button>` : ''}
-                </div>
-                <div style="display:flex; gap:3px;">
-                    <button type="button" title="ទឹកកក / កន្សែង / គ្រឿងបន្ថែម ១ ចុច" onclick="window.toggleDiExtrasStrip()" style="background:rgba(56,189,248,0.2); color:#7dd3fc; border:1px solid rgba(56,189,248,0.4); border-radius:6px; padding:2px 6px; font-size:10.5px; font-weight:800; cursor:pointer;">🧊 +ថែម</button>
-                    <button type="button" title="គិតតាមទម្ងន់ / តម្លៃទីផ្សារ" onclick="window.openMarketWeightPriceModal()" style="background:rgba(245,158,11,0.2); color:#fde047; border:1px solid rgba(245,158,11,0.4); border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">🦀</button>
-                    ${openInv ? `<button type="button" title="បំបែកវិក្កយបត្រ / ផ្ទេរ ១-២ មុខ" onclick="window.openSplitOrMoveItemModal('split')" style="background:rgba(168,85,247,0.22); color:#e9d5ff; border:1px solid rgba(168,85,247,0.45); border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">✂️</button>` : ''}
-                    <button type="button" title="ប្រវត្តិសំបុត្រផ្ទះបាយ" onclick="window.openKitchenTicketLogModal()" style="background:rgba(56,189,248,0.15); color:#7dd3fc; border:none; border-radius:6px; padding:2px 5px; font-size:10.5px; cursor:pointer;">📜</button>
-                </div>
-            </div>
-            ${window.diShowExtrasStrip && extrasHtml ? `<div style="padding:6px 9px; background:rgba(2,132,199,0.12); border-bottom:1px solid rgba(148,163,184,0.18); display:flex; flex-wrap:wrap; gap:5px;">${extrasHtml}</div>` : ''}
-            <div style="padding:6px 9px; max-height:115px; overflow-y:auto;">
-                ${openInv ? `<div style="font-size:10.5px; font-weight:800; color:#fbbf24; margin-bottom:3px;">🔒 មុខចាស់បានបញ្ជូនទៅផ្ទះបាយរួច (${sentItems.length} មុខ)៖</div>` : ''}
+            ${hasToolsRow ? `<div class="di-tools-row"><div style="display:flex; gap:4px; flex-wrap:wrap;">${leftTools}</div><div style="display:flex; gap:3px;">${rightTools}</div></div>` : ''}
+            ${(cfg.showBtnExtras !== false && window.diShowExtrasStrip && extrasHtml) ? `<div class="di-extras-row">${extrasHtml}</div>` : ''}
+            <div class="di-sent-box">
+                ${openInv ? `<div style="font-size:10.5px; font-weight:800; color:#d97706; margin-bottom:3px;">🔒 មុខចាស់បានបញ្ជូនទៅផ្ទះបាយរួច (${sentItems.length} មុខ)៖</div>` : ''}
                 ${sentRowsHtml}
             </div>
-            <div style="padding:6px 9px; background:rgba(56,189,248,0.08); border-top:1px solid rgba(148,163,184,0.15);">
-                <div style="font-size:11px; font-weight:800; color:#7dd3fc; margin-bottom:4px;">🆕 ចំណាំចុងភៅ ១ ចុច (មុខថ្មី៖ ${draftCount} មុខ)៖</div>
-                <div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px;">${tagsHtml}</div>
+            <div class="di-note-box">
+                ${cfg.showQuickTags !== false ? `<div style="font-size:11px; font-weight:800; color:#0284c7; margin-bottom:4px;">🆕 ចំណាំចុងភៅ ១ ចុច (មុខថ្មី៖ ${draftCount} មុខ)៖</div><div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px;">${tagsHtml}</div>` : ''}
                 <div style="display:flex; gap:5px; align-items:center;">
                     <input id="diRoundCustomNoteInp" class="form-control" value="${diEsc(window.diDraftRoundNote || '')}" oninput="window.diDraftRoundNote=this.value" placeholder="📝 ចំណាំបន្ថែមជូនចុងភៅ (បើមាន)..." style="flex:1; height:28px; font-size:11.5px; padding:2px 8px;">
-                    <button type="button" onclick="window.compLastDraftCartItem()" title="ដាក់មុខចុងក្រោយក្នុងកន្ត្រកជាថែមហ្វ្រី ($0)" style="height:28px; padding:0 8px; border-radius:7px; font-size:10.5px; font-weight:800; background:rgba(16,185,129,0.18); color:#6ee7b7; border:1px solid rgba(16,185,129,0.45); cursor:pointer; white-space:nowrap;">🆓 ហ្វ្រី $0</button>
+                    ${cfg.showBtnComp !== false ? `<button type="button" onclick="window.compLastDraftCartItem()" title="ដាក់មុខចុងក្រោយក្នុងកន្ត្រកជាថែមហ្វ្រី ($0)" style="height:28px; padding:0 8px; border-radius:7px; font-size:10.5px; font-weight:800; background:rgba(16,185,129,0.16); color:#059669; border:1px solid rgba(16,185,129,0.45); cursor:pointer; white-space:nowrap;">🆓 ហ្វ្រី $0</button>` : ''}
                 </div>
             </div>
             `}`;
@@ -2323,11 +2571,11 @@
 
         if (actionBar) {
             actionBar.innerHTML = `
-                <button type="button" class="btn btn-primary" style="flex:1.4; padding:9px 7px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.sendNewItemsToKitchenForActiveTable()">
+                <button type="button" class="btn btn-primary" style="flex:1.35; padding:9px 6px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.sendNewItemsToKitchenForActiveTable()">
                     👨‍🍳 ${openInv ? 'បញ្ជូនមុខថ្មី' : 'បញ្ជូនផ្ទះបាយ'}${draftCount > 0 ? ` (${draftCount})` : ''}
                 </button>
-                ${openInv ? `<button type="button" class="btn btn-outline" style="padding:9px 7px; font-size:11.5px; border-color:#38bdf8; color:#38bdf8;" onclick="window.printOpenTablePreBill()" title="ព្រីនវិក្កយបត្រឱ្យភ្ញៀវពិនិត្យ">🧾 Pre-Bill</button>
-                <button type="button" class="btn btn-success" style="flex:1.15; padding:9px 7px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.openDineInTableSettlementModal()">💰 បិទតុ ($${sentTotal.toFixed(2)})</button>` : ''}`;
+                ${openInv ? `<button type="button" class="btn btn-outline" style="padding:9px 7px; font-size:11.5px; border-color:#0284c7; color:#0284c7;" onclick="window.printOpenTablePreBill()" title="ព្រីនវិក្កយបត្រឱ្យភ្ញៀវពិនិត្យ">🧾 Pre-Bill</button>
+                <button type="button" class="btn btn-success" style="flex:1.15; padding:9px 6px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.openDineInTableSettlementModal()">💰 បិទតុ ($${sentTotal.toFixed(2)})</button>` : ''}`;
             actionBar.style.display = 'flex';
         }
     };
