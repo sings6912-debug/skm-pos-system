@@ -65,12 +65,17 @@
             #skmDineInTablePanel {
                 margin: 6px 8px 4px; border-radius: 12px; overflow: hidden;
                 border: 1.5px solid rgba(16,185,129,0.45);
-                background: #111c30; color: #f8fafc; font-size: 12px; flex-shrink: 0;
+                background: #111c30; color: #f8fafc; font-size: 12px;
+                flex: 0 0 auto !important; flex-shrink: 0 !important;
+                min-height: 36px; max-height: 52vh; display: flex; flex-direction: column;
             }
             #skmDineInTablePanel .di-head {
                 display:flex; justify-content:space-between; align-items:center; gap:5px;
-                padding:7px 9px; cursor:pointer; user-select:none;
+                padding:7px 9px; min-height: 36px; flex-shrink: 0; cursor:pointer; user-select:none;
                 background: rgba(16,185,129,0.2); border-bottom:1px solid rgba(148,163,184,0.2);
+            }
+            #skmDineInTablePanel .di-body-scroll {
+                overflow-y: auto; flex: 1 1 auto; min-height: 0;
             }
             #skmDineInTablePanel .di-head.has-open { background: rgba(245,158,11,0.2); }
             #skmDineInTablePanel .di-head.collapsed { border-bottom: none; }
@@ -350,6 +355,13 @@
     window.toggleDiTablePanelCollapse = function() {
         window.diTablePanelCollapsed = !window.diTablePanelCollapsed;
         window._diUserPinnedPanel = !window.diTablePanelCollapsed;
+        // Auto-accordion: when expanding full table panel on desktop, collapse bottom summary bar so both stay crisp!
+        if (!window.diTablePanelCollapsed && window.innerWidth > 768) {
+            const sumBody = document.getElementById('cartSummaryBody');
+            if (sumBody && !sumBody.classList.contains('collapsed')) {
+                sumBody.classList.add('collapsed');
+            }
+        }
         window.renderDineInCartPanel();
     };
 
@@ -2509,10 +2521,10 @@
             if (cartSummaryBody) cartSummaryBody.style.display = '';
             return;
         }
-        // In Open Table Bill mode, hide the huge retail summary box so #cartItems has FULL spacious height!
+        // Keep red toggle bar & #cartSummaryBody 100% intact (only hide retail checkout buttons while on open table)
         if (checkoutBtns) checkoutBtns.style.display = 'none';
-        if (toggleCartBtn) toggleCartBtn.style.display = 'none';
-        if (cartSummaryBody) cartSummaryBody.style.display = 'none';
+        if (toggleCartBtn) toggleCartBtn.style.display = '';
+        if (cartSummaryBody) cartSummaryBody.style.display = '';
 
         const tbName = window.diActiveTableName;
         const openInv = diGetPrimaryOpenInvoice(tbName);
@@ -2522,11 +2534,13 @@
         const draftUsd = Number(window.cartFinalUsd || 0);
         const vipInfo = diCalcVipTimerInfo(openInv, tbName);
 
-        // Update bottom summary pill text so it never confusingly says "0 មុខ ($0.00)" when a table has an open bill!
+        // Update red bottom summary pill with accurate arrow & table total
         const mobileInfo = document.getElementById('mobileCartTotalInfo');
         if (mobileInfo) {
             const combined = sentTotal + draftUsd;
-            mobileInfo.innerText = `🪑 ${tbName} • សរុប $${combined.toFixed(2)} (ចាស់ $${sentTotal.toFixed(2)} | ថ្មី ${draftCount}មុខ)`;
+            const sumCollapsed = cartSummaryBody ? cartSummaryBody.classList.contains('collapsed') : true;
+            const arrow = sumCollapsed ? '▲' : '▼';
+            mobileInfo.innerText = `${arrow} ${tbName} • សរុប $${combined.toFixed(2)} (ថ្មី ${draftCount} មុខ) ${arrow}`;
         }
 
         const sentRowsHtml = sentItems.length > 0 ? sentItems.map((it, idx) => {
@@ -2573,7 +2587,7 @@
 
         const hasToolsRow = Boolean(leftTools || rightTools);
         const isCollapsed = Boolean(window.diTablePanelCollapsed);
-        const toggleLabel = isCollapsed ? '▼ បើកមើល' : '▲ បង្រួម';
+        const toggleLabel = isCollapsed ? '▼ មើលពេញ' : '▲ លាក់';
 
         panel.innerHTML = `
             <div class="di-head${openInv ? ' has-open' : ''}${isCollapsed ? ' collapsed' : ''}" onclick="window.toggleDiTablePanelCollapse()">
@@ -2589,34 +2603,31 @@
                 </div>
             </div>
             ${isCollapsed ? '' : `
-            ${hasToolsRow ? `<div class="di-tools-row"><div style="display:flex; gap:4px; flex-wrap:wrap;">${leftTools}</div><div style="display:flex; gap:3px;">${rightTools}</div></div>` : ''}
-            ${(cfg.showBtnExtras !== false && window.diShowExtrasStrip && extrasHtml) ? `<div class="di-extras-row">${extrasHtml}</div>` : ''}
-            <div class="di-sent-box">
-                ${openInv ? `<div style="font-size:10.5px; font-weight:800; color:#d97706; margin-bottom:3px;">🔒 មុខចាស់បានបញ្ជូនទៅផ្ទះបាយរួច (${sentItems.length} មុខ)៖</div>` : ''}
-                ${sentRowsHtml}
-            </div>
-            <div class="di-note-box">
-                ${cfg.showQuickTags !== false ? `<div style="font-size:11px; font-weight:800; color:#0284c7; margin-bottom:4px;">🆕 ចំណាំចុងភៅ ១ ចុច (មុខថ្មី៖ ${draftCount} មុខ)៖</div><div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px;">${tagsHtml}</div>` : ''}
-                <div style="display:flex; gap:5px; align-items:center;">
-                    <input id="diRoundCustomNoteInp" class="form-control" value="${diEsc(window.diDraftRoundNote || '')}" oninput="window.diDraftRoundNote=this.value" placeholder="📝 ចំណាំបន្ថែមជូនចុងភៅ (បើមាន)..." style="flex:1; height:28px; font-size:11.5px; padding:2px 8px;">
-                    ${cfg.showBtnComp !== false ? `<button type="button" onclick="window.compLastDraftCartItem()" title="ដាក់មុខចុងក្រោយក្នុងកន្ត្រកជាថែមហ្វ្រី ($0)" style="height:28px; padding:0 8px; border-radius:7px; font-size:10.5px; font-weight:800; background:rgba(16,185,129,0.16); color:#059669; border:1px solid rgba(16,185,129,0.45); cursor:pointer; white-space:nowrap;">🆓 ហ្វ្រី $0</button>` : ''}
+            <div class="di-body-scroll">
+                ${hasToolsRow ? `<div class="di-tools-row"><div style="display:flex; gap:4px; flex-wrap:wrap;">${leftTools}</div><div style="display:flex; gap:3px;">${rightTools}</div></div>` : ''}
+                ${(cfg.showBtnExtras !== false && window.diShowExtrasStrip && extrasHtml) ? `<div class="di-extras-row">${extrasHtml}</div>` : ''}
+                <div class="di-sent-box">
+                    ${openInv ? `<div style="font-size:10.5px; font-weight:800; color:#d97706; margin-bottom:3px;">🔒 មុខចាស់បានបញ្ជូនទៅផ្ទះបាយរួច (${sentItems.length} មុខ)៖</div>` : ''}
+                    ${sentRowsHtml}
+                </div>
+                <div class="di-note-box">
+                    ${cfg.showQuickTags !== false ? `<div style="font-size:11px; font-weight:800; color:#0284c7; margin-bottom:4px;">🆕 ចំណាំចុងភៅ ១ ចុច (មុខថ្មី៖ ${draftCount} មុខ)៖</div><div style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:5px;">${tagsHtml}</div>` : ''}
+                    <div style="display:flex; gap:5px; align-items:center;">
+                        <input id="diRoundCustomNoteInp" class="form-control" value="${diEsc(window.diDraftRoundNote || '')}" oninput="window.diDraftRoundNote=this.value" placeholder="📝 ចំណាំបន្ថែមជូនចុងភៅ (បើមាន)..." style="flex:1; height:28px; font-size:11.5px; padding:2px 8px;">
+                        ${cfg.showBtnComp !== false ? `<button type="button" onclick="window.compLastDraftCartItem()" title="ដាក់មុខចុងក្រោយក្នុងកន្ត្រកជាថែមហ្វ្រី ($0)" style="height:28px; padding:0 8px; border-radius:7px; font-size:10.5px; font-weight:800; background:rgba(16,185,129,0.16); color:#059669; border:1px solid rgba(16,185,129,0.45); cursor:pointer; white-space:nowrap;">🆓 ហ្វ្រី $0</button>` : ''}
+                    </div>
                 </div>
             </div>
             `}`;
-        panel.style.display = 'block';
+        panel.style.display = 'flex';
 
         if (actionBar) {
-            const grandCombined = sentTotal + draftUsd;
             actionBar.innerHTML = `
-                <div style="width:100%; display:flex; justify-content:space-between; align-items:center; font-size:11.5px; font-weight:800; padding:0 2px 3px; color:var(--text-muted);">
-                    <span>🪑 ${diEsc(tbName)} • ថ្មី: <b style="color:var(--primary);">${draftCount} មុខ ($${draftUsd.toFixed(2)})</b></span>
-                    <span>សរុបតុ: <b style="color:var(--success); font-size:13px;">$${grandCombined.toFixed(2)}</b></span>
-                </div>
-                <button type="button" class="btn btn-primary" style="flex:1.35; padding:9px 6px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.sendNewItemsToKitchenForActiveTable()">
+                <button type="button" class="btn btn-primary" style="flex:1.35; padding:8px 6px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.sendNewItemsToKitchenForActiveTable()">
                     👨‍🍳 ${openInv ? 'បញ្ជូនមុខថ្មី' : 'បញ្ជូនផ្ទះបាយ'}${draftCount > 0 ? ` (${draftCount})` : ''}
                 </button>
-                ${openInv ? `<button type="button" class="btn btn-outline" style="padding:9px 7px; font-size:11.5px; border-color:#0284c7; color:#0284c7;" onclick="window.printOpenTablePreBill()" title="ព្រីនវិក្កយបត្រឱ្យភ្ញៀវពិនិត្យ">🧾 Pre-Bill</button>
-                <button type="button" class="btn btn-success" style="flex:1.15; padding:9px 6px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.openDineInTableSettlementModal()">💰 បិទតុ ($${sentTotal.toFixed(2)})</button>` : ''}`;
+                ${openInv ? `<button type="button" class="btn btn-outline" style="padding:8px 7px; font-size:11.5px; border-color:#0284c7; color:#0284c7;" onclick="window.printOpenTablePreBill()" title="ព្រីនវិក្កយបត្រឱ្យភ្ញៀវពិនិត្យ">🧾 Pre-Bill</button>
+                <button type="button" class="btn btn-success" style="flex:1.15; padding:8px 6px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.openDineInTableSettlementModal()">💰 បិទតុ ($${sentTotal.toFixed(2)})</button>` : ''}`;
             actionBar.style.display = 'flex';
         }
     };
@@ -2753,6 +2764,10 @@
                 }
                 window._diUserPinnedPanel = false;
                 window.diTablePanelCollapsed = Array.isArray(window.cart) && window.cart.length > 0;
+                if (window.innerWidth > 768) {
+                    const sbEl = document.getElementById('cartSummaryBody');
+                    if (sbEl) sbEl.classList.add('collapsed');
+                }
                 if (window.sysSettings?.proFeatures?.orderModes && typeof window.setPosOrderMode === 'function') {
                     window.setPosOrderMode('dinein');
                 }
@@ -2866,6 +2881,25 @@
                 return _origClr.apply(this, arguments);
             };
             window.clearCart.__skmDiDraftHooked = true;
+        }
+
+        // 7. Auto-accordion with red bottom bar (#toggleCartBtn / #cartSummaryBody)
+        if (typeof window.toggleCartSummary === 'function' && !window.toggleCartSummary.__skmDiAccordionHooked) {
+            const _origToggleSum = window.toggleCartSummary;
+            window.toggleCartSummary = function() {
+                const r = _origToggleSum.apply(this, arguments);
+                if (window.isDineInOpenBillEnabled() && window.diActiveTableName) {
+                    const sumBody = document.getElementById('cartSummaryBody');
+                    if (window.innerWidth > 768 && sumBody && !sumBody.classList.contains('collapsed')) {
+                        // User opened red bottom summary -> auto-collapse grey table panel to 1 crisp line!
+                        window.diTablePanelCollapsed = true;
+                        window._diUserPinnedPanel = false;
+                    }
+                    setTimeout(window.renderDineInCartPanel, 15);
+                }
+                return r;
+            };
+            window.toggleCartSummary.__skmDiAccordionHooked = true;
         }
     }
 
