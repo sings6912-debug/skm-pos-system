@@ -601,18 +601,42 @@
         const cart = Array.isArray(window.cart) ? window.cart : [];
         if (cart.length === 0) return diToast('⚠️ សូមចុចរើសមុខម្ហូប ឬភេសជ្ជៈចូលកន្ត្រកសិន ទើបអាចដាក់ «ថែមហ្វ្រី $0» បាន!', true);
         const item = cart[cart.length - 1];
+        const cleanBase = String(item.baseName || item.name || '')
+            .replace(/^(?:🆓\s*)+/, '')
+            .replace(/\s*\[FREE:[^\]]*\]/g, '')
+            .trim() || 'Item';
+
+        // If already marked FREE, let user cancel free status or change reason cleanly (no duplicate tags!)
+        if (item._isCompFree === true) {
+            if (confirm(`មុខទំនិញ "${cleanBase}" ត្រូវបានដាក់ជា 🆓 ហ្វ្រី $0 រួចហើយ!
+ចុច OK ដើម្បីដកស្លាកហ្វ្រីចេញ (គិតតម្លៃដើមវិញ)?`)) {
+                item._isCompFree = false;
+                delete item.phOverridePrice;
+                if (item._origPrice != null) item.price = item._origPrice;
+                if (item._origRiel != null) item.riel = item._origRiel;
+                item.name = cleanBase;
+                item.baseName = cleanBase;
+                if (typeof window.renderCart === 'function') window.renderCart();
+                diToast(`↩️ បានដូរ "${cleanBase}" មកគិតតម្លៃដើមវិញ!`);
+            }
+            return;
+        }
+
         const applyComp = () => {
-            const reason = prompt(`🆓 មូលហេតុថែមហ្វ្រី "${item.baseName || item.name}" ($0.00)៖`, 'ថែមជូនភ្ញៀវ VIP');
+            const reason = prompt(`🆓 មូលហេតុថែមហ្វ្រី "${cleanBase}" ($0.00)៖`, 'ថែមជូនភ្ញៀវ VIP');
             if (reason === null) return;
+            item.baseName = cleanBase;
             item._origPrice = item.price;
+            item._origRiel = item.riel;
             item.price = 0;
             item.riel = 0;
+            item.phOverridePrice = 0;
             item.modifierExtra = 0;
             item._isCompFree = true;
-            item.name = `🆓 ${item.baseName || item.name} [FREE: ${reason.trim() || 'Comp'}]`;
+            item.name = `🆓 ${cleanBase} [FREE: ${reason.trim() || 'Comp'}]`;
             if (typeof window.renderCart === 'function') window.renderCart();
-            window.skmLogRestaurantAction('🆓 ថែមហ្វ្រី ($0)', item.baseName || item.name, item.cartQty || 1, `${window.diActiveTableName || 'POS'} • ${reason.trim()}`);
-            diToast(`🆓 បានដាក់ "${item.baseName || item.name}" ជាថែមហ្វ្រី ($0.00)!`);
+            window.skmLogRestaurantAction('🆓 ថែមហ្វ្រី ($0)', cleanBase, item.cartQty || 1, `${window.diActiveTableName || 'POS'} • ${reason.trim()}`);
+            diToast(`🆓 បានដាក់ "${cleanBase}" ជាថែមហ្វ្រី ($0.00)!`);
         };
         if (typeof window.promptPasswordThenRun === 'function') {
             window.promptPasswordThenRun('🔐 បញ្ជាក់លេខកូដដើម្បីថែមហ្វ្រី ($0)', `ដាក់ "${item.baseName || item.name}" ជាថែមហ្វ្រី $0.00៖`, applyComp);
@@ -658,6 +682,10 @@
     }
 
     function diCalcItemLineTotal(it) {
+        if (!it) return 0;
+        if (it._isCompFree === true || it.isFoc === true) return 0;
+        const nmStr = String(it.name || '');
+        if (nmStr.startsWith('🆓') && nmStr.includes('[FREE:')) return 0;
         const q = Math.max(0, Number(it.cartQty ?? it.qty ?? 1) || 0);
         const unitP = (Number(it.price || 0) || 0) + (Number(it.modifierExtra || 0) || 0);
         let line = q * unitP;
@@ -1036,8 +1064,9 @@
 
         const newItemsToAppend = draftCart.map((c, idx) => {
             const q = Math.max(1, parseInt(c.cartQty ?? c.qty ?? 1) || 1);
-            const unitP = Number(c.price || 0) || 0;
-            const modEx = Number(c.modifierExtra || 0) || 0;
+            const isFreeItem = Boolean(c._isCompFree === true || c.isFoc === true || (String(c.name || '').startsWith('🆓') && String(c.name || '').includes('[FREE:')));
+            const unitP = isFreeItem ? 0 : (Number(c.price || 0) || 0);
+            const modEx = isFreeItem ? 0 : (Number(c.modifierExtra || 0) || 0);
             const isUnl = window.isRestaurantUnlimitedItem(c);
             const itemMode = (c.isTakeaway === true || activeGlobalMode === 'takeaway')
                 ? 'takeaway'
@@ -1049,7 +1078,7 @@
                 name: c.name,
                 baseName: c.baseName || c.name,
                 price: unitP,
-                riel: Number(c.riel) || Math.round((unitP + modEx) * (window.cartRate || 4000)),
+                riel: isFreeItem ? 0 : (Number(c.riel) || Math.round((unitP + modEx) * (window.cartRate || 4000))),
                 unit: c.unit || '',
                 category: c.category || '',
                 cartQty: q,
@@ -1063,6 +1092,7 @@
                 itemDiscVal: Number(c.itemDiscVal || 0) || 0,
                 itemDiscType: c.itemDiscType || '%',
                 kitchenNote: baseNote,
+                _isCompFree: isFreeItem,
                 _isUnlimitedFood: isUnl,
                 _isMarketPrice: Boolean(c._isMarketPrice),
                 _isQuickExtra: Boolean(c._isQuickExtra),
@@ -2105,7 +2135,7 @@
 
         const htmlBody = `<div style="font-family:'Battambang','Kantumruy Pro',sans-serif;color:#000;font-size:12px;">
             <div style="text-align:center;margin-bottom:8px;">
-                ${logo ? `<img src="${logo}" style="width:64px;height:64px;object-fit:cover;border-radius:50%;margin-bottom:4px;">` : ''}
+                ${logo ? `<img src="${logo}" style="width:72px;height:72px;object-fit:${(sys.logoShape === 'circle') ? 'cover' : 'contain'};border-radius:${(sys.logoShape === 'circle') ? '50%' : '8px'};margin-bottom:4px;">` : ''}
                 <div style="font-size:16px;font-weight:900;">${diEsc(shop)}</div>
                 ${phone ? `<div style="font-size:11px;">📞 ${diEsc(phone)}</div>` : ''}
                 ${addr ? `<div style="font-size:10.5px;">${diEsc(addr)}</div>` : ''}
@@ -2470,13 +2500,19 @@
             toggleCartBtn.before(actionBar);
         }
 
+        const cartSummaryBody = document.getElementById('cartSummaryBody');
         if (!window.isDineInOpenBillEnabled() || !window.diActiveTableName) {
             panel.style.display = 'none';
             if (actionBar) actionBar.style.display = 'none';
             if (checkoutBtns) checkoutBtns.style.display = '';
+            if (toggleCartBtn) toggleCartBtn.style.display = '';
+            if (cartSummaryBody) cartSummaryBody.style.display = '';
             return;
         }
+        // In Open Table Bill mode, hide the huge retail summary box so #cartItems has FULL spacious height!
         if (checkoutBtns) checkoutBtns.style.display = 'none';
+        if (toggleCartBtn) toggleCartBtn.style.display = 'none';
+        if (cartSummaryBody) cartSummaryBody.style.display = 'none';
 
         const tbName = window.diActiveTableName;
         const openInv = diGetPrimaryOpenInvoice(tbName);
@@ -2570,7 +2606,12 @@
         panel.style.display = 'block';
 
         if (actionBar) {
+            const grandCombined = sentTotal + draftUsd;
             actionBar.innerHTML = `
+                <div style="width:100%; display:flex; justify-content:space-between; align-items:center; font-size:11.5px; font-weight:800; padding:0 2px 3px; color:var(--text-muted);">
+                    <span>🪑 ${diEsc(tbName)} • ថ្មី: <b style="color:var(--primary);">${draftCount} មុខ ($${draftUsd.toFixed(2)})</b></span>
+                    <span>សរុបតុ: <b style="color:var(--success); font-size:13px;">$${grandCombined.toFixed(2)}</b></span>
+                </div>
                 <button type="button" class="btn btn-primary" style="flex:1.35; padding:9px 6px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.sendNewItemsToKitchenForActiveTable()">
                     👨‍🍳 ${openInv ? 'បញ្ជូនមុខថ្មី' : 'បញ្ជូនផ្ទះបាយ'}${draftCount > 0 ? ` (${draftCount})` : ''}
                 </button>

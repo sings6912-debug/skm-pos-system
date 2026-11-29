@@ -272,7 +272,7 @@ window.addToCart = function(id) {
 };
 
 window.getCartItemUnitPricing = function(c) {
-    if (c && c.isFoc === true) {
+    if (c && (c.isFoc === true || c._isCompFree === true)) {
         return { origUsd: 0, pRiel: 0, baseUsd: 0, modExtra: 0, beforeDiscUsd: 0, discUsd: 0, finalUnitUsd: 0 };
     }
     const rate = window.cartRate || 4000;

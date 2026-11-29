@@ -94,6 +94,7 @@
         });
         const kb = blobObj.blob ? Math.max(1, Math.round(blobObj.blob.size / 1024)) : 12;
 
+        let cloudErrMsg = '';
         if (window.supabaseClient && navigator.onLine && blobObj.blob) {
             try {
                 const br = getBranch();
@@ -103,20 +104,29 @@
                     .upload(path, blobObj.blob, { contentType: blobObj.mime, cacheControl: '31536000', upsert: true });
                 if (!error) {
                     const { data } = window.supabaseClient.storage.from('shop_assets').getPublicUrl(path);
-                    if (data && data.publicUrl) return { url: data.publicUrl, kb, cloud: true };
+                    if (data && data.publicUrl) return { url: data.publicUrl, kb, cloud: true, cloudErr: '' };
+                } else {
+                    cloudErrMsg = error.message || String(error);
+                    console.warn('Supabase Storage shop_assets upload error:', cloudErrMsg);
                 }
             } catch (e) {
-                console.warn('Cloud image upload fallback to local WebP:', e);
+                cloudErrMsg = e?.message || String(e);
+                console.warn('Cloud image upload fallback to local WebP:', cloudErrMsg);
             }
         }
+        // Compact fallback if Storage bucket/policy isn't enabled yet (~6-10 KB WebP)
+        const fbCanvas = document.createElement('canvas');
+        fbCanvas.width = 300; fbCanvas.height = 300;
+        fbCanvas.getContext('2d').drawImage(sq, 0, 0, 300, 300);
         let dataUrl = '';
         try {
-            const w = sq.toDataURL('image/webp', quality);
-            dataUrl = (w && w.startsWith('data:image/webp')) ? w : sq.toDataURL('image/jpeg', quality);
+            const w = fbCanvas.toDataURL('image/webp', 0.56);
+            dataUrl = (w && w.startsWith('data:image/webp')) ? w : fbCanvas.toDataURL('image/jpeg', 0.56);
         } catch (e) {
-            dataUrl = sq.toDataURL('image/jpeg', quality);
+            dataUrl = fbCanvas.toDataURL('image/jpeg', 0.56);
         }
-        return { url: dataUrl, kb, cloud: false };
+        const localKb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+        return { url: dataUrl, kb: localKb, cloud: false, cloudErr: cloudErrMsg };
     }
 
     // 0KB Color Tile SVG generator (tiny ~220-byte inline SVG, 0 KB Supabase Storage!)
@@ -537,6 +547,37 @@
         msToast(infoText);
     }
 
+    function updateProductImgInfoBadge(val, explicitKb = null, isCloud = null, cloudErr = '') {
+        const pImgInp = document.getElementById('pImage');
+        if (!pImgInp || !pImgInp.parentElement) return;
+        let badge = document.getElementById('skmMsImgStatusBadge');
+        if (!badge) {
+            badge = document.createElement('div');
+            badge.id = 'skmMsImgStatusBadge';
+            badge.style.cssText = 'display:none; margin-top:6px; padding:5px 9px; border-radius:8px; font-size:11.5px; font-weight:800; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;';
+            pImgInp.parentElement.after(badge);
+        }
+        const v = String(val || '').trim();
+        if (!v) {
+            badge.style.display = 'none';
+            return;
+        }
+        const clearBtn = `<button type="button" onclick="const i=document.getElementById('pImage'); if(i){i.value=''; if(window.updateImagePreview) window.updateImagePreview('');} const b=document.getElementById('skmMsImgStatusBadge'); if(b) b.style.display='none';" style="border:1px solid rgba(239,68,68,0.45); background:rgba(239,68,68,0.12); color:#ef4444; border-radius:6px; padding:2px 7px; font-size:11px; font-weight:800; cursor:pointer;">🗑️ លុបរូប</button>`;
+        if (v.startsWith('data:image/svg+xml')) {
+            badge.style.cssText = 'display:flex; margin-top:6px; padding:5px 9px; border-radius:8px; font-size:11.5px; font-weight:800; align-items:center; justify-content:space-between; gap:8px; background:rgba(16,185,129,0.12); color:#059669; border:1px solid rgba(16,185,129,0.35);';
+            badge.innerHTML = `<span>🎨 កាតពណ៌ 0 KB (មិនស៊ីមេ ១០០%)</span>${clearBtn}`;
+        } else if (v.startsWith('http://') || v.startsWith('https://')) {
+            badge.style.cssText = 'display:flex; margin-top:6px; padding:5px 9px; border-radius:8px; font-size:11.5px; font-weight:800; align-items:center; justify-content:space-between; gap:8px; background:rgba(16,185,129,0.12); color:#059669; border:1px solid rgba(16,185,129,0.35);';
+            badge.innerHTML = `<span>☁️ Cloud URL ខ្លី${explicitKb ? ` (រូបដើមតែ ~${explicitKb} KB)` : ''} — មិនស៊ីទំហំ Database ទេ</span>${clearBtn}`;
+        } else if (v.startsWith('data:image/')) {
+            const kbNow = explicitKb != null ? explicitKb : Math.max(1, Math.round((v.length * 0.75) / 1024));
+            badge.style.cssText = 'display:flex; margin-top:6px; padding:5px 9px; border-radius:8px; font-size:11.5px; font-weight:800; align-items:center; justify-content:space-between; gap:8px; background:rgba(245,158,11,0.12); color:#b45309; border:1px solid rgba(245,158,11,0.4);';
+            badge.innerHTML = `<span>💾 WebP ទំហំពិតតែ ~${kbNow} KB (អក្សរវែងព្រោះជាកូដ Base64${cloudErr ? ' • Cloud: ' + msEsc(cloudErr.slice(0, 48)) : ''})</span>${clearBtn}`;
+        } else {
+            badge.style.display = 'none';
+        }
+    }
+
     window.applyMsColorTile = async function (hex) {
         if (snapMode === 'batch') {
             if (!batchQueue[batchIdx]) return;
@@ -551,6 +592,7 @@
             const inp = document.getElementById('pImage');
             if (inp) inp.value = uri;
             if (typeof window.updateImagePreview === 'function') window.updateImagePreview(uri);
+            updateProductImgInfoBadge(uri, 0, true, '');
             msToast('🎨 បានបំពាក់កាតពណ៌ 0KB ជោគជ័យ!');
             window.closeMsPhotoCamera();
         }
@@ -582,7 +624,12 @@
                 const inp = document.getElementById('pImage');
                 if (inp) inp.value = res.url;
                 if (typeof window.updateImagePreview === 'function') window.updateImagePreview(res.url);
-                msToast(`✅ ថតរូបជោគជ័យ! ទំហំត្រឹមតែ ${res.kb} KB (1:1 WebP)`);
+                updateProductImgInfoBadge(res.url, res.kb, res.cloud, res.cloudErr);
+                if (res.cloud) {
+                    msToast(`☁️ Upload រូបចូល Cloud ជោគជ័យ! ទំហំតែ ${res.kb} KB (URL ខ្លី)`);
+                } else {
+                    msToast(`✅ រក្សាទុក WebP ទំហំតែ ${res.kb} KB! (បើចង់បាន Link ខ្លី សូមបើក Storage shop_assets លើ Supabase)`);
+                }
                 window.closeMsPhotoCamera();
             }
         } finally {
@@ -1275,11 +1322,16 @@
                 pSnap.className = 'btn btn-success';
                 pSnap.style.cssText = 'padding:8px 11px; font-size:12px; white-space:nowrap;';
                 pSnap.innerHTML = '📷 ថតភ្លាម';
-                pSnap.title = 'បើកកាមេរ៉ាថតរូប 1:1 (~12KB WebP)';
+                pSnap.title = 'បើកកាមេរ៉ាថតរូប 1:1 (~10KB WebP)';
                 pSnap.onclick = () => window.openMsPhotoCamera('single');
                 pImgInp.parentElement.appendChild(pSnap);
             }
             pSnap.style.display = 'inline-flex';
+
+            if (!pImgInp.__skmBadgeBound) {
+                pImgInp.addEventListener('input', () => updateProductImgInfoBadge(pImgInp.value));
+                pImgInp.__skmBadgeBound = true;
+            }
         }
     }
 

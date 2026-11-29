@@ -812,3 +812,39 @@ body.skm-compact-pos-grid .pos-item-name {
         font-size: 12.5px;
     }
 }
+
+/* Spacious Cart Layout on Laptops (1366x768) & Desktops — never crush newly ordered items! */
+@media (min-width: 769px) {
+    .pos-cart .cart-header {
+        padding: 10px 14px;
+        font-size: 15px;
+    }
+    .pos-cart .cart-items {
+        flex: 1 1 auto;
+        min-height: 150px;
+        padding: 10px 12px;
+    }
+    .pos-cart #skmOrderModeBar {
+        padding: 5px 8px 4px !important;
+        flex-shrink: 0;
+    }
+    .pos-cart .cart-summary-toggle {
+        padding: 9px 10px;
+        margin: 6px 10px;
+        font-size: 12.5px;
+    }
+    .pos-cart #cartSummaryBody {
+        padding: 10px 14px;
+        max-height: 36vh;
+    }
+    .pos-cart #cartSummaryBody .summary-row {
+        margin-bottom: 5px;
+        font-size: 13px;
+    }
+    .pos-cart #cartSummaryBody .summary-total {
+        margin-top: 6px;
+        margin-bottom: 8px;
+        padding-top: 6px;
+        font-size: 18px;
+    }
+}
