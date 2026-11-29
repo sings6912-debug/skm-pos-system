@@ -4502,14 +4502,12 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
                 }
             });
             if (activeNames.length > 0) {
-                lines.push(`
-${title}`);
+                lines.push('\n' + title);
                 lines.push(...activeNames);
             }
         });
         lines.splice(1, 0, `សរុបកំពុងបើក: ${total} / ${ALL_PRO_CHECKBOX_IDS.length} មុខងារ`);
-        copyTextSafe(lines.join('
-'));
+        copyTextSafe(lines.join('\n'));
         showToast(`📋 បាន Copy បញ្ជីមុខងារសាខា ${BRANCH} (${total} មុខងារ ON)!`);
     }
 
