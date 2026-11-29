@@ -2386,7 +2386,8 @@
                 const snapCart = Array.isArray(window.cart) ? window.cart.map(c => Object.assign({}, c)) : [];
                 const tblVal = document.getElementById('posTableSelect')?.value || document.getElementById('posCustomerName')?.value || '';
                 const res = await _origPay.apply(this, arguments);
-                if (snapCart.length > 0 && !(window.isDineInOpenBillEnabled && window.isDineInOpenBillEnabled() && window.diActiveTableName)) {
+                const alreadyPrintedByPos = window.__skmLastPosMultiPrintTs && (Date.now() - window.__skmLastPosMultiPrintTs < 3000);
+                if (!alreadyPrintedByPos && snapCart.length > 0 && !(window.isDineInOpenBillEnabled && window.isDineInOpenBillEnabled() && window.diActiveTableName)) {
                     setTimeout(() => window.dispatchToKitchenPrinters('order', snapCart, { tableLabel: tblVal }), 220);
                 }
                 return res;

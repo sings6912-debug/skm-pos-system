@@ -76,6 +76,9 @@ window.escapeHTML = function(str) {
         '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
     }[tag]));
 };
+window.escapeJsAttr = function(str) {
+    return window.escapeHTML(String(str == null ? '' : str).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' '));
+};
 
 // អនុគមន៍ជំនួយសម្រាប់បង្ហាញសារជូនដំណឹងដោយសុវត្ថិភាព
 function notifyPosUser(msg, title = 'ជូនដំណឹង', isError = false) {
@@ -120,7 +123,7 @@ window.updateCategories = function() {
         
         cats.forEach(c => { 
             let catCount = activeItems.filter(p => p.category === c).length;
-            tabsHtml += `<button class="pos-tab ${activeCat === c ? 'active' : ''}" onclick="window.setPosCategory('${window.escapeHTML(c)}')">${window.escapeHTML(c)} (${catCount})</button>`; 
+            tabsHtml += `<button class="pos-tab ${activeCat === c ? 'active' : ''}" onclick="window.setPosCategory('${window.escapeJsAttr(c)}')">${window.escapeHTML(c)} (${catCount})</button>`; 
         }); 
         posTabs.innerHTML = tabsHtml; 
         
@@ -185,14 +188,14 @@ window.renderPOSProducts = function() {
                 let conditionBadge = (window.sysSettings && window.sysSettings.condition && p.condition) ? `<div class="badge-cat" style="background: #38bdf8; color: #fff; top: 8px; right: 8px; padding: 3px 6px; font-size: 10px; border-radius: 4px;">${safeCondition}</div>` : '';
                 let expiryBadge = (window.sysSettings && window.sysSettings.expiry && p.expiry) ? `<div style="font-size:10px; color:var(--warning); margin-top:2px;">📅 ផុតកំណត់: ${new Date(p.expiry).toLocaleDateString('km-KH')}</div>` : '';
 
-                let cItem = (window.cart || []).find(c => c && c.id === p.id); 
+                let cItem = (window.cart || []).find(c => c && String(c.id) === String(p.id)); 
                 let qtyInCart = cItem ? cItem.cartQty : 0;
                 let btnHtml = qtyInCart > 0 ? `<div class="pos-add-btn added">${qtyInCart}</div>` : `<div class="pos-add-btn empty">+</div>`;
                 let rielHtml = (parseFloat(p.riel)||0) > 0 ? `<span style="font-size:var(--fs-11); color:var(--text-muted); font-weight:normal;">| ${parseFloat(p.riel).toLocaleString()} ៛</span>` : '';
                 let itemOpacity = pQty <= 0 ? 'opacity: 0.6; filter: grayscale(50%);' : '';
                 
                 let safeName = window.escapeHTML(p.name);
-                finalHtml += `<div class="pos-item" style="${itemOpacity}" onclick="window.addToCart('${p.id}')"><div class="pos-item-img-container">${stockBadge}${conditionBadge}<img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img'}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img';">${btnHtml}</div><div class="pos-item-details"><div class="pos-item-price">${window.fMoney(p.price)} ${rielHtml}</div><div class="pos-item-name" title="${safeName}">${safeName}</div>${expiryBadge}</div></div>`; 
+                finalHtml += `<div class="pos-item" style="${itemOpacity}" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')"><div class="pos-item-img-container">${stockBadge}${conditionBadge}<img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img'}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img';">${btnHtml}</div><div class="pos-item-details"><div class="pos-item-price">${window.fMoney(p.price)} ${rielHtml}</div><div class="pos-item-name" title="${safeName}">${safeName}</div>${expiryBadge}</div></div>`; 
             });
             container.innerHTML = finalHtml + `</div>`;
         } else {
@@ -209,7 +212,7 @@ window.renderPOSProducts = function() {
                 let expiryDisplay = (window.sysSettings && window.sysSettings.expiry && p.expiry) ? `<br><span style="color:var(--warning); font-size:10px;">📅 ផុតកំណត់: ${new Date(p.expiry).toLocaleDateString('km-KH')}</span>` : '';
                 let safeName = window.escapeHTML(p.name);
 
-                tableHTML += `<tr data-id="${p.id}" style="${itemOpacity}"><td style="text-align:center; padding: 5px;"><img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width:45px; height:45px; object-fit:cover; border-radius:6px; border:1px solid var(--border);"></td><td data-sort="${String(p.name).replace(/"/g, '&quot;')}" style="padding: 5px 10px;"><div style="font-weight:bold; color:var(--text-main); margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName} ${conditionBadge}</div><div style="font-size:var(--fs-11); color:var(--text-muted);">ស្តុក: ${stockText} ${expiryDisplay}</div></td><td data-sort="${p.price}" style="text-align:right; font-weight:bold; color:var(--success); padding: 5px 10px;">${window.fMoney(p.price)}${rielHtml}</td><td style="text-align:center; padding: 5px;"><button class="btn btn-primary" style="padding: 6px 12px; font-size:var(--fs-12);" onclick="window.addToCart('${p.id}')">${d.btnAddShort || '➕ បន្ថែម'}</button></td></tr>`;
+                tableHTML += `<tr data-id="${p.id}" style="${itemOpacity}"><td style="text-align:center; padding: 5px;"><img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width:45px; height:45px; object-fit:cover; border-radius:6px; border:1px solid var(--border);"></td><td data-sort="${String(p.name).replace(/"/g, '&quot;')}" style="padding: 5px 10px;"><div style="font-weight:bold; color:var(--text-main); margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName} ${conditionBadge}</div><div style="font-size:var(--fs-11); color:var(--text-muted);">ស្តុក: ${stockText} ${expiryDisplay}</div></td><td data-sort="${p.price}" style="text-align:right; font-weight:bold; color:var(--success); padding: 5px 10px;">${window.fMoney(p.price)}${rielHtml}</td><td style="text-align:center; padding: 5px;"><button class="btn btn-primary" style="padding: 6px 12px; font-size:var(--fs-12);" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')">${d.btnAddShort || '➕ បន្ថែម'}</button></td></tr>`;
             });
             container.innerHTML = tableHTML + `</tbody></table></div>`;
         }
@@ -220,11 +223,12 @@ window.renderPOSProducts = function() {
 
 window.addToCart = function(id) { 
     if (typeof window.playBeep === 'function') window.playBeep(); 
-    const p = (window.inventory || []).find(i => i && i.id === id); 
+    const p = (window.inventory || []).find(i => i && String(i.id) === String(id)); 
     if (!p) return; 
     if (!window.cart) window.cart = [];
-    const cItem = window.cart.find(c => c && c.id === id); 
-    let stockQty = parseInt(p.qty) || 0;
+    const cItem = window.cart.find(c => c && String(c.id) === String(id)); 
+    const isUnlimited = typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
+    let stockQty = isUnlimited ? 999999 : (parseInt(p.qty) || 0);
 
     const executeAddToCart = () => {
         let globalRateEl = document.getElementById('globalExchangeRate'); 
@@ -232,7 +236,7 @@ window.addToCart = function(id) {
         let effectiveUsdPrice = parseFloat(p.price) > 0 ? parseFloat(p.price) : ((parseFloat(p.riel) || 0) / currentRate);
 
         if (cItem) { 
-            if (cItem.cartQty < stockQty || (window.sysSettings && window.sysSettings.preorder)) { 
+            if (isUnlimited || cItem.cartQty < stockQty || (window.sysSettings && window.sysSettings.preorder)) { 
                 cItem.cartQty++; 
                 cItem.qty = cItem.cartQty;
                 if (effectiveUsdPrice > 0 && !(parseFloat(cItem.price) > 0)) cItem.price = effectiveUsdPrice;
@@ -269,7 +273,7 @@ window.addToCart = function(id) {
 
 window.getCartItemUnitPricing = function(c) {
     const rate = window.cartRate || 4000;
-    const origProd = c.isCombo ? null : (window.inventory || []).find(i => i && i.id === c.id);
+    const origProd = c.isCombo ? null : (window.inventory || []).find(i => i && String(i.id) === String(c.id));
     const origUsd = origProd ? (parseFloat(origProd.price) || 0) : (parseFloat(c.price) || 0);
     const pRiel = parseFloat(c.riel) || 0;
     const baseUsd = origUsd > 0 ? origUsd : (pRiel > 0 ? (pRiel / rate) : (parseFloat(c.price) || 0));
@@ -291,6 +295,7 @@ function getComboMaxAvailableSets(cItem) {
     let minSets = 9999;
     cItem.comboItems.forEach(comp => {
         const p = (window.inventory || []).find(i => i && String(i.id) === String(comp.id));
+        if (typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p || comp)) return;
         const avail = p ? (parseInt(p.qty) || 0) : 0;
         const perSet = Math.max(1, parseInt(comp.qty) || 1);
         minSets = Math.min(minSets, Math.floor(avail / perSet));
@@ -300,14 +305,15 @@ function getComboMaxAvailableSets(cItem) {
 
 window.updateCartQty = function(id, change) { 
     if(change > 0 && typeof window.playBeep === 'function') window.playBeep(); 
-    const cItem = (window.cart || []).find(c => c && c.id === id); 
+    const cItem = (window.cart || []).find(c => c && String(c.id) === String(id)); 
     if (!cItem) return;
-    const p = cItem.isCombo ? null : (window.inventory || []).find(i => i && i.id === id); 
+    const p = cItem.isCombo ? null : (window.inventory || []).find(i => i && String(i.id) === String(id)); 
     if (!cItem.isCombo && !p) return;
-    let stockQty = cItem.isCombo ? getComboMaxAvailableSets(cItem) : (parseInt(p.qty) || 0); 
+    const isUnlimited = !cItem.isCombo && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
+    let stockQty = cItem.isCombo ? getComboMaxAvailableSets(cItem) : (isUnlimited ? 999999 : (parseInt(p.qty) || 0)); 
     cItem.cartQty += change; 
     
-    if(cItem.cartQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
+    if(!isUnlimited && cItem.cartQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
         cItem.cartQty = stockQty; 
         notifyPosUser(`ស្តុកមានត្រឹមតែ ${stockQty} ${window.escapeHTML(cItem.isCombo ? 'ឈុត' : (p.unit||'ឯកតា'))} ប៉ុណ្ណោះ!`); 
     } 
@@ -315,7 +321,7 @@ window.updateCartQty = function(id, change) {
     cItem.qty = cItem.cartQty;
 
     if(cItem.cartQty <= 0) {
-        window.cart = window.cart.filter(c => c && c.id !== id);
+        window.cart = window.cart.filter(c => c && String(c.id) !== String(id));
     }
     
     window.renderCart(); 
@@ -325,15 +331,16 @@ window.updateCartQty = function(id, change) {
 window.setCartQtyManually = function(id, val) {
     let newQty = parseInt(val);
     if (isNaN(newQty) || newQty <= 0) { 
-        window.cart = (window.cart || []).filter(c => c && c.id !== id);
+        window.cart = (window.cart || []).filter(c => c && String(c.id) !== String(id));
     } else {
-        const cItem = (window.cart || []).find(c => c && c.id === id); 
+        const cItem = (window.cart || []).find(c => c && String(c.id) === String(id)); 
         if (!cItem) return;
-        const p = cItem.isCombo ? null : (window.inventory || []).find(i => i && i.id === id); 
+        const p = cItem.isCombo ? null : (window.inventory || []).find(i => i && String(i.id) === String(id)); 
         if(!cItem.isCombo && !p) return;
-        let stockQty = cItem.isCombo ? getComboMaxAvailableSets(cItem) : (parseInt(p.qty) || 0);
+        const isUnlimited = !cItem.isCombo && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
+        let stockQty = cItem.isCombo ? getComboMaxAvailableSets(cItem) : (isUnlimited ? 999999 : (parseInt(p.qty) || 0));
         
-        if(newQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
+        if(!isUnlimited && newQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
             cItem.cartQty = stockQty; 
             notifyPosUser(`ស្តុកមានត្រឹមតែ ${stockQty} ${window.escapeHTML(cItem.isCombo ? 'ឈុត' : (p.unit||'ឯកតា'))} ប៉ុណ្ណោះ!`); 
         } else {
@@ -387,17 +394,17 @@ window.renderCart = function() {
             let advItemBtns = '';
             if (pfAdv.itemDiscounts) {
                 const discActive = pr.discUsd > 0;
-                advItemBtns += `<button type="button" onclick="window.openItemDiscountModal && window.openItemDiscountModal('${c.id}')" title="បញ្ចុះតម្លៃមុខទំនិញនេះ" style="border:1px solid ${discActive ? 'var(--warning)' : 'var(--border)'}; background:${discActive ? 'rgba(245,158,11,0.18)' : 'transparent'}; color:${discActive ? 'var(--warning)' : 'var(--text-muted)'}; border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:4px;">🏷️${discActive ? (c.itemDiscType==='$' ? '-$'+c.itemDiscVal : '-'+c.itemDiscVal+'%') : ''}</button>`;
+                advItemBtns += `<button type="button" onclick="window.openItemDiscountModal && window.openItemDiscountModal('${window.escapeJsAttr(c.id)}')" title="បញ្ចុះតម្លៃមុខទំនិញនេះ" style="border:1px solid ${discActive ? 'var(--warning)' : 'var(--border)'}; background:${discActive ? 'rgba(245,158,11,0.18)' : 'transparent'}; color:${discActive ? 'var(--warning)' : 'var(--text-muted)'}; border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:4px;">🏷️${discActive ? (c.itemDiscType==='$' ? '-$'+c.itemDiscVal : '-'+c.itemDiscVal+'%') : ''}</button>`;
             }
             if (pfAdv.posModifiers && !c.isCombo) {
-                advItemBtns += `<button type="button" onclick="window.openPosModifierModal && window.openPosModifierModal('${c.id}')" title="ជម្រើស Size/ស្ករ/ទឹកកក & ក្តារចុចលេខ" style="border:1px solid var(--border); background:transparent; color:var(--primary); border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">⚙️</button>`;
+                advItemBtns += `<button type="button" onclick="window.openPosModifierModal && window.openPosModifierModal('${window.escapeJsAttr(c.id)}')" title="ជម្រើស Size/ស្ករ/ទឹកកក & ក្តារចុចលេខ" style="border:1px solid var(--border); background:transparent; color:var(--primary); border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">⚙️</button>`;
             }
             if (pfAdv.serialImei && !c.isCombo) {
                 const hasSn = Boolean(c.serialNo);
-                advItemBtns += `<button type="button" onclick="window.openCartImeiModal && window.openCartImeiModal('${c.id}')" title="បញ្ចូល / ស្កេន Serial ឬ IMEI" style="border:1px solid ${hasSn ? 'var(--success)' : 'var(--border)'}; background:${hasSn ? 'rgba(16,185,129,0.16)' : 'transparent'}; color:${hasSn ? 'var(--success)' : 'var(--text-muted)'}; border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">🔢${hasSn ? '✓' : 'IMEI'}</button>`;
+                advItemBtns += `<button type="button" onclick="window.openCartImeiModal && window.openCartImeiModal('${window.escapeJsAttr(c.id)}')" title="បញ្ចូល / ស្កេន Serial ឬ IMEI" style="border:1px solid ${hasSn ? 'var(--success)' : 'var(--border)'}; background:${hasSn ? 'rgba(16,185,129,0.16)' : 'transparent'}; color:${hasSn ? 'var(--success)' : 'var(--text-muted)'}; border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">🔢${hasSn ? '✓' : 'IMEI'}</button>`;
             }
 
-            finalCartHtml += `<div class="cart-item"><img src="${c.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width: 40px; height: 40px; border-radius: 6px; object-fit: cover; margin-right: 10px; border: 1px solid var(--border);"><div style="flex:1;"><div style="font-weight:bold; font-size:var(--fs-14); margin-bottom:2px; line-height: 1.2; color: var(--text-main);">${safeName}</div><div style="color:var(--success); font-size:var(--fs-12); display:flex; align-items:center; flex-wrap:wrap; gap:2px;">${priceDisplay} <small style="color:var(--text-muted);">/ ${safeUnit}</small>${advItemBtns}</div></div><div style="display:flex; align-items:center; gap:4px; background:var(--bg-dark); padding:2px; border-radius:6px; border:1px solid var(--border);"><button class="qty-btn" onclick="window.updateCartQty('${c.id}', -1)" style="width:20px; height:20px; font-size:var(--fs-14);"> - </button><input type="number" class="cart-qty-input" value="${c.cartQty}" onchange="window.setCartQtyManually('${c.id}', this.value)" style="width: 35px; height:22px; text-align: center; background: transparent; border: none; font-weight: bold; color: var(--text-main); outline:none; font-size: var(--fs-13);"><button class="qty-btn" onclick="window.updateCartQty('${c.id}', 1)" style="width:20px; height:20px; font-size:var(--fs-14);"> + </button></div><div style="width:70px; text-align:right; font-weight:bold; font-size:var(--fs-14); margin-left: 10px; color: var(--text-main);">${totalDisplay}</div></div>`;
+            finalCartHtml += `<div class="cart-item"><img src="${c.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width: 40px; height: 40px; border-radius: 6px; object-fit: cover; margin-right: 10px; border: 1px solid var(--border);"><div style="flex:1;"><div style="font-weight:bold; font-size:var(--fs-14); margin-bottom:2px; line-height: 1.2; color: var(--text-main);">${safeName}</div><div style="color:var(--success); font-size:var(--fs-12); display:flex; align-items:center; flex-wrap:wrap; gap:2px;">${priceDisplay} <small style="color:var(--text-muted);">/ ${safeUnit}</small>${advItemBtns}</div></div><div style="display:flex; align-items:center; gap:4px; background:var(--bg-dark); padding:2px; border-radius:6px; border:1px solid var(--border);"><button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', -1)" style="width:20px; height:20px; font-size:var(--fs-14);"> - </button><input type="number" class="cart-qty-input" value="${c.cartQty}" onchange="window.setCartQtyManually('${window.escapeJsAttr(c.id)}', this.value)" style="width: 35px; height:22px; text-align: center; background: transparent; border: none; font-weight: bold; color: var(--text-main); outline:none; font-size: var(--fs-13);"><button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', 1)" style="width:20px; height:20px; font-size:var(--fs-14);"> + </button></div><div style="width:70px; text-align:right; font-weight:bold; font-size:var(--fs-14); margin-left: 10px; color: var(--text-main);">${totalDisplay}</div></div>`;
         });
         cHTML.innerHTML = finalCartHtml;
     }
@@ -735,10 +742,10 @@ window.routeOrderToPrinters = function(order, printerJobs) {
 window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     if(!window.cart || window.cart.length === 0) return notifyPosUser('គ្មានទំនិញក្នុងកន្ត្រកទេ!');
     
-    const custNameInput = window.escapeHTML(document.getElementById('posCustomerName').value.trim()); 
-    const custPhoneInput = window.escapeHTML(document.getElementById('posCustomerPhone').value.trim());
+    const custNameInput = (document.getElementById('posCustomerName')?.value || '').trim(); 
+    const custPhoneInput = (document.getElementById('posCustomerPhone')?.value || '').trim();
     const tableSelectEl = document.getElementById('posTableSelect');
-    const selectedTable = (tableSelectEl && tableSelectEl.value) ? window.escapeHTML(tableSelectEl.value.trim()) : '';
+    const selectedTable = (tableSelectEl && tableSelectEl.value) ? tableSelectEl.value.trim() : '';
 
     if((status === 'unpaid' || status === 'preorder') && !custNameInput) return notifyPosUser('សូមបញ្ចូលឈ្មោះអតិថិជនសិន!');
     
@@ -747,7 +754,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     let appliedTaxRate = (window.sysSettings && window.sysSettings.tax) ? (parseFloat(window.sysSettings.taxRate) || 0) : 0;
     
     let docType = status === 'paid' ? 'បង្កាន់ដៃទទួលប្រាក់ / Receipt' : (status === 'preorder' ? 'បង្កាន់ដៃកក់ប្រាក់ / Pre-order Receipt' : 'វិក្កយបត្រ / Invoice'); 
-    let currentSellerName = window.activeUser ? window.escapeHTML(window.activeUser.fullName || window.activeUser.username) : 'System'; 
+    let currentSellerName = window.activeUser ? String(window.activeUser.fullName || window.activeUser.username || 'System').trim() : 'System'; 
     let newInvId = window.generateInvoiceId(); 
     let timestampNow = Date.now(); 
 
@@ -763,9 +770,9 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     receiptHTML += `<h2 style="margin:0; font-size:16px;">${window.escapeHTML(window.shopName)}</h2>`; 
     if(window.shopPhone) receiptHTML += `<p style="margin:2px 0; font-size:12px;">Tel: ${window.escapeHTML(window.shopPhone)}</p>`; 
     if(window.shopAddress) receiptHTML += `<p style="margin:2px 0; font-size:12px;">${window.escapeHTML(window.shopAddress)}</p>`; 
-    receiptHTML += `<div class="print-dashed-line"></div><p style="margin:4px 0; font-size:14px; font-weight:bold;">${docType}</p><p style="margin:2px 0; font-size:11px; text-align:left;">កាលបរិច្ឆេទ: ${window.fDate()}</p><p style="margin:2px 0; font-size:11px; text-align:left;">លេខវិក្កយបត្រ: ${newInvId}</p><p style="margin:2px 0; font-size:11px; text-align:left;">អ្នកលក់: ${currentSellerName}</p>`;
-    if(custNameInput) receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left;">អតិថិជន: <b>${custNameInput}</b> ${custPhoneInput?`(${custPhoneInput})`:''}</p>`;
-    if(selectedTable && selectedTable !== custNameInput) receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left; font-weight:bold;">តុ: ${selectedTable}</p>`;
+    receiptHTML += `<div class="print-dashed-line"></div><p style="margin:4px 0; font-size:14px; font-weight:bold;">${docType}</p><p style="margin:2px 0; font-size:11px; text-align:left;">កាលបរិច្ឆេទ: ${window.fDate()}</p><p style="margin:2px 0; font-size:11px; text-align:left;">លេខវិក្កយបត្រ: ${window.escapeHTML(newInvId)}</p><p style="margin:2px 0; font-size:11px; text-align:left;">អ្នកលក់: ${window.escapeHTML(currentSellerName)}</p>`;
+    if(custNameInput) receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left;">អតិថិជន: <b>${window.escapeHTML(custNameInput)}</b> ${custPhoneInput?`(${window.escapeHTML(custPhoneInput)})`:''}</p>`;
+    if(selectedTable && selectedTable !== custNameInput) receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left; font-weight:bold;">តុ: ${window.escapeHTML(selectedTable)}</p>`;
     receiptHTML += `<div class="print-dashed-line"></div></div><table style="width:100%; text-align:left; font-size: 12px; table-layout: fixed;"><thead><tr><th style="width: 50%; border-bottom: 1px solid #000; padding-bottom: 4px;">ទំនិញ</th><th style="width: 20%; text-align:center; border-bottom: 1px solid #000; padding-bottom: 4px;">ចំនួន</th><th style="width: 30%; text-align:right; border-bottom: 1px solid #000; padding-bottom: 4px;">សរុប</th></tr></thead><tbody>`;
 
     const normalizedCartItems = [];
@@ -775,7 +782,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     const stockDeductionsList = [];
     window.cart.forEach((c, index) => {
         if(!c) return; 
-        const idx = c.isCombo ? -1 : (window.inventory || []).findIndex(p => p && p.id === c.id);
+        const idx = c.isCombo ? -1 : (window.inventory || []).findIndex(p => p && String(p.id) === String(c.id));
         const pr = window.getCartItemUnitPricing(c);
         let effectiveUsd = pr.finalUnitUsd;
 
@@ -801,14 +808,18 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
                     const cIdx = (window.inventory || []).findIndex(p => p && String(p.id) === String(comp.id));
                     const dQty = (parseInt(comp.qty) || 1) * (parseInt(c.cartQty) || 1);
                     if (cIdx !== -1) {
-                        window.inventory[cIdx].qty = Math.max(0, (parseFloat(window.inventory[cIdx].qty) || 0) - dQty);
-                        stockDeductionsList.push({ id: window.inventory[cIdx].id, qty: dQty });
+                        const isUnlComp = typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(window.inventory[cIdx]);
+                        if (!isUnlComp) {
+                            window.inventory[cIdx].qty = Math.max(0, (parseFloat(window.inventory[cIdx].qty) || 0) - dQty);
+                            stockDeductionsList.push({ id: window.inventory[cIdx].id, qty: dQty });
+                        }
                     }
                 });
             }
             if (typeof window.logAction === 'function') window.logAction('sale', c.name, c.cartQty, 'លក់ឈុត Combo (កាត់ស្តុកគ្រឿងផ្សំអូតូ)', window.activeUser);
         } else if(idx !== -1) {
-            if (status !== 'preorder') {
+            const isUnlItem = typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(window.inventory[idx]);
+            if (status !== 'preorder' && !isUnlItem) {
                 window.inventory[idx].qty = Math.max(0, (parseFloat(window.inventory[idx].qty) || 0) - c.cartQty);
                 stockDeductionsList.push({ id: c.id, qty: parseInt(c.cartQty) || 1 });
             }
@@ -847,6 +858,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         id: newInvId, 
         invoiceNo: newInvId,
         timestamp: timestampNow, 
+        paidAt: status === 'paid' ? timestampNow : null,
         date: window.fDate(), 
         customer: finalCustomerName, 
         customerName: finalCustomerName,
@@ -946,6 +958,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     
     let combinedPrintHTML = receiptHTML;
     if (window.sysSettings && window.sysSettings.toggleMultiPrinter && Object.keys(printerJobs).length > 0) {
+        window.__skmLastPosMultiPrintTs = Date.now();
         const extraTickets = window.buildKitchenTicketsHTML ? window.buildKitchenTicketsHTML(newInvoice, printerJobs) : '';
         if (extraTickets) combinedPrintHTML += extraTickets;
     }
@@ -1092,15 +1105,21 @@ window.initPosTabScroll = function() {
 // ==========================================
 window.addEventListener('visibilitychange', function() {
     if (!document.hidden && typeof window.getBranchKey === 'function') {
-        const freshSettings = localStorage.getItem(window.getBranchKey('sys_settings'));
-        if (freshSettings) {
-            window.sysSettings = JSON.parse(freshSettings);
-            let shape = window.sysSettings.logoShape || 'circle';
-            let radius = (shape === 'circle') ? '50%' : '12px';
-            ['sidebarLogo', 'shopLogoPreview', 'viewInvoiceLogo'].forEach(id => {
-                let el = document.getElementById(id);
-                if (el) { el.style.borderRadius = radius; el.style.objectFit = (shape === 'circle') ? 'cover' : 'contain'; }
-            });
+        try {
+            const freshSettings = localStorage.getItem(window.getBranchKey('sys_settings'));
+            if (freshSettings) {
+                window.sysSettings = JSON.parse(freshSettings);
+                let shape = window.sysSettings.logoShape || 'circle';
+                let radius = (shape === 'circle') ? '50%' : '12px';
+                ['sidebarLogo', 'shopLogoPreview', 'viewInvoiceLogo'].forEach(id => {
+                    let el = document.getElementById(id);
+                    if (el) { el.style.borderRadius = radius; el.style.objectFit = (shape === 'circle') ? 'cover' : 'contain'; }
+                });
+                if (typeof window.syncAdvancedPosButtons === 'function') window.syncAdvancedPosButtons();
+                if (typeof window.renderCart === 'function') window.renderCart();
+            }
+        } catch (e) {
+            console.warn('visibilitychange sys_settings parse error:', e);
         }
     }
 });
@@ -1326,7 +1345,9 @@ window.dispatchSilentOrBrowserPrint = async function(order, printerJobs, fallbac
                             window.showToast(`🖨️ ព្រីនស្វ័យប្រវត្តិជោគជ័យ (${jobs.length} ម៉ាស៊ីន)!`);
                         }
                         if (!cashierIp) {
-                            window.executePrint(fallbackHTML, docTitle);
+                            // Kitchen/Bar tickets were already printed via LAN Bridge — print ONLY the Cashier receipt via browser!
+                            const cashierOnlyHtml = String(fallbackHTML || '').split('<div class="skm-page-break"></div>')[0] || fallbackHTML;
+                            window.executePrint(cashierOnlyHtml, docTitle);
                         }
                         return;
                     }
