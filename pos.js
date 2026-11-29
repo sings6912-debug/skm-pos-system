@@ -366,6 +366,16 @@ window.setCartQtyManually = function(id, val) {
     window.renderPOSProducts();
 };
 
+window.toggleCartItemTakeaway = function(id) {
+    const item = (window.cart || []).find(c => c && String(c.id) === String(id));
+    if (!item) return;
+    item.isTakeaway = !item.isTakeaway;
+    if (typeof window.renderCart === 'function') window.renderCart();
+    if (typeof window.showToast === 'function') {
+        window.showToast(item.isTakeaway ? `🛍️ បានដាក់ "${item.name}" ជាទិញខ្ចប់!` : `🍽️ បានដូរ "${item.name}" មកញ៉ាំនៅហាងវិញ!`);
+    }
+};
+
 window.renderCart = function() {
     const cHTML = document.getElementById('cartItems'); 
     if(!cHTML) return;
@@ -412,6 +422,10 @@ window.renderCart = function() {
             }
             if (pfAdv.posModifiers && !c.isCombo) {
                 advItemBtns += `<button type="button" onclick="window.openPosModifierModal && window.openPosModifierModal('${window.escapeJsAttr(c.id)}')" title="ជម្រើស Size/ស្ករ/ទឹកកក & ក្តារចុចលេខ" style="border:1px solid var(--border); background:transparent; color:var(--primary); border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">⚙️</button>`;
+            }
+            if ((pfAdv.orderModes || pfAdv.restaurantPro) && !c.isFoc) {
+                const isTk = Boolean(c.isTakeaway);
+                advItemBtns += `<button type="button" onclick="window.toggleCartItemTakeaway && window.toggleCartItemTakeaway('${window.escapeJsAttr(c.id)}')" title="ដាក់មុខនេះជាទិញខ្ចប់ (Takeaway)" style="border:1px solid ${isTk ? '#f97316' : 'var(--border)'}; background:${isTk ? 'rgba(249,115,22,0.22)' : 'transparent'}; color:${isTk ? '#f97316' : 'var(--text-muted)'}; border-radius:5px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer; margin-left:3px;">🛍️${isTk ? 'ខ្ចប់' : ''}</button>`;
             }
             if (pfAdv.serialImei && !c.isCombo) {
                 const hasSn = Boolean(c.serialNo);
@@ -693,10 +707,14 @@ window.executePrint = function(htmlContent, customTitle = 'Print Receipt') {
     doc.open();
     doc.write(`<html><head><title>${customTitle}</title>`);
     doc.write('<link rel="stylesheet" href="print.css" type="text/css">');
+    const containerWidthCss = cfg.mode === 'A4'
+        ? `width: 100%; max-width: 190mm;`
+        : `width: 100%; max-width: ${cfg.paperMm}mm;`;
+    doc.write('<link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:wght@400;700;800&display=swap" rel="stylesheet">');
     doc.write(`<style>
         ${pageCss}
-        body { margin: 0; padding: 0; background: #fff; color: #000; font-family: 'Kantumruy Pro', 'Battambang', sans-serif; }
-        #receipt-container { width: ${cfg.bodyMm}mm; max-width: 100%; margin: 0 auto; padding: ${cfg.padMm}mm; font-size: ${cfg.fontPx}px; line-height: 1.4; box-sizing: border-box; }
+        html, body { width: 100%; margin: 0; padding: 0; background: #fff; color: #000; font-family: 'Kantumruy Pro', 'Battambang', sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        #receipt-container { ${containerWidthCss} margin: 0 auto; padding: ${cfg.padMm}mm; font-size: ${cfg.fontPx}px; line-height: 1.4; box-sizing: border-box; }
         #receipt-container h2 { font-size: ${cfg.titlePx}px !important; }
         #receipt-container img.receipt-logo { width: ${cfg.logoPx}px !important; height: ${cfg.logoPx}px !important; }
         #receipt-container img.receipt-qr { width: ${cfg.qrPx}px !important; height: ${cfg.qrPx}px !important; }
@@ -705,14 +723,26 @@ window.executePrint = function(htmlContent, customTitle = 'Print Receipt') {
     doc.write('</head><body><div id="receipt-container">' + htmlContent + '</div></body></html>');
     doc.close();
 
-    setTimeout(() => {
+    let printedOnce = false;
+    const triggerPrint = () => {
+        if (printedOnce) return;
+        printedOnce = true;
         try {
             iframe.contentWindow.focus();
             iframe.contentWindow.print();
         } catch(e) {
             window.print();
         }
-    }, 350);
+    };
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    const imgWait = imgs.map(im => new Promise(res => {
+        if (im.complete) return res();
+        im.onload = res;
+        im.onerror = res;
+    }));
+    const fontWait = (doc.fonts && doc.fonts.ready) ? doc.fonts.ready.catch(() => {}) : Promise.resolve();
+    Promise.all([...imgWait, fontWait]).then(() => setTimeout(triggerPrint, 120));
+    setTimeout(triggerPrint, 1150);
 };
 
 // 🖨️ Multi-Printer Feature: បាញ់បញ្ជាទៅម៉ាស៊ីនព្រីនផ្ទះបាយ / បារ / ផ្នែករៀបចំ
@@ -876,7 +906,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         else if(pr.pRiel > 0) { lineStr = (pr.pRiel * c.cartQty).toLocaleString() + '៛'; uPriceStr = pr.pRiel.toLocaleString() + '៛'; } 
         else { lineStr = window.fMoney(effectiveUsd * c.cartQty); uPriceStr = window.fMoney(effectiveUsd); } 
         
-        let safeItemName = window.escapeHTML(c.name);
+        let safeItemName = window.escapeHTML(c.name) + (c.isTakeaway && window.currentPosOrderMode !== 'takeaway' ? ' <b>[🛍️ ខ្ចប់]</b>' : '');
         let safeItemUnit = window.escapeHTML(c.unit) || '';
         const snHtml = (c.serialNo ? `<div style="font-size:10px; font-family:monospace; color:#333; margin-top:1px;">S/N: ${window.escapeHTML(c.serialNo)}</div>` : '') + (c.phBatchLabel ? `<div style="font-size:10px; color:#333; margin-top:1px;">Lot/EXP: ${window.escapeHTML(c.phBatchLabel)}</div>` : '');
         receiptHTML += `<tr><td colspan="3" style="padding-top: 4px; font-weight:bold; font-size: 12px;">${index + 1}. ${safeItemName}${snHtml}</td></tr><tr><td style="padding-bottom: 4px; font-size: 11px;">${uPriceStr}</td><td style="text-align:center; padding-bottom: 4px; font-size: 11px;">${c.cartQty} ${safeItemUnit}</td><td style="text-align:right; font-weight:bold; padding-bottom: 4px;">${lineStr}</td></tr>`;
@@ -889,9 +919,14 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
 
     const finalCustomerName = custNameInput || selectedTable || 'អតិថិជនទូទៅ';
     const orderModeEnabled = !!(window.sysSettings?.proFeatures?.orderModes);
+    const hasItemTakeaway = (window.cart || []).some(c => c && c.isTakeaway === true);
     const orderModeLabel = orderModeEnabled
-        ? (window.currentPosOrderMode === 'takeaway' ? '[🛍️ Takeaway]' : (window.currentPosOrderMode === 'delivery' ? '[🛵 Delivery]' : '[🍽️ Dine-In]'))
-        : '';
+        ? (window.currentPosOrderMode === 'takeaway'
+            ? '[🛍️ ទិញខ្ចប់]'
+            : (window.currentPosOrderMode === 'delivery'
+                ? '[🛵 ដឹកជញ្ជូន]'
+                : (hasItemTakeaway ? '[🍽️ ញ៉ាំនៅហាង + 🛍️ មានខ្ចប់]' : '[🍽️ ញ៉ាំនៅហាង]')))
+        : (hasItemTakeaway ? '[🛍️ មានខ្ចប់]' : '');
     const deliveryFeeApplied = (orderModeEnabled && window.currentPosOrderMode === 'delivery') ? (parseFloat(window.currentDeliveryFeeUsd) || 0) : 0;
     const payMeta = (status === 'paid' && window.__skmPendingPaymentMeta) ? window.__skmPendingPaymentMeta : null;
     window.__skmPendingPaymentMeta = null;
