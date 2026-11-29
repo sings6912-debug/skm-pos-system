@@ -187,18 +187,19 @@
     window.isDineInOpenBillEnabled = function() {
         try {
             const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
-            if (pf.floorPlan !== true) return false;
+            // Single Source of Truth: MUST be explicitly turned ON in Admin Settings -> Tab 9 (pf.restaurantPro === true)
+            if (pf.restaurantPro !== true) return false;
             const cfg = diLoadCfg();
-            if (typeof cfg.enabled === 'boolean') return cfg.enabled === true;
-            const raw = localStorage.getItem(DI_ENABLED_KEY());
-            return raw === 'true';
+            // Active when restaurantPro is ON unless Admin/Manager explicitly paused it via Floor Plan header toggle
+            if (cfg.enabled === false) return false;
+            return true;
         } catch (e) { return false; }
     };
 
     window.toggleDineInOpenBillMode = function() {
         if (!diIsMgrOrAdmin()) return diToast('⛔ មានតែ Admin ឬ Manager ប៉ុណ្ណោះអាចបិទ/បើកម៉ូដអាហារដ្ឋានបាន!', true);
         const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
-        if (pf.floorPlan !== true) return diToast('⛔ សូមបើកមុខងារ «ប្លង់តុ 2D» ក្នុង Admin Settings (Tab 9) សម្រាប់សាខានេះជាមុនសិន!', true);
+        if (pf.restaurantPro !== true) return diToast('⛔ សូមបើកមុខងារ «ម៉ូដអាហារដ្ឋានពេញលេញ (Restaurant Pro)» ក្នុង Admin Settings (Tab 9 -> 9.3) ជាមុនសិន!', true);
         const next = !window.isDineInOpenBillEnabled();
         try { localStorage.setItem(DI_ENABLED_KEY(), String(next)); } catch (e) {}
         const curCfg = diLoadCfg();
@@ -2392,8 +2393,9 @@
             const _origFpRender = window.renderFloorPlanUI;
             window.renderFloorPlanUI = function() {
                 const r = _origFpRender.apply(this, arguments);
+                const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
                 const aCtrl = document.getElementById('skmFpAdminControls');
-                if (aCtrl && !document.getElementById('skmDiModeToggleBtn')) {
+                if (pf.restaurantPro === true && aCtrl && !document.getElementById('skmDiModeToggleBtn')) {
                     const isOn = window.isDineInOpenBillEnabled();
                     const wrap = document.createElement('span');
                     wrap.style.cssText = 'display:inline-flex; gap:5px; flex-wrap:wrap;';
@@ -2417,7 +2419,7 @@
                 const inv = (window.invoices || []).find(i => i && String(i.id || i.invoiceNo) === String(invId));
                 const oldTbl = inv ? (inv.customerName || inv.customer || '') : '';
                 const r = await _origMove.apply(this, arguments);
-                if (oldTbl && dstTbl && oldTbl !== dstTbl) {
+                if (window.isDineInOpenBillEnabled() && oldTbl && dstTbl && oldTbl !== dstTbl) {
                     if (window.diActiveTableName === oldTbl) window.diActiveTableName = dstTbl;
                     await diDispatchDepartmentTickets('move', `${oldTbl} ➔ ${dstTbl}`, [{ name: `ភ្ញៀវប្តូរតុពី ${oldTbl} ទៅ ${dstTbl}`, cartQty: 1 }], { noteText: 'សូមលើកមុខម្ហូបទៅតុថ្មី' });
                     window.renderDineInCartPanel();

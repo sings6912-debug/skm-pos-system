@@ -2136,7 +2136,7 @@
             if (pf.floorPlan) h += `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:12px; border-color:#10b981; color:#10b981;" onclick="window.openFloorPlanModal()">🗺️ ប្លង់តុ 2D</button>`;
             if (pf.comboSets) h += `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:12px; border-color:#f59e0b; color:#f59e0b;" onclick="window.openComboSetsModal()">🍱 ឈុត Combo</button>`;
             if (pf.shiftManagement) h += `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:12px; border-color:${shiftActive ? '#22c55e' : '#38bdf8'}; color:${shiftActive ? '#22c55e' : '#38bdf8'};" onclick="window.openShiftManagementModal()">${shiftActive ? '🟢 វេនកំពុងបើក' : '⏱️ បើក/បិទវេន'}</button>`;
-            if (isAdminOnly() && (pf.floorPlan || pf.strictAdminAuth || String(window.sysSettings?.deleteActionPassword || '').trim())) {
+            if (isAdminOnly() && pf.deletePinGuard === true) {
                 h += `<button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#f59e0b; color:#f59e0b;" onclick="window.openDeleteCodeSettingsModal()" title="កំណត់ ឬប្តូរលេខកូដលុប/បោះបង់ (សម្រាប់តែ Admin)">🔑 កូដលុប</button>`;
             }
             advBar.innerHTML = h;
@@ -2174,7 +2174,7 @@
             let h = '';
             if (pf.shiftManagement) h += `<button type="button" class="btn btn-outline" style="border-color:#22c55e; color:#22c55e; font-size:12px;" onclick="window.openShiftManagementModal()">⏱️ វេនលក់ & ទូរប្រាក់</button>`;
             if (pf.multiWarehouse && isManagerOrAdmin()) h += `<button type="button" class="btn btn-outline" style="border-color:#38bdf8; color:#38bdf8; font-size:12px;" onclick="window.openMultiWarehouseModal()">🏭 ឃ្លាំងស្តុក</button>`;
-            if (isAdminOnly() && (pf.floorPlan || pf.strictAdminAuth || String(window.sysSettings?.deleteActionPassword || '').trim())) {
+            if (isAdminOnly() && pf.deletePinGuard === true) {
                 h += `<button type="button" class="btn btn-outline" style="border-color:#f59e0b; color:#f59e0b; font-size:12px;" onclick="window.openDeleteCodeSettingsModal()">🔑 កូដលុប/បោះបង់</button>`;
             }
             advDash.innerHTML = h;
@@ -2301,7 +2301,7 @@
     window.dispatchToKitchenPrinters = async function(ticketType, itemsList, opts = {}) {
         const sys = window.sysSettings || {};
         const pf = getPF();
-        const shouldRoute = Boolean(sys.toggleMultiPrinter) || Boolean(pf.floorPlan) || Boolean(pf.comboSets) || ticketType === 'stock_in';
+        const shouldRoute = Boolean(pf.kitchenAutoPrint === true) || Boolean(sys.toggleMultiPrinter === true);
         if (!shouldRoute) return;
         if (!Array.isArray(itemsList) || itemsList.length === 0) return;
         const _preTable = opts.tableLabel || document.getElementById('posTableSelect')?.value || document.getElementById('posCustomerName')?.value || '';
@@ -2650,8 +2650,7 @@
                     return;
                 }
                 const pf = getPF();
-                const hasCustomDelPw = Boolean(String(window.sysSettings?.deleteActionPassword || '').trim());
-                if (!pf.floorPlan && !pf.strictAdminAuth && !hasCustomDelPw) {
+                if (pf.deletePinGuard !== true) {
                     return _origClear.apply(this, arguments);
                 }
                 const items = Array.isArray(window.cart) ? window.cart.map(c => Object.assign({}, c)) : [];
@@ -2674,8 +2673,7 @@
             const _origDelInv = window.deleteInvoice;
             window.deleteInvoice = function(invId) {
                 const pf = getPF();
-                const hasCustomDelPw = Boolean(String(window.sysSettings?.deleteActionPassword || '').trim());
-                if (!pf.floorPlan && !pf.strictAdminAuth && !hasCustomDelPw) {
+                if (pf.deletePinGuard !== true) {
                     return _origDelInv.call(window, invId);
                 }
                 if (!window.canPerformProtectedAction('delete_invoice')) {
@@ -2708,7 +2706,7 @@
                     const body = document.querySelector('#userManageModal .modal-body');
                     if (!body) return;
                     let box = document.getElementById('skmStaffCustomPermBox');
-                    if (!isAdminOnly()) {
+                    if (!isAdminOnly() || getPF().deletePinGuard !== true) {
                         if (box) box.style.display = 'none';
                         return;
                     }
@@ -2754,14 +2752,16 @@
                 const customPw = (document.getElementById('skmCustomDeletePw')?.value || '').trim();
 
                 const res = await _origSaveUser.apply(this, arguments);
-                const key = editId || uName;
-                if (key) {
-                    const map = getStaffPermMap();
-                    map[key] = { canDeleteInvoice: canDel, canCancelOrder: canCan };
-                }
-                if (!window.sysSettings) window.sysSettings = {};
-                if (isAdminOnly() && document.getElementById('skmCustomDeletePw')) {
-                    window.sysSettings.deleteActionPassword = customPw;
+                if (getPF().deletePinGuard === true) {
+                    const key = editId || uName;
+                    if (key) {
+                        const map = getStaffPermMap();
+                        map[key] = { canDeleteInvoice: canDel, canCancelOrder: canCan };
+                    }
+                    if (!window.sysSettings) window.sysSettings = {};
+                    if (isAdminOnly() && document.getElementById('skmCustomDeletePw')) {
+                        window.sysSettings.deleteActionPassword = customPw;
+                    }
                 }
                 await persistSysSettings();
                 return res;
@@ -2984,18 +2984,19 @@
     window.isDineInOpenBillEnabled = function() {
         try {
             const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
-            if (pf.floorPlan !== true) return false;
+            // Single Source of Truth: MUST be explicitly turned ON in Admin Settings -> Tab 9 (pf.restaurantPro === true)
+            if (pf.restaurantPro !== true) return false;
             const cfg = diLoadCfg();
-            if (typeof cfg.enabled === 'boolean') return cfg.enabled === true;
-            const raw = localStorage.getItem(DI_ENABLED_KEY());
-            return raw === 'true';
+            // Active when restaurantPro is ON unless Admin/Manager explicitly paused it via Floor Plan header toggle
+            if (cfg.enabled === false) return false;
+            return true;
         } catch (e) { return false; }
     };
 
     window.toggleDineInOpenBillMode = function() {
         if (!diIsMgrOrAdmin()) return diToast('⛔ មានតែ Admin ឬ Manager ប៉ុណ្ណោះអាចបិទ/បើកម៉ូដអាហារដ្ឋានបាន!', true);
         const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
-        if (pf.floorPlan !== true) return diToast('⛔ សូមបើកមុខងារ «ប្លង់តុ 2D» ក្នុង Admin Settings (Tab 9) សម្រាប់សាខានេះជាមុនសិន!', true);
+        if (pf.restaurantPro !== true) return diToast('⛔ សូមបើកមុខងារ «ម៉ូដអាហារដ្ឋានពេញលេញ (Restaurant Pro)» ក្នុង Admin Settings (Tab 9 -> 9.3) ជាមុនសិន!', true);
         const next = !window.isDineInOpenBillEnabled();
         try { localStorage.setItem(DI_ENABLED_KEY(), String(next)); } catch (e) {}
         const curCfg = diLoadCfg();
@@ -5189,8 +5190,9 @@
             const _origFpRender = window.renderFloorPlanUI;
             window.renderFloorPlanUI = function() {
                 const r = _origFpRender.apply(this, arguments);
+                const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
                 const aCtrl = document.getElementById('skmFpAdminControls');
-                if (aCtrl && !document.getElementById('skmDiModeToggleBtn')) {
+                if (pf.restaurantPro === true && aCtrl && !document.getElementById('skmDiModeToggleBtn')) {
                     const isOn = window.isDineInOpenBillEnabled();
                     const wrap = document.createElement('span');
                     wrap.style.cssText = 'display:inline-flex; gap:5px; flex-wrap:wrap;';
@@ -5214,7 +5216,7 @@
                 const inv = (window.invoices || []).find(i => i && String(i.id || i.invoiceNo) === String(invId));
                 const oldTbl = inv ? (inv.customerName || inv.customer || '') : '';
                 const r = await _origMove.apply(this, arguments);
-                if (oldTbl && dstTbl && oldTbl !== dstTbl) {
+                if (window.isDineInOpenBillEnabled() && oldTbl && dstTbl && oldTbl !== dstTbl) {
                     if (window.diActiveTableName === oldTbl) window.diActiveTableName = dstTbl;
                     await diDispatchDepartmentTickets('move', `${oldTbl} ➔ ${dstTbl}`, [{ name: `ភ្ញៀវប្តូរតុពី ${oldTbl} ទៅ ${dstTbl}`, cartQty: 1 }], { noteText: 'សូមលើកមុខម្ហូបទៅតុថ្មី' });
                     window.renderDineInCartPanel();

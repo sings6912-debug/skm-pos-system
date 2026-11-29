@@ -244,13 +244,13 @@
         try {
             const localSys = JSON.parse(localStorage.getItem(`ks2_${BRANCH_ID}_sys_settings`) || '{}');
             const sys = Object.assign({}, localSys, window.sysSettings || {});
-            // Strictly OFF unless this branch has BOTH Floor Plan ON and Restaurant Open Bill explicitly ON!
-            if (sys?.proFeatures?.floorPlan !== true) return set;
+            // Single Source of Truth: Strictly OFF unless Admin Settings -> Tab 9 `restaurantPro === true`!
+            if (sys?.proFeatures?.restaurantPro !== true) return set;
             const localRest = JSON.parse(localStorage.getItem(`ks2_${BRANCH_ID}_dinein_restaurant_cfg_v2`) || '{}');
             const mergedRest = Number(sys?.restaurantProCfg?._updatedAt || 0) >= Number(localRest._updatedAt || 0)
                 ? Object.assign({}, localRest, sys.restaurantProCfg || {})
                 : Object.assign({}, sys.restaurantProCfg || {}, localRest);
-            if (mergedRest.enabled !== true) return set;
+            if (mergedRest.enabled === false) return set;
             const cloudIds = mergedRest.soldOutIds;
             if (Array.isArray(cloudIds)) cloudIds.forEach(id => set.add(String(id)));
         } catch (e) {}

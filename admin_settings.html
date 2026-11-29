@@ -361,6 +361,104 @@
         .lux-seg-btn.active {
             border-color: #C59B38; background: rgba(197,155,56,0.14); color: var(--brand-dark);
         }
+
+        /* 🚀 TAB 9 PRO MODULES — CLEAN CATEGORIZED LAYOUT */
+        .t9-top-bar {
+            display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between;
+            background: linear-gradient(135deg, rgba(139,92,246,0.10), rgba(6,182,212,0.08));
+            border: 1px solid rgba(139,92,246,0.32); border-radius: 14px; padding: 12px 15px; margin-bottom: 14px;
+        }
+        .t9-stat-pill {
+            display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+            font-size: 12px; font-weight: 900; background: var(--card-bg); border: 1px solid var(--border-color); color: var(--brand-dark);
+        }
+        .t9-stat-pill.active-cnt { background: rgba(34,197,94,0.12); color: #15803d; border-color: rgba(34,197,94,0.4); }
+        .t9-filter-wrap {
+            display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px;
+            background: rgba(0,0,0,0.02); padding: 13px; border-radius: 14px; border: 1px solid var(--border-color);
+        }
+        .t9-cat-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+        .t9-cat-pill {
+            padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-color);
+            background: var(--card-bg); color: var(--text-muted); font-size: 11.5px; font-weight: 800;
+            cursor: pointer; transition: all 0.2s ease; display: inline-flex; align-items: center; gap: 5px;
+        }
+        .t9-cat-pill:hover { border-color: #8b5cf6; color: var(--brand-dark); }
+        .t9-cat-pill.active {
+            background: linear-gradient(135deg, #7c3aed, #06b6d4); color: #fff; border-color: transparent;
+            box-shadow: 0 4px 12px rgba(124,58,237,0.28);
+        }
+        .t9-cat-pill.on-only.active {
+            background: linear-gradient(135deg, #16a34a, #10b981);
+            box-shadow: 0 4px 12px rgba(22,163,74,0.28);
+        }
+        .t9-group {
+            background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 16px;
+            margin-bottom: 16px; overflow: hidden; box-shadow: 0 3px 12px rgba(0,0,0,0.03);
+            transition: border-color 0.2s ease;
+        }
+        .t9-group-head {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+            padding: 13px 16px; cursor: pointer; user-select: none;
+            background: rgba(0,0,0,0.02); border-bottom: 1px solid var(--border-color);
+        }
+        .t9-group.collapsed .t9-group-head { border-bottom: none; }
+        .t9-group.collapsed .t9-group-body { display: none; }
+        .t9-group-title {
+            display: flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 900;
+        }
+        .t9-group-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+        .t9-group-count {
+            font-size: 11px; font-weight: 900; padding: 3px 9px; border-radius: 999px;
+            background: var(--store-bg); color: var(--text-muted); border: 1px solid var(--border-color);
+        }
+        .t9-group-count.has-on {
+            background: rgba(34,197,94,0.12); color: #15803d; border-color: rgba(34,197,94,0.35);
+        }
+        .t9-mini-btn {
+            padding: 4px 9px; border-radius: 8px; border: 1px solid var(--border-color);
+            background: var(--card-bg); color: var(--text-muted); font-size: 11px; font-weight: 800; cursor: pointer;
+        }
+        .t9-mini-btn:hover { border-color: var(--brand-cyan); color: var(--brand-dark); }
+        .t9-group-body { padding: 14px 16px 6px; }
+        .t9-group .toggle-row {
+            transition: background 0.2s ease, border-color 0.2s ease;
+        }
+        .t9-group .toggle-row.t9-is-on {
+            background: rgba(34, 197, 94, 0.07);
+            border-color: rgba(34, 197, 94, 0.42);
+        }
+        .t9-badge-new {
+            display: inline-block; font-size: 10px; font-weight: 900; padding: 1px 7px; border-radius: 999px;
+            background: linear-gradient(135deg, #f59e0b, #ef4444); color: #fff; margin-left: 5px; vertical-align: middle;
+        }
+        .t9-badge-off {
+            display: inline-block; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 6px;
+            background: rgba(100,116,139,0.12); color: var(--text-muted); margin-left: 5px; vertical-align: middle;
+        }
+        .t9-sub-box {
+            margin: -4px 0 12px 0; padding: 11px 14px; border-radius: 10px;
+            background: rgba(6,182,212,0.05); border: 1px dashed var(--brand-cyan);
+        }
+        .t9-sub-box.amber { background: rgba(245,158,11,0.07); border-color: #f59e0b; }
+        .t9-sub-box.danger { background: rgba(239,68,68,0.06); border-color: var(--danger); }
+        .t9-warn-banner {
+            display: none; margin-bottom: 12px; padding: 10px 13px; border-radius: 10px;
+            background: rgba(245,158,11,0.12); border: 1px solid #f59e0b; color: #92400e;
+            font-size: 12px; font-weight: 800; line-height: 1.5;
+        }
+        .t9-preset-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 7px;
+        }
+        .t9-preset-btn {
+            padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border-color);
+            background: var(--card-bg); color: var(--brand-dark); font-size: 12px; font-weight: 800;
+            cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 2px;
+            transition: all 0.18s ease; text-align: left;
+        }
+        .t9-preset-btn:hover { transform: translateY(-1px); border-color: #8b5cf6; box-shadow: 0 4px 12px rgba(139,92,246,0.15); }
+        .t9-preset-btn small { font-size: 10px; color: var(--text-muted); font-weight: 700; }
+
     </style>
 </head>
 <body>
@@ -1176,445 +1274,611 @@
 
         </div>
 
-        <!-- 🚀 TAB 9: PRO MODULES & STANDALONE SCREENS (ADMIN-ONLY MASTER CONTROL) -->
+        <!-- 🚀 TAB 9: PRO MODULES & BUSINESS PACKAGES (ORGANIZED BY INDUSTRY — STRICT DEFAULT OFF) -->
         <div id="tab-pro" class="tab-pane">
-            <div class="section-title" style="color: #8b5cf6; border-bottom: 2px dashed #8b5cf6; padding-bottom: 10px; justify-content: space-between; flex-wrap: wrap;">
-                <span><i class="fa-solid fa-rocket"></i> 9. គ្រប់គ្រងមុខងារ Pro & អេក្រង់បន្ថែម (Admin-Only Control)</span>
-                <div style="display:flex; gap:6px;">
-                    <button type="button" class="btn-action" style="background:#f0fdf4; color:var(--success); padding:6px 12px; font-size:12px;" onclick="toggleAllProFeatures(true)">✅ បើកទាំងអស់</button>
-                    <button type="button" class="btn-action" style="background:#fff1f2; color:var(--danger); padding:6px 12px; font-size:12px;" onclick="toggleAllProFeatures(false)">⭕ បិទទាំងអស់</button>
-                </div>
-            </div>
-            <p class="help-text">
-                មានតែផ្ទាំង <b>Admin Settings</b> នេះប៉ុណ្ណោះដែលអាចបិទ ឬបើកមុខងារទាំង ១៨ ខាងក្រោមតាមប្រភេទអាជីវកម្មរបស់អតិថិជននីមួយៗ។ មុខងារណាដែលបិទ (Off) នឹងមិនបង្ហាញលើ POS ឬ Digital Menu ឡើយ ហើយទំព័រដាច់ដោយឡែក (`display.html`, `kds.html`, `master_branches.html`) ក៏នឹងត្រូវចាក់សោស្វ័យប្រវត្តិដែរ។
-            </p>
-
-            <!-- ⚡ 1-CLICK PRO FEATURE PRESETS BY INDUSTRY -->
-            <div style="background: rgba(139, 92, 246, 0.08); border: 1px solid rgba(139, 92, 246, 0.3); padding: 14px 16px; border-radius: 14px; margin-bottom: 18px;">
-                <div style="font-size: 13px; font-weight: 900; color: #8b5cf6; margin-bottom: 6px;">
-                    ⚡ កញ្ចប់បើករហ័ស ១ ចុចតាមប្រភេទអាជីវកម្ម (1-Click Pro Feature Presets)
-                </div>
-                <div style="font-size: 12px; color: var(--text-muted); line-height: 1.5; margin-bottom: 10px;">
-                    ចុចប៊ូតុងប្រភេទអាជីវកម្មខាងក្រោមដើម្បីបិទ/បើកមុខងារ Pro ទាំង ១៨ ឱ្យត្រូវតាមតម្រូវការជាក់ស្តែងស្វ័យប្រវត្តិ៖
-                </div>
-                <div class="action-btn-group" style="margin-bottom: 0;">
-                    <button type="button" class="btn-action" style="background: #eff6ff; color: #2563eb; border: 1px solid #bfdbfe;" onclick="applyProFeaturePreset('retail')">🧸 ហាង Figure / លក់រាយ</button>
-                    <button type="button" class="btn-action" style="background: #fef3c7; color: #b45309; border: 1px solid #fde68a;" onclick="applyProFeaturePreset('cafe')">☕ ហាងកាហ្វេ / អាហារ</button>
-                    <button type="button" class="btn-action" style="background: #fdf2f8; color: #db2777; border: 1px solid #fbcfe8;" onclick="applyProFeaturePreset('online')">📦 លក់ Online សុទ្ធ</button>
-                    <button type="button" class="btn-action" style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0;" onclick="applyProFeaturePreset('mart')">🛒 ម៉ាត / ឱសថស្ថាន</button>
-                    <button type="button" class="btn-action" style="background: #f0fdf4; color: var(--success);" onclick="toggleAllProFeatures(true)">✅ បើកទាំងអស់</button>
-                    <button type="button" class="btn-action" style="background: #fff1f2; color: var(--danger);" onclick="toggleAllProFeatures(false)">⭕ បិទទាំងអស់</button>
+            <div class="section-title" style="color: #7c3aed; border-bottom: 2px dashed rgba(124,58,237,0.45); padding-bottom: 10px; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                <span><i class="fa-solid fa-rocket"></i> 9. មជ្ឈមណ្ឌលគ្រប់គ្រងមុខងារ Pro តាមប្រភេទអាជីវកម្ម (Admin-Only Master Control)</span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn-action" style="background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe; padding:6px 11px; font-size:12px;" onclick="copyBranchProSummary()"><i class="fa-solid fa-copy"></i> Copy បញ្ជីសាខានេះ</button>
+                    <button type="button" class="btn-action" style="background:#f0fdf4; color:var(--success); padding:6px 11px; font-size:12px;" onclick="toggleAllProFeatures(true)">✅ បើកទាំងអស់</button>
+                    <button type="button" class="btn-action" style="background:#fff1f2; color:var(--danger); padding:6px 11px; font-size:12px;" onclick="toggleAllProFeatures(false)">⭕ បិទទាំងអស់</button>
                 </div>
             </div>
 
-            <!-- 9.1 POS & OWNER PRO FEATURES -->
-            <div class="section-box" style="border-left: 4px solid var(--brand-cyan);">
-                <div class="section-title" style="font-size:14.5px; color:var(--brand-cyan);"><i class="fa-solid fa-desktop"></i> 9.1 មុខងារសម្រាប់ម្ចាស់ហាង & ប្រព័ន្ធលក់ (POS Pro Modules)</div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🖥️ អេក្រង់ទី ២ សម្រាប់ភ្ញៀវមើល (Customer Display Screen — <code>display.html</code>)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញមុខទំនិញ តម្លៃសរុប និង Bakong KHQR ផ្ទាល់ពេលស្កេនលើ Tablet/Monitor ទី ២ (0 Byte Supabase)</div>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <button type="button" class="btn-action" style="padding:5px 10px; font-size:11px; background:var(--brand-dark); color:#fff;" onclick="window.open(getPageUrl('display.html'), '_blank')">👁️ បើក</button>
-                        <button type="button" class="btn-action" style="padding:5px 10px; font-size:11px; background:var(--card-bg);" onclick="copyTextSafe(getPageUrl('display.html')); showToast('Copied Display Link!');">📋 Copy</button>
-                        <input type="checkbox" id="pfCustomerDisplay" style="width:20px; height:20px; accent-color:var(--brand-cyan); cursor:pointer;" onchange="saveAdminSettings()">
-                    </div>
+            <!-- Live Branch Status Bar -->
+            <div class="t9-top-bar">
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <span class="t9-stat-pill"><i class="fa-solid fa-store" style="color:#7c3aed;"></i> សាខា៖ <b id="t9BranchLabel">---</b></span>
+                    <span class="t9-stat-pill active-cnt" id="t9TotalOnBadge">🟢 កំពុងបើក៖ 0 / 41 មុខងារ</span>
                 </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>👨‍🍳 អេក្រង់ផ្ទះបាយ & ហៅលេខភ្ញៀវ (Kitchen Display & Queue TV — <code>kds.html</code>)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញបញ្ជាកុម្ម៉ង់លើ iPad/TV ផ្ទះបាយ ចុច «កំពុងធ្វើ ➔ រួចរាល់» ព្រមទាំងមាន Mode អេក្រង់ហៅលេខ</div>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <button type="button" class="btn-action" style="padding:5px 10px; font-size:11px; background:var(--brand-dark); color:#fff;" onclick="window.open(getPageUrl('kds.html'), '_blank')">👁️ បើក</button>
-                        <button type="button" class="btn-action" style="padding:5px 10px; font-size:11px; background:var(--card-bg);" onclick="copyTextSafe(getPageUrl('kds.html')); showToast('Copied KDS Link!');">📋 Copy</button>
-                        <input type="checkbox" id="pfKds" style="width:20px; height:20px; accent-color:var(--brand-cyan); cursor:pointer;" onchange="saveAdminSettings()">
-                    </div>
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🏢 របាយការណ៍សរុបឆ្លងសាខា & ផ្ទេរស្តុក (Multi-Branch Master — <code>master_branches.html</code>)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">មើលចំណូល ចំណាយ ចំណេញគ្រប់សាខាក្នុងផ្ទាំងតែមួយ និងផ្ទេរស្តុកទំនិញរវាងសាខា</div>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:8px;">
-                        <button type="button" class="btn-action" style="padding:5px 10px; font-size:11px; background:var(--brand-dark); color:#fff;" onclick="window.open(getPageUrl('master_branches.html'), '_blank')">👁️ បើក</button>
-                        <input type="checkbox" id="pfMultiBranch" style="width:20px; height:20px; accent-color:var(--brand-cyan); cursor:pointer;" onchange="saveAdminSettings()">
-                    </div>
-                </div>
-
-                <div class="form-group" style="margin: -4px 0 12px 0; padding:10px 14px; background:rgba(6,182,212,0.06); border-radius:10px; border:1px dashed var(--brand-cyan);">
-                    <label style="font-size:12px;">🏢 បញ្ជីលេខកូដសាខាសម្រាប់ផ្ទាំង Multi-Branch (ខណ្ឌដោយសញ្ញាក្បៀស ","):</label>
-                    <input type="text" id="setMasterBranchesList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="ឧ. branch_1, branch_2, branch_3" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🚚 គ្រប់គ្រងអ្នកផ្គត់ផ្គង់ & នាំចូលស្តុក (Suppliers & Purchase Orders)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កត់ត្រាអ្នកផ្គត់ផ្គង់ ប្រាក់ជំពាក់អ្នកផ្គត់ផ្គង់ និងបង្កើតវិក្កយបត្រនាំចូលស្តុកបូក Qty ស្វ័យប្រវត្តិ</div>
-                    </div>
-                    <input type="checkbox" id="pfSuppliers" style="width:20px; height:20px; accent-color:var(--brand-cyan); cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>📋 រាប់ស្តុកផ្ទៀងផ្ទាត់ បាត់/លើស (Stock Audit / Stock-Take)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ស្កេនបាកូដរាប់ស្តុកជាក់ស្តែង គណនាចំនួនលើស/ខ្វះ តម្លៃខាត/ចំណេញ និង Export CSV</div>
-                    </div>
-                    <input type="checkbox" id="pfStockAudit" style="width:20px; height:20px; accent-color:var(--brand-cyan); cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🤖 ផ្ញើរបាយការណ៍បិទថ្ងៃ (Z-Report) អូតូទៅ Telegram ម្ចាស់ហាង</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បាញ់សង្ខេបចំណូល ចំណាយ ចំណេញ ប្រាក់ជំពាក់ និងទំនិញជិតអស់ស្តុកចូល Telegram ស្វ័យប្រវត្តិ</div>
-                    </div>
-                    <input type="checkbox" id="pfTelegramZReport" style="width:20px; height:20px; accent-color:var(--brand-cyan); cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row" style="margin-bottom:0;">
-                    <div>
-                        <div>🧾 បំបែកវិក្កយបត្រពេលញ៉ាំជុំគ្នា (Split Bill — ទាំងលើ POS & Digital Menu)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចែកលុយស្មើតាមចំនួនមនុស្ស ឬបំបែកគិតលុយដាច់ដោយឡែកតាមមុខទំនិញក្នុងកន្ត្រក</div>
-                    </div>
-                    <input type="checkbox" id="pfSplitBill" style="width:20px; height:20px; accent-color:var(--brand-cyan); cursor:pointer;" onchange="saveAdminSettings()">
+                <div style="font-size:11.5px; color:var(--text-muted); font-weight:700;">
+                    🔒 គ្រប់មុខងារថ្មីគឺ <b>Default OFF ១០០%</b> — បើកសាខាណា ដើរតែសាខានោះ (មិនប៉ះពាល់សាខាផ្សេងឡើយ)
                 </div>
             </div>
 
-            <!-- 9.2 DIGITAL MENU CUSTOMER PRO FEATURES -->
-            <div class="section-box" style="border-left: 4px solid var(--success); margin-bottom:0;">
-                <div class="section-title" style="font-size:14.5px; color:var(--success);"><i class="fa-solid fa-mobile-screen-button"></i> 9.2 មុខងារសម្រាប់អតិថិជនលើ Digital Menu (Menu Pro Modules)</div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>📸 ភ្ញៀវផ្ទុករូបវិក្កយបត្របង់ប្រាក់ (Upload Payment Slip + ផ្ញើចូល Telegram & POS)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">អនុញ្ញាតឱ្យភ្ញៀវភ្ជាប់រូប Slip ធនាគារពេលកុម្ម៉ង់ Online ដើម្បីផ្ទៀងផ្ទាត់ភ្លាមៗក្នុង POS និង Telegram</div>
-                    </div>
-                    <input type="checkbox" id="pfPaymentSlip" style="width:20px; height:20px; accent-color:var(--success); cursor:pointer;" onchange="saveAdminSettings()">
+            <!-- ⚡ UNIFIED 1-CLICK BUSINESS PRESETS (Controls ALL 41 switches in 1 click — zero leftover flags!) -->
+            <div style="background: rgba(124, 58, 237, 0.06); border: 1px solid rgba(124, 58, 237, 0.28); padding: 14px; border-radius: 14px; margin-bottom: 16px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+                    <span style="font-size: 13px; font-weight: 900; color: #6d28d9;"><i class="fa-solid fa-wand-magic-sparkles"></i> រៀបចំកញ្ចប់ ១ ចុចតាមប្រភេទអាជីវកម្ម (គ្រប់គ្រងទាំង ៤១ មុខងារក្នុងពេលតែមួយ)</span>
+                    <span style="font-size: 11px; color: var(--text-muted); font-weight: 700;">ចុច ១ ដង = បើកតែមុខងារត្រូវហាង & បិទមុខងារមិនពាក់ព័ន្ធស្វ័យប្រវត្តិ</span>
                 </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>📍 ប៊ូតុងចែករំលែកទីតាំង GPS ដឹកជញ្ជូន (1-Click Share Google Maps GPS)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្កើតតំណភ្ជាប់ Google Maps ទីតាំងភ្ញៀវក្នុង ១ ចុច ផ្ញើទៅអ្នកដឹកជញ្ជូន និង POS</div>
-                    </div>
-                    <input type="checkbox" id="pfGpsLocation" style="width:20px; height:20px; accent-color:var(--success); cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🧾 ទាញយកវិក្កយបត្រឌីជីថលក្រោយកុម្ម៉ង់ (Customer Digital Receipt PNG)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញបង្កាន់ដៃស្អាត និងប៊ូតុង Save រូប PNG ជូនភ្ញៀវភ្លាមៗបន្ទាប់ពីចុច Checkout</div>
-                    </div>
-                    <input type="checkbox" id="pfDigitalReceipt" style="width:20px; height:20px; accent-color:var(--success); cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row" style="margin-bottom:0;">
-                    <div>
-                        <div>🏷️ ស្លាកលក្ខណៈទំនិញ (Product Tags: 🔥 លក់ដាច់ / 🆕 ថ្មី / 🌶️ ហឹរ / 🌱 បួស)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ដាក់ស្លាកលើទំនិញក្នុងផ្ទាំងកែទំនិញ POS ហើយបង្ហាញ Badge និងតម្រងរហ័សលើ Digital Menu</div>
-                    </div>
-                    <input type="checkbox" id="pfProductTags" style="width:20px; height:20px; accent-color:var(--success); cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-            </div>
-
-            <!-- 9.3 ADVANCED POS & F&B SUITE (7 NEW MODULES — 100% ADMIN CONTROLLED) -->
-            <div class="section-box" style="border-left: 4px solid #f59e0b; margin-top:20px; margin-bottom:0;">
-                <div class="section-title" style="font-size:14.5px; color:#d97706;"><i class="fa-solid fa-crown"></i> 9.3 មុខងារ POS & F&B កម្រិតខ្ពស់បន្ថែម (Advanced POS Suite — 7 មុខងារ)</div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🗺️ ប្លង់តុបែបគំនូរ 2D អូសដាក់តាមជាន់/បន្ទប់ (Visual 2D Floor Plan)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">រៀបចំទីតាំងតុមូល/ជ្រុងលើក្រឡា Grid បែងចែកជាន់/VIP មើលស្ថានភាពតុទំនេរ-មានភ្ញៀវផ្ទាល់</div>
-                    </div>
-                    <input type="checkbox" id="pfFloorPlan" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🍱 ឈុតទំនិញ Combo & កាត់ស្តុកគ្រឿងផ្សំស្វ័យប្រវត្តិ (Combo Sets / Recipe Auto-Deduct)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចងទំនិញច្រើនមុខជាឈុតតម្លៃពិសេស — ពេលលក់ ១ ឈុត ប្រព័ន្ធកាត់ស្តុកគ្រឿងផ្សំនីមួយៗស្វ័យប្រវត្តិ</div>
-                    </div>
-                    <input type="checkbox" id="pfComboSets" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>⏱️ គ្រប់គ្រងវេនលក់ & ផ្ទៀងផ្ទាត់លុយបាត់/លើសក្នុងទូរ (Shift & Cash Discrepancy Log)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កត់ត្រាប្រាក់ដើមគ្រាពេលបើកវេន រាប់លុយជាក់ស្តែងពេលបិទវេន គណនាលើស/ខ្វះ និងផ្ញើចូល Telegram</div>
-                    </div>
-                    <input type="checkbox" id="pfShiftManagement" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🍽️ ប៊ូតុងប្រភេទលក់ ៣ ម៉ូដលើ POS (Dine-In / Takeaway / Delivery + ថ្លៃដឹក)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចុចប្តូរម៉ូដលក់ភ្លាមៗលើកន្ត្រក POS បញ្ជូនស្លាកទៅ KDS/វិក្កយបត្រ និងបូកថ្លៃដឹកជញ្ជូនស្វ័យប្រវត្តិ</div>
-                    </div>
-                    <input type="checkbox" id="pfOrderModes" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🏷️ បញ្ចុះតម្លៃចំមុខទំនិញរាយ & កូដបញ្ចុះតម្លៃស្រាប់ៗ (Per-Item & Pre-set Discounts)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បញ្ចុះតម្លៃលើទំនិញណាមួយជាក់លាក់ (% / $) និងប៊ូតុងចុចរហ័សដូចជា Student 5%, VIP 10%, Grab 22%</div>
-                    </div>
-                    <input type="checkbox" id="pfItemDiscounts" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="form-group" style="margin: -4px 0 12px 0; padding:10px 14px; background:rgba(245,158,11,0.07); border-radius:10px; border:1px dashed #f59e0b;">
-                    <label style="font-size:12px;">🏷️ បញ្ជីប៊ូតុងបញ្ចុះតម្លៃស្រាប់ៗ (ទម្រង់ ឈ្មោះ:តម្លៃ ខណ្ឌដោយក្បៀស ","):</label>
-                    <input type="text" id="setPresetDiscountsList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="Student:5%, VIP:10%, Promo:15%, Nham24:18%, Grab:22%" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🧋 ជម្រើសថែមថយ Size/ស្ករ/ទឹកកក & ក្តារចុចលេខលើ POS (Modifiers & Quick Numpad)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចុច ⚙️ លើទំនិញក្នុងកន្ត្រកដើម្បីវាយចំនួនតាមក្តារចុចលេខ រើសទំហំ S/M/L ស្ករ ទឹកកក Topping & ចំណាំ</div>
-                    </div>
-                    <input type="checkbox" id="pfPosModifiers" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="form-group" style="margin: -4px 0 12px 0; padding:12px 14px; background:rgba(245,158,11,0.07); border-radius:10px; border:1px dashed #f59e0b; display:flex; flex-direction:column; gap:10px;">
-                    <div>
-                        <label style="font-size:12px; margin-bottom:4px; display:block;">📐 បញ្ជីទំហំ & តម្លៃបន្ថែម (Size:Price$ — ប្រើបានទាំង POS & Digital Menu):</label>
-                        <input type="text" id="setModifierSizesList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="ធម្មតា (S):0, Size M:0.50, Size L:1.00" onchange="saveAdminSettings()">
-                    </div>
-                    <div>
-                        <label style="font-size:12px; margin-bottom:4px; display:block;">✨ បញ្ជី Topping / Add-ons & តម្លៃបន្ថែម (Name:Price$ — ខណ្ឌដោយក្បៀស ","):</label>
-                        <input type="text" id="setModifierToppingsList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="ថែមគុជ:0.50, ថែមគ្រីម:0.50, ថែមឈីស:0.75, Extra Shot:0.75" onchange="saveAdminSettings()">
-                    </div>
-                    <div style="font-size:11px; color:var(--text-muted);">💡 ឧទាហរណ៍៖ <code>Size M:0.50, Size L:1.00</code> ឬសម្រាប់ម្ហូប៖ <code>ថែមពងទា:0.50, ថែមសាច់:1.50, ថែមបាយ:0.25</code> (ដាក់ <code>0</code> បើឥតគិតថ្លៃ)</div>
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🏭 ឃ្លាំងស្តុកច្រើនទីតាំង & ផ្ទេរស្តុកក្នុងសាខា (Multi-Warehouse Locations)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បែងចែកស្តុកតាមឃ្លាំង (Main, BKK, TK...) នាំចូល-ដកចេញ និងផ្ទេរស្តុករវាងឃ្លាំង (Admin/Manager)</div>
-                    </div>
-                    <input type="checkbox" id="pfMultiWarehouse" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="form-group" style="margin: -4px 0 0 0; padding:10px 14px; background:rgba(56,189,248,0.06); border-radius:10px; border:1px dashed var(--brand-cyan);">
-                    <label style="font-size:12px;">🏭 បញ្ជីឈ្មោះឃ្លាំងស្តុក (ខណ្ឌដោយសញ្ញាក្បៀស ","):</label>
-                    <input type="text" id="setWarehousesList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="ហាងគោល (Main), ឃ្លាំង BKK, ឃ្លាំង TK" onchange="saveAdminSettings()">
+                <div class="t9-preset-grid">
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #3b82f6;" onclick="applyUnifiedProPreset('basic_retail')">
+                        <span>🔒 លក់រាយគោល ($16/$280)</span>
+                        <small>សាមញ្ញ ស្អាត មិនលោតមុខងារលើស</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #ec4899;" onclick="applyUnifiedProPreset('figure_online')">
+                        <span>🧸 Figure / លក់ Online</span>
+                        <small>Slip បង់ប្រាក់, GPS, QR Share, Tags</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #f59e0b;" onclick="applyUnifiedProPreset('restaurant_pro')">
+                        <span>🍽️ អាហារដ្ឋាន / មីហឹរ Pro</span>
+                        <small>Open Bill, តុ 2D, ផ្ទះបាយ, កូដលុប</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #d97706;" onclick="applyUnifiedProPreset('cafe_drink')">
+                        <span>☕ ហាងកាហ្វេ / ភេសជ្ជៈ</span>
+                        <small>Size/ស្ករ, ស្ទីកគ័រកែវ, KDS, Delivery</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #10b981;" onclick="applyUnifiedProPreset('pharmacy_ws')">
+                        <span>💊 ឱសថស្ថាន (រាយ + បោះដុំ)</span>
+                        <small>ថ្ងៃផុតកំណត់, បំបែកឯកតាដុំ, ឃ្លាំង</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #059669;" onclick="applyUnifiedProPreset('mart_wholesale')">
+                        <span>🛒 ម៉ាត / ស្គីនខែ / លក់ដុំ</span>
+                        <small>ដុំ-រាយ, រាប់ស្តុក, កប់ស្តុក, ស្ទីកគ័រ</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #0ea5e9;" onclick="applyUnifiedProPreset('electronics')">
+                        <span>📱 ទូរស័ព្ទ / អេឡិចត្រូនិច</span>
+                        <small>IMEI & ធានា Pro, ថ្លៃដើម, វិក្កយបត្រ ២</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #6366f1;" onclick="applyUnifiedProPreset('importer')">
+                        <span>🚢 ដេប៉ូនាំចូល / ផ្ញើលក់</span>
+                        <small>Landed Cost, Consignment, ឃ្លាំង</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #06b6d4;" onclick="applyUnifiedProPreset('gym_spa')">
+                        <span>🏋️ Gym / Spa / តារាងកីឡា</span>
+                        <small>កាតសមាជិក QR, កក់ម៉ោង, វត្តមាន</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #ea580c;" onclick="applyUnifiedProPreset('rental')">
+                        <span>🏠 ផ្ទះជួល / បន្ទប់ជួល</span>
+                        <small>កុងទ័រភ្លើង-ទឹក, វិក្កយបត្រ KHQR</small>
+                    </button>
                 </div>
             </div>
 
-            <!-- 9.4 ENTERPRISE SECURITY, ANTI-FRAUD, EXPIRY/IMEI & APP INSTALLER (ADMIN-ONLY TOGGLES) -->
-            <div class="section-box" style="border-left: 4px solid var(--danger); margin-top:20px; margin-bottom:0;">
-                <div class="section-title" style="font-size:14.5px; color:var(--danger);"><i class="fa-solid fa-shield-halved"></i> 9.4 សុវត្ថិភាព, ការពារការបន្លំ, ថ្ងៃផុតកំណត់, IMEI & App Mode (បិទ/បើកតាមតម្រូវការហាង)</div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🔐 រឹតបន្តឹងសុវត្ថិភាព Admin & Hash ពាក្យសម្ងាត់ SHA-256 (Strict Admin Lock)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បំលែងពាក្យសម្ងាត់បុគ្គលិកជា SHA-256 ពេលបង្កើត/កែប្រែ និងចាក់សោផ្ទាំង Admin មិនឱ្យបុគ្គលិកលួចចូលតាម URL</div>
-                    </div>
-                    <input type="checkbox" id="pfStrictAdminAuth" style="width:20px; height:20px; accent-color:var(--danger); cursor:pointer;" onchange="saveAdminSettings()">
+            <!-- 🔍 LIVE SEARCH + CATEGORY FILTER BAR -->
+            <div class="t9-filter-wrap">
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <input type="text" id="t9SearchInput" class="input-st" placeholder="🔍 ស្វែងរកមុខងារក្នុង Tab 9 (ឧ. Open Bill, កូដលុប, ផ្ទះបាយ, Expiry, IMEI, ផ្ទះជួល, ឃ្លាំង...)" style="flex:1; min-width:220px; margin-bottom:0; padding:9px 13px; font-size:13px;" oninput="filterTab9Modules()">
+                    <button type="button" class="t9-mini-btn" style="padding:8px 12px;" onclick="expandCollapseAllTab9(true)">🔽 ពន្លាទាំងអស់</button>
+                    <button type="button" class="t9-mini-btn" style="padding:8px 12px;" onclick="expandCollapseAllTab9(false)">🔼 បង្រួមទាំងអស់</button>
                 </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🛡️ កំណត់ត្រាការពារការបន្លំបុគ្គលិក (Anti-Fraud Audit Log — បុគ្គលិកលុបមិនបាន)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កត់ត្រាអូតូរាល់ពេលលុបទំនិញពីកន្ត្រក លុប/កែវិក្កយបត្រ បញ្ចុះតម្លៃខ្ពស់ ឬព្រីនវិក្កយបត្រឡើងវិញ</div>
-                    </div>
-                    <input type="checkbox" id="pfAntiFraudAudit" style="width:20px; height:20px; accent-color:var(--danger); cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>📲 បាញ់សារដាស់តឿនការបន្លំភ្លាមៗចូល Telegram ម្ចាស់ហាង (Instant Fraud Alert)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">លោតសារចូល Telegram ម្ចាស់ហាងភ្លាមៗពេលមានការលុប/កែវិក្កយបត្រ បញ្ចុះតម្លៃលើសកម្រិត ឬលុបកន្ត្រក</div>
-                    </div>
-                    <input type="checkbox" id="pfAntiFraudTelegram" style="width:20px; height:20px; accent-color:var(--danger); cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="form-group" style="margin: -4px 0 12px 0; padding:12px 14px; background:rgba(239,68,68,0.06); border-radius:10px; border:1px dashed var(--danger); display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:10px;">
-                    <div>
-                        <label style="font-size:12px;">🏷️ កម្រិតបញ្ចុះតម្លៃដាស់តឿន Telegram (%):</label>
-                        <input type="number" id="setAntiFraudDiscountLimit" class="input-st" value="15" min="1" max="100" style="padding:8px 12px; font-size:13px; margin-bottom:0;" onchange="saveAdminSettings()">
-                    </div>
-                    <div>
-                        <label style="font-size:12px;">💬 Telegram Chat ID ម្ចាស់ហាង (ទទេ = ប្រើ Order Bot):</label>
-                        <input type="text" id="setAntiFraudTelegramChatId" class="input-st" placeholder="ឧ. 123456789 ឬ -100xxxxxxxx" style="padding:8px 12px; font-size:13px; margin-bottom:0;" onchange="saveAdminSettings()">
-                    </div>
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>📅 ផ្ទាំងដាស់តឿនទំនិញផុតកំណត់ & លេខឡូត៍ (Expiry Alert Dashboard & Lot/Batch)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញប៊ូតុងដាស់តឿនទំនិញផុតកំណត់/ជិតផុតកំណត់ លេខ Lot/Batch និងផ្ញើរបាយការណ៍ទៅ Telegram (ល្អសម្រាប់ឱសថស្ថាន/ម៉ាត)</div>
-                    </div>
-                    <input type="checkbox" id="pfExpiryAlerts" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="form-group" style="margin: -4px 0 12px 0; padding:10px 14px; background:rgba(245,158,11,0.07); border-radius:10px; border:1px dashed #f59e0b;">
-                    <label style="font-size:12px;">⏰ ចំនួនថ្ងៃដាស់តឿនមុនទំនិញផុតកំណត់ (Expiry Warning Days):</label>
-                    <input type="number" id="setExpiryWarnDays" class="input-st" value="30" min="1" max="365" style="padding:8px 12px; font-size:13px; margin-bottom:0;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🔢 តាមដានលេខ Serial / IMEI ជាប់វិក្កយបត្រ & ស្វែងរកធានា (Serial / IMEI Tracking)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញប៊ូតុងស្កេន IMEI លើកន្ត្រកលក់ ព្រីន S/N លើវិក្កយបត្រ និងស្វែងរកប្រវត្តិធានា (ល្អសម្រាប់ហាងទូរស័ព្ទ/គ្រឿងអេឡិចត្រូនិក)</div>
-                    </div>
-                    <input type="checkbox" id="pfSerialImei" style="width:20px; height:20px; accent-color:var(--brand-cyan); cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
-
-                <div class="toggle-row" style="margin-bottom:0;">
-                    <div>
-                        <div>📲 បង្ហាញប៊ូតុង «ដំឡើងជា App» លើ POS & Welcome (PWA Standalone App Button)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">អនុញ្ញាតឱ្យម្ចាស់ហាង/បុគ្គលិកចុច ១ ដងដំឡើង SKM POS ជា App លើ Android, iPhone ឬ Windows</div>
-                    </div>
-                    <input type="checkbox" id="pfInstallAppBtn" style="width:20px; height:20px; accent-color:var(--success); cursor:pointer;" onchange="saveAdminSettings()">
+                <div class="t9-cat-pills" id="t9CatPills">
+                    <button type="button" class="t9-cat-pill active" data-cat="all" onclick="setTab9CatFilter('all')">✨ ទាំងអស់ (41)</button>
+                    <button type="button" class="t9-cat-pill on-only" data-cat="on_only" onclick="setTab9CatFilter('on_only')">🟢 មើលតែកំពុងបើក (ON)</button>
+                    <button type="button" class="t9-cat-pill" data-cat="general" onclick="setTab9CatFilter('general')">🌐 ទូទៅ</button>
+                    <button type="button" class="t9-cat-pill" data-cat="security" onclick="setTab9CatFilter('security')">🛡️ សុវត្ថិភាព</button>
+                    <button type="button" class="t9-cat-pill" data-cat="fnb" onclick="setTab9CatFilter('fnb')">🍽️ អាហារដ្ឋាន & កាហ្វេ</button>
+                    <button type="button" class="t9-cat-pill" data-cat="pharmacy" onclick="setTab9CatFilter('pharmacy')">💊 ឱសថស្ថាន & បោះដុំ</button>
+                    <button type="button" class="t9-cat-pill" data-cat="retail" onclick="setTab9CatFilter('retail')">🛍️ លក់រាយ & Online</button>
+                    <button type="button" class="t9-cat-pill" data-cat="electronics" onclick="setTab9CatFilter('electronics')">📱 ទូរស័ព្ទ/អេឡិចត្រូនិច</button>
+                    <button type="button" class="t9-cat-pill" data-cat="services" onclick="setTab9CatFilter('services')">🏢 សេវាកម្ម & ផ្ទះជួល</button>
                 </div>
             </div>
 
-            <!-- 9.5 PACK 2 & PACK 3 ENTERPRISE MODULES (11 TOGGLEABLE FEATURES — ADMIN-ONLY) -->
-            <div class="section-box" style="border-left: 4px solid #6366f1; margin-top:20px; margin-bottom:0;">
-                <div class="section-title" style="font-size:14.5px; color:#6366f1; justify-content:space-between; flex-wrap:wrap;">
-                    <span><i class="fa-solid fa-cubes"></i> 9.5 មុខងារ Pro Pack 2 & Enterprise Pack 3 (១៤ មុខងារ — បិទ/បើកតាមសាខា)</span>
-                    <span style="font-size:11.5px; background:rgba(99,102,241,0.12); color:#6366f1; padding:3px 10px; border-radius:999px;">បិទជាលំនាំដើមគ្រប់សាខា • ធីកបើកតាមសាខាត្រូវការ</span>
-                </div>
-
-                <!-- 1-Click Presets for Pack 2 & 3 -->
-                <div style="background:rgba(99,102,241,0.06); border:1px dashed rgba(99,102,241,0.4); border-radius:12px; padding:11px 13px; margin-bottom:14px;">
-                    <div style="font-size:12px; font-weight:800; color:#4f46e5; margin-bottom:8px;">⚡ រើសកញ្ចប់ Pack 2 & 3 ក្នុង ១ ចុច (Sync ឡើង Cloud ភ្លាមៗ — 0 Extra Egress)៖</div>
-                    <div class="action-btn-group" style="margin-bottom:0;">
-                        <button type="button" class="btn-action" style="background:#fff1f2; color:#e11d48; border:1px solid #fecdd3; padding:7px 12px; font-size:12px;" onclick="applyPack23Preset('basic_280')">🔒 ឈុតគោល $280</button>
-                        <button type="button" class="btn-action" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a; padding:7px 12px; font-size:12px;" onclick="applyPack23Preset('fnb')">🍜 មីហឹរ / កាហ្វេ</button>
-                        <button type="button" class="btn-action" style="background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; padding:7px 12px; font-size:12px;" onclick="applyPack23Preset('pharmacy')">💊 ឱសថស្ថាន</button>
-                        <button type="button" class="btn-action" style="background:#fdf2f8; color:#db2777; border:1px solid #fbcfe8; padding:7px 12px; font-size:12px;" onclick="applyPack23Preset('cosmetics')">💄 ស្គីនខែ / ម៉ាត / លក់ដុំ</button>
-                        <button type="button" class="btn-action" style="background:#eff6ff; color:#2563eb; border:1px solid #bfdbfe; padding:7px 12px; font-size:12px;" onclick="applyPack23Preset('electronics')">📱 ទូរស័ព្ទ / អេឡិចត្រូនិច</button>
-                        <button type="button" class="btn-action" style="background:#eef2ff; color:#4338ca; border:1px solid #c7d2fe; padding:7px 12px; font-size:12px;" onclick="applyPack23Preset('importer')">🚢 ដេប៉ូនាំចូល / ផ្ញើលក់</button>
-                        <button type="button" class="btn-action" style="background:#ecfeff; color:#0e7490; border:1px solid #a5f3fc; padding:7px 12px; font-size:12px;" onclick="applyPack23Preset('gym_spa')">🏋️ Gym / Spa / តារាង</button>
-                        <button type="button" class="btn-action" style="background:#fffbeb; color:#b45309; border:1px solid #fde68a; padding:7px 12px; font-size:12px;" onclick="applyPack23Preset('rental')">🏠 ផ្ទះជួល / បន្ទប់ជួល</button>
-                        <button type="button" class="btn-action" style="background:#f0fdf4; color:var(--success); border:1px solid #bbf7d0; padding:7px 12px; font-size:12px;" onclick="applyPack23Preset('all_on')">👑 បើកទាំងអស់ (១៤)</button>
-                        <button type="button" class="btn-action" style="background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; padding:7px 12px; font-size:12px;" onclick="applyPack23Preset('all_off')">⭕ បិទទាំងអស់ (១៤)</button>
+            <!-- ===================================================================== -->
+            <!-- 9.1 🌐 ទូទៅ — ប្រើបានគ្រប់ប្រភេទអាជីវកម្ម (GENERAL — 11 មុខងារ)        -->
+            <!-- ===================================================================== -->
+            <div class="t9-group" data-t9-cat="general" style="border-left: 4px solid #06b6d4;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #0891b2;">
+                        <i class="fa-solid fa-globe"></i> 9.1 ទូទៅ — ប្រើបានគ្រប់អាជីវកម្ម (General Core & Staff)
+                    </div>
+                    <div class="t9-group-meta" onclick="event.stopPropagation()">
+                        <span class="t9-group-count" data-group-badge="general">0 / 11 ON</span>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('general', true)">បើក</button>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('general', false)">បិទ</button>
                     </div>
                 </div>
-
-                <div style="font-size:12.5px; font-weight:900; color:var(--brand-cyan); margin:6px 0 8px;">📦 Pack 2 — មុខងារលក់ & ប្រតិបត្តិការ (៨ មុខងារ)</div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🕒 វត្តមានបុគ្គលិក Pro (QR + GPS + សុំច្បាប់ + Telegram Alert)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បុគ្គលិកស្កេន QR លើទូរស័ព្ទ (<code>attendance.html</code>) ចាប់ GPS ហាង និងផ្ញើដំណឹងចូល Telegram ម្ចាស់ហាងអូតូ</div>
+                <div class="t9-group-body">
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🖥️ អេក្រង់ទី ២ សម្រាប់ភ្ញៀវមើល (Customer Display — <code>display.html</code>)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញមុខទំនិញ តម្លៃសរុប និង Bakong KHQR ផ្ទាល់លើ Tablet/Monitor ទី ២ (0 Byte Supabase)</div>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:7px;">
+                            <button type="button" class="btn-action" style="padding:5px 9px; font-size:11px; background:var(--brand-dark); color:#fff;" onclick="window.open(getPageUrl('display.html'), '_blank')">👁️ បើក</button>
+                            <button type="button" class="btn-action" style="padding:5px 9px; font-size:11px; background:var(--card-bg);" onclick="copyTextSafe(getPageUrl('display.html')); showToast('Copied Display Link!');">📋 Copy</button>
+                            <input type="checkbox" id="pfCustomerDisplay" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                        </div>
                     </div>
-                    <input type="checkbox" id="p2AttendancePro" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>⏱️ គ្រប់គ្រងវេនលក់ & ផ្ទៀងផ្ទាត់លុយបាត់/លើសក្នុងទូរ (Shift & Cash Discrepancy)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កត់ត្រាប្រាក់ដើមគ្រាពេលបើកវេន រាប់លុយជាក់ស្តែងពេលបិទវេន គណនាលើស/ខ្វះ និងផ្ញើចូល Telegram</div>
+                        </div>
+                        <input type="checkbox" id="pfShiftManagement" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🏷️ បញ្ចុះតម្លៃចំមុខទំនិញរាយ & ប៊ូតុងកូដបញ្ចុះតម្លៃស្រាប់ៗ (Per-Item & Pre-set Discounts)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បញ្ចុះតម្លៃលើទំនិញណាមួយ (% / $) និងប៊ូតុងចុចរហ័សដូចជា Student 5%, VIP 10%, ម៉ូយដុំ 15%</div>
+                        </div>
+                        <input type="checkbox" id="pfItemDiscounts" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+                    <div class="t9-sub-box amber" data-t9-sub-for="pfItemDiscounts">
+                        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🏷️ បញ្ជីប៊ូតុងបញ្ចុះតម្លៃស្រាប់ៗ (ទម្រង់ ឈ្មោះ:តម្លៃ ខណ្ឌដោយក្បៀស ","):</label>
+                        <input type="text" id="setPresetDiscountsList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="Student:5%, VIP:10%, Promo:15%, Nham24:18%, Grab:22%" onchange="saveAdminSettings()">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🤖 ផ្ញើរបាយការណ៍បិទថ្ងៃ (Z-Report) អូតូទៅ Telegram ម្ចាស់ហាង</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បាញ់សង្ខេបចំណូល ចំណាយ ចំណេញ ប្រាក់ជំពាក់ និងទំនិញជិតអស់ស្តុកចូល Telegram ស្វ័យប្រវត្តិ</div>
+                        </div>
+                        <input type="checkbox" id="pfTelegramZReport" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🕒 វត្តមានបុគ្គលិក Pro (QR + GPS + សុំច្បាប់ + Telegram — <code>attendance.html</code>)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បុគ្គលិកស្កេន QR លើទូរស័ព្ទចាប់ទីតាំង GPS ហាង និងផ្ញើដំណឹងចូល Telegram ម្ចាស់ហាងអូតូ</div>
+                        </div>
+                        <input type="checkbox" id="p2AttendancePro" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>💵 ប្រព័ន្ធបើកប្រាក់ខែបុគ្គលិក Pro (Payroll Auto-Calc + Payslip)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ទាញវត្តមាន នាទីយឺត និង Commission លក់អូតូ ➔ គណនាប្រាក់ខែសុទ្ធ ព្រីន Payslip និងផ្ញើ Telegram</div>
+                        </div>
+                        <input type="checkbox" id="p3PayrollPro" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🚨 ដាស់តឿនស្តុកជិតអស់អូតូ (Auto Low-Stock Telegram Alert)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ផ្ញើសារចូល Telegram ម្ចាស់ហាងអូតូភ្លាមៗពេលស្តុកធ្លាក់ទាបជាងកម្រិតកំណត់ (មាន Cooldown ការពារ Spam)</div>
+                        </div>
+                        <input type="checkbox" id="p2AutoLowStockAlert" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🔄 Offline Order Queue & Smart TTL Cache (ការពារបាត់វិក្កយបត្រពេលដាច់អ៊ីនធឺណិត)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">រក្សាវិក្កយបត្រ/ចំណាយក្នុង FIFO Queue ពេលដាច់សេវា រួច Sync ឡើង Cloud អូតូពេលមានអ៊ីនធឺណិតវិញ</div>
+                        </div>
+                        <input type="checkbox" id="p2OfflineSyncQueue" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🧾 ព្រីនវិក្កយបត្រ ២ សន្លឹក & បាកូដស្កេនឆែក (Dual-Copy Receipt + Barcode)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ព្រីនច្បាប់អតិថិជន + ច្បាប់បញ្ជីហាង ភ្ជាប់បាកូដនៅបាតវិក្កយបត្រដើម្បីស្កេនឆែក/ដូរទំនិញវិញ</div>
+                        </div>
+                        <input type="checkbox" id="p2DualReceiptBarcode" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🏢 របាយការណ៍សរុបឆ្លងសាខា & ផ្ទេរស្តុក (Multi-Branch Master — <code>master_branches.html</code>)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">មើលចំណូល ចំណាយ ចំណេញគ្រប់សាខាក្នុងផ្ទាំងតែមួយ និងផ្ទេរស្តុកទំនិញរវាងសាខា</div>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:7px;">
+                            <button type="button" class="btn-action" style="padding:5px 9px; font-size:11px; background:var(--brand-dark); color:#fff;" onclick="window.open(getPageUrl('master_branches.html'), '_blank')">👁️ បើក</button>
+                            <input type="checkbox" id="pfMultiBranch" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                        </div>
+                    </div>
+                    <div class="t9-sub-box" data-t9-sub-for="pfMultiBranch">
+                        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🏢 បញ្ជីលេខកូដសាខាសម្រាប់ផ្ទាំង Multi-Branch (ខណ្ឌដោយសញ្ញាក្បៀស ","):</label>
+                        <input type="text" id="setMasterBranchesList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="ឧ. branch_1, branch_2, branch_3" onchange="saveAdminSettings()">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>📲 បង្ហាញប៊ូតុង «ដំឡើងជា App» លើ POS & Welcome (PWA Standalone Button)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">អនុញ្ញាតឱ្យម្ចាស់ហាង/បុគ្គលិកចុច ១ ដងដំឡើង SKM POS ជា App លើ Android, iPhone ឬ Windows</div>
+                        </div>
+                        <input type="checkbox" id="pfInstallAppBtn" style="width:20px; height:20px; accent-color:var(--success); cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
                 </div>
+            </div>
 
-                <div class="toggle-row">
-                    <div>
-                        <div>🏷️ ស្ទីកគ័របាកូដទំនិញ & កែវកាហ្វេ (Code-128 / Code-39 + USB Silent Print)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ព្រីនស្ទីកគ័រតម្លៃមានខ្សែបាកូដស្កេនបានពិត (40×30 / 50×30 / 30×20mm) និងស្ទីកគ័របិទកែវកាហ្វេ/ថ្នាំពេទ្យ</div>
+            <!-- ===================================================================== -->
+            <!-- 9.2 🛡️ សុវត្ថិភាព & ការពារការបន្លំ (SECURITY — 4 មុខងារ)             -->
+            <!-- ===================================================================== -->
+            <div class="t9-group" data-t9-cat="security" style="border-left: 4px solid var(--danger);">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: var(--danger);">
+                        <i class="fa-solid fa-shield-halved"></i> 9.2 សុវត្ថិភាព & ការពារការបន្លំបុគ្គលិក (Security & Anti-Fraud)
                     </div>
-                    <input type="checkbox" id="p2StickerPro" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+                    <div class="t9-group-meta" onclick="event.stopPropagation()">
+                        <span class="t9-group-count" data-group-badge="security">0 / 4 ON</span>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('security', true)">បើក</button>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('security', false)">បិទ</button>
+                    </div>
                 </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🔗 ចែករំលែកម៉ឺនុយ & ទំនិញរហ័ស (Power QR Hub + ប៊ូតុង Share FB/Telegram លើ Menu)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចុច ១ ដងស៊ែរ Link ម៉ឺនុយ ឬទំនិញណាមួយទៅ Telegram / Facebook (បិទទីនេះ = លាក់ទាំងលើ POS & <code>menu.html</code>)</div>
+                <div class="t9-group-body">
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🔑 ចាក់សោលេខកូដលុប / បោះបង់កន្ត្រក & លុបវិក្កយបត្រ (Delete PIN Guard) <span class="t9-badge-new">ថ្មី</span><span class="t9-badge-off">Default OFF</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បុគ្គលិកត្រូវវាយលេខកូដសម្ងាត់ទើបបោះបង់កន្ត្រក ឬលុបវិក្កយបត្របាន + បង្ហាញប៊ូតុង 🔑 កូដលុប & សិទ្ធិបុគ្គលិកសម្រាប់តែ Admin</div>
+                        </div>
+                        <input type="checkbox" id="pfDeletePinGuard" style="width:20px; height:20px; accent-color:var(--danger); cursor:pointer;" onchange="onTab9ToggleChange(this)">
                     </div>
-                    <input type="checkbox" id="p2PowerShareHub" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+                    <div class="t9-sub-box danger" data-t9-sub-for="pfDeletePinGuard">
+                        <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; align-items:end;">
+                            <div>
+                                <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🔑 កំណត់លេខកូដសម្ងាត់លុប/បោះបង់ (Admin កែផ្ទាល់ទីនេះ ឬក្នុង POS):</label>
+                                <div style="display:flex; gap:6px;">
+                                    <input type="password" id="setDeleteActionPassword" class="input-st" placeholder="ឧ. 8899 (ទទេ = ប្រើ Password Admin)" style="flex:1; padding:8px 12px; font-size:13px; margin-bottom:0;" onchange="saveAdminSettings()">
+                                    <button type="button" class="t9-mini-btn" style="padding:0 12px; font-size:14px;" onclick="const el=document.getElementById('setDeleteActionPassword'); el.type = el.type==='password'?'text':'password';" title="បង្ហាញ / លាក់លេខកូដ">👁️</button>
+                                </div>
+                            </div>
+                            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12px; font-weight:800; padding:8px 10px; background:var(--card-bg); border-radius:8px; border:1px solid rgba(239,68,68,0.3);">
+                                <input type="checkbox" id="toggleStrictDeletePinOnly" style="width:17px; height:17px; accent-color:var(--danger);" onchange="saveAdminSettings()">
+                                <span>🔒 ប្រើតែលេខកូដពិសេសនេះប៉ុណ្ណោះ (Strict PIN Only)</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🔐 រឹតបន្តឹងសុវត្ថិភាព Admin & Hash ពាក្យសម្ងាត់ SHA-256 (Strict Admin Lock)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បំលែងពាក្យសម្ងាត់បុគ្គលិកជា SHA-256 និងចាក់សោផ្ទាំង Admin មិនឱ្យបុគ្គលិកលួចចូលតាម URL</div>
+                        </div>
+                        <input type="checkbox" id="pfStrictAdminAuth" style="width:20px; height:20px; accent-color:var(--danger); cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🛡️ កំណត់ត្រាការពារការបន្លំបុគ្គលិក (Anti-Fraud Audit Log — បុគ្គលិកលុបមិនបាន)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កត់ត្រាអូតូរាល់ពេលលុបទំនិញពីកន្ត្រក លុប/កែវិក្កយបត្រ បញ្ចុះតម្លៃខ្ពស់ ឬព្រីនឡើងវិញ</div>
+                        </div>
+                        <input type="checkbox" id="pfAntiFraudAudit" style="width:20px; height:20px; accent-color:var(--danger); cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>📲 បាញ់សារដាស់តឿនការបន្លំភ្លាមៗចូល Telegram ម្ចាស់ហាង (Instant Fraud Alert)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">លោតសារចូល Telegram ម្ចាស់ហាងភ្លាមៗពេលមានការលុបវិក្កយបត្រ បញ្ចុះតម្លៃលើសកម្រិត ឬលុបកន្ត្រក</div>
+                        </div>
+                        <input type="checkbox" id="pfAntiFraudTelegram" style="width:20px; height:20px; accent-color:var(--danger); cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+                    <div class="t9-sub-box danger" data-t9-sub-for="pfAntiFraudTelegram" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px,1fr)); gap:10px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🏷️ កម្រិតបញ្ចុះតម្លៃដាស់តឿន Telegram (%):</label>
+                            <input type="number" id="setAntiFraudDiscountLimit" class="input-st" value="15" min="1" max="100" style="padding:8px 12px; font-size:13px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">💬 Telegram Chat ID ម្ចាស់ហាង (ទទេ = ប្រើ Order Bot):</label>
+                            <input type="text" id="setAntiFraudTelegramChatId" class="input-st" placeholder="ឧ. 123456789 ឬ -100xxxxxxxx" style="padding:8px 12px; font-size:13px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                    </div>
                 </div>
+            </div>
 
-                <div class="toggle-row">
-                    <div>
-                        <div>📦 លក់ច្រើនឯកតា & លក់ដុំថែម (Multi-Unit & Wholesale Bonus + កាត់ស្តុកអូតូ)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បាញ់បាកូដ ១ លោតតម្លៃ រាយ / បន្ទះ / កន្លះឡូ+១ / ១ឡូ+២ / កេះ និងកាត់ស្តុកដើមលើ Cloud ស្វ័យប្រវត្តិ</div>
+            <!-- ===================================================================== -->
+            <!-- 9.3 🍽️ អាហារដ្ឋាន, កាហ្វេ & ភេសជ្ជៈ (RESTAURANT & CAFE — 8 មុខងារ)   -->
+            <!-- ===================================================================== -->
+            <div class="t9-group" data-t9-cat="fnb" style="border-left: 4px solid #f59e0b;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #d97706;">
+                        <i class="fa-solid fa-utensils"></i> 9.3 អាហារដ្ឋាន, ហាងមីហឹរ & កាហ្វេ (Restaurant, F&B & Cafe)
                     </div>
-                    <input type="checkbox" id="p2MultiUnitWholesale" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+                    <div class="t9-group-meta" onclick="event.stopPropagation()">
+                        <span class="t9-group-count" data-group-badge="fnb">0 / 8 ON</span>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('fnb', true)">បើក</button>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('fnb', false)">បិទ</button>
+                    </div>
                 </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🧾 ព្រីនវិក្កយបត្រ ២ សន្លឹក & បាកូដស្កេនឆែក (Dual-Copy Receipt + Barcode)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ព្រីនច្បាប់អតិថិជន + ច្បាប់បញ្ជីហាង ភ្ជាប់បាកូដនៅបាតវិក្កយបត្រដើម្បីស្កេនឆែក/ដូរទំនិញវិញ</div>
+                <div class="t9-group-body">
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🍽️ ម៉ូដអាហារដ្ឋានពេញលេញ (Restaurant Pro — Open Bill, 🍳 ∞, 🦀 គីឡូ, VIP, Sold Out 86) <span class="t9-badge-new">ថ្មី</span><span class="t9-badge-off">Default OFF</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បើកតុកម្មងថែមមិនជាន់ស្តុក, ម្ហូបមិនកាត់ស្តុក (កាត់តែភេសជ្ជៈ), សងភេសជ្ជៈមិនទាន់គាស់, ម្ហូបគីឡូ, ថ្លៃម៉ោង VIP & ស្លាកអស់ថ្ងៃនេះលើ Menu</div>
+                        </div>
+                        <input type="checkbox" id="pfRestaurantPro" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab9ToggleChange(this)">
                     </div>
-                    <input type="checkbox" id="p2DualReceiptBarcode" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🗺️ ប្លង់តុបែបគំនូរ 2D អូសដាក់តាមជាន់/បន្ទប់ (Visual 2D Floor Plan)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">រៀបចំទីតាំងតុមូល/ជ្រុងលើក្រឡា Grid បែងចែកជាន់/VIP មើលស្ថានភាពតុទំនេរ-មានភ្ញៀវផ្ទាល់</div>
+                        </div>
+                        <input type="checkbox" id="pfFloorPlan" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>👨‍🍳 អេក្រង់ផ្ទះបាយ & ហៅលេខភ្ញៀវ (Kitchen Display & Queue TV — <code>kds.html</code>)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញបញ្ជាកុម្ម៉ង់លើ iPad/TV ផ្ទះបាយ ចុច «កំពុងធ្វើ ➔ រួចរាល់» ព្រមទាំងមាន Mode អេក្រង់ហៅលេខ</div>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:7px;">
+                            <button type="button" class="btn-action" style="padding:5px 9px; font-size:11px; background:var(--brand-dark); color:#fff;" onclick="window.open(getPageUrl('kds.html'), '_blank')">👁️ បើក</button>
+                            <button type="button" class="btn-action" style="padding:5px 9px; font-size:11px; background:var(--card-bg);" onclick="copyTextSafe(getPageUrl('kds.html')); showToast('Copied KDS Link!');">📋 Copy</button>
+                            <input type="checkbox" id="pfKds" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                        </div>
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🖨️ ព្រីនសំបុត្រផ្ទះបាយ / បារអូតូពេលគិតលុយ (Auto Kitchen Print on Checkout) <span class="t9-badge-new">ថ្មី</span><span class="t9-badge-off">Default OFF</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បញ្ជូនសំបុត្របញ្ជាចម្អិនទៅម៉ាស៊ីនព្រីនផ្ទះបាយ/បារដោយស្វ័យប្រវត្តិក្រោយបុគ្គលិកចុចទូទាត់លើ Counter</div>
+                        </div>
+                        <input type="checkbox" id="pfKitchenAutoPrint" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🧾 បំបែកវិក្កយបត្រពេលញ៉ាំជុំគ្នា (Split Bill — ទាំងលើ POS & Digital Menu)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចែកលុយស្មើតាមចំនួនមនុស្ស ឬបំបែកគិតលុយដាច់ដោយឡែកតាមមុខទំនិញក្នុងកន្ត្រក</div>
+                        </div>
+                        <input type="checkbox" id="pfSplitBill" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🛵 ប៊ូតុងប្រភេទលក់ ៣ ម៉ូដលើ POS (Dine-In / Takeaway / Delivery + ថ្លៃដឹក)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចុចប្តូរម៉ូដលក់ភ្លាមៗលើកន្ត្រក POS បញ្ជូនស្លាកទៅ KDS/វិក្កយបត្រ និងបូកថ្លៃដឹកជញ្ជូនស្វ័យប្រវត្តិ</div>
+                        </div>
+                        <input type="checkbox" id="pfOrderModes" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🧋 ជម្រើស Size / ស្ករ / ទឹកកក, Topping & ក្តារចុចលេខ (Modifiers & Quick Numpad)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចុច ⚙️ លើទំនិញក្នុងកន្ត្រកដើម្បីវាយចំនួនតាមក្តារចុចលេខ រើសទំហំ S/M/L ស្ករ ទឹកកក Topping & ចំណាំ</div>
+                        </div>
+                        <input type="checkbox" id="pfPosModifiers" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+                    <div class="t9-sub-box amber" data-t9-sub-for="pfPosModifiers" style="display:flex; flex-direction:column; gap:10px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:800; margin-bottom:4px; display:block;">📐 បញ្ជីទំហំ & តម្លៃបន្ថែម (Size:Price$ — ប្រើបានទាំង POS & Digital Menu):</label>
+                            <input type="text" id="setModifierSizesList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="ធម្មតា (S):0, Size M:0.50, Size L:1.00" onchange="saveAdminSettings()">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:800; margin-bottom:4px; display:block;">✨ បញ្ជី Topping / Add-ons & តម្លៃបន្ថែម (Name:Price$ — ខណ្ឌដោយក្បៀស ","):</label>
+                            <input type="text" id="setModifierToppingsList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="ថែមគុជ:0.50, ថែមគ្រីម:0.50, ថែមឈីស:0.75, Extra Shot:0.75" onchange="saveAdminSettings()">
+                        </div>
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🍱 ឈុតទំនិញ Combo & កាត់ស្តុកគ្រឿងផ្សំស្វ័យប្រវត្តិ (Combo Sets / Recipe Auto-Deduct)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចងទំនិញច្រើនមុខជាឈុតតម្លៃពិសេស — ពេលលក់ ១ ឈុត ប្រព័ន្ធកាត់ស្តុកគ្រឿងផ្សំនីមួយៗស្វ័យប្រវត្តិ</div>
+                        </div>
+                        <input type="checkbox" id="pfComboSets" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
                 </div>
+            </div>
 
-                <div class="toggle-row">
-                    <div>
-                        <div>📊 វិភាគទំនិញលក់ដាច់ & កប់ស្តុក (Fast-Moving & Dead Stock 30/60/90 ថ្ងៃ)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">គណនាទឹកប្រាក់ជាប់គាំងក្នុងឃ្លាំង, ទំនិញលក់ដាច់ខ្លាំង, ព្យាករណ៍ថ្ងៃស្តុកសល់ និងផ្ញើរបាយការណ៍ Telegram</div>
+            <!-- ===================================================================== -->
+            <!-- 9.4 💊 ឱសថស្ថាន, ម៉ាត, លក់ដុំ & នាំចូល (PHARMACY / WHOLESALE — 8 មុខ) -->
+            <!-- ===================================================================== -->
+            <div class="t9-group" data-t9-cat="pharmacy" style="border-left: 4px solid #10b981;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #059669;">
+                        <i class="fa-solid fa-pills"></i> 9.4 ឱសថស្ថាន, ម៉ាត, លក់ដុំ & នាំចូល (Pharmacy, Wholesale & Inventory Pro)
                     </div>
-                    <input type="checkbox" id="p2StockHealthAnalytics" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+                    <div class="t9-group-meta" onclick="event.stopPropagation()">
+                        <span class="t9-group-count" data-group-badge="pharmacy">0 / 8 ON</span>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('pharmacy', true)">បើក</button>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('pharmacy', false)">បិទ</button>
+                    </div>
                 </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🚨 ដាស់តឿនស្តុកជិតអស់អូតូ (Auto Low-Stock & Out-of-Stock Telegram Alert)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ផ្ញើសារចូល Telegram ម្ចាស់ហាងអូតូភ្លាមៗពេលស្តុកធ្លាក់ទាបជាងកម្រិតកំណត់ (មាន Cooldown ការពារ Spam)</div>
+                <div class="t9-group-body">
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>📅 ផ្ទាំងដាស់តឿនទំនិញផុតកំណត់ & លេខឡូត៍ (Expiry Alert Dashboard & Lot/Batch)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញប៊ូតុងដាស់តឿនថ្នាំ/ទំនិញផុតកំណត់ លេខ Lot/Batch និងផ្ញើរបាយការណ៍ទៅ Telegram</div>
+                        </div>
+                        <input type="checkbox" id="pfExpiryAlerts" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
                     </div>
-                    <input type="checkbox" id="p2AutoLowStockAlert" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+                    <div class="t9-sub-box amber" data-t9-sub-for="pfExpiryAlerts">
+                        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">⏰ ចំនួនថ្ងៃដាស់តឿនមុនទំនិញផុតកំណត់ (Expiry Warning Days):</label>
+                        <input type="number" id="setExpiryWarnDays" class="input-st" value="30" min="1" max="365" style="padding:8px 12px; font-size:13px; margin-bottom:0;" onchange="saveAdminSettings()">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>📦 លក់ច្រើនឯកតា & លក់ដុំថែម (Multi-Unit & Wholesale Bonus + កាត់ស្តុកអូតូ)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បាញ់បាកូដ ១ លោតតម្លៃ រាយ / បន្ទះ / ប្រអប់ / កន្លះឡូ+១ / ១ឡូ+២ / កេះ និងកាត់ស្តុកដើមលើ Cloud អូតូ</div>
+                        </div>
+                        <input type="checkbox" id="p2MultiUnitWholesale" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🏭 ឃ្លាំងស្តុកច្រើនទីតាំង & ផ្ទេរស្តុកក្នុងសាខា (Multi-Warehouse Locations)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បែងចែកស្តុកតាមឃ្លាំង (ទូរលក់រាយ, ឃ្លាំងធំ, BKK...) នាំចូល-ដកចញ និងផ្ទេរស្តុករវាងឃ្លាំង</div>
+                        </div>
+                        <input type="checkbox" id="pfMultiWarehouse" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+                    <div class="t9-sub-box" data-t9-sub-for="pfMultiWarehouse">
+                        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🏭 បញ្ជីឈ្មោះឃ្លាំងស្តុក (ខណ្ឌដោយសញ្ញាក្បៀស ","):</label>
+                        <input type="text" id="setWarehousesList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="ហាងគោល (Main), ឃ្លាំង BKK, ឃ្លាំង TK" onchange="saveAdminSettings()">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🚚 គ្រប់គ្រងអ្នកផ្គត់ផ្គង់ & នាំចូលស្តុក (Suppliers & Purchase Orders)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កត់ត្រាអ្នកផ្គត់ផ្គង់ ប្រាក់ជំពាក់ និងបង្កើតវិក្កយបត្រនាំចូលស្តុកបូក Qty ស្វ័យប្រវត្តិ</div>
+                        </div>
+                        <input type="checkbox" id="pfSuppliers" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>📋 រាប់ស្តុកផ្ទៀងផ្ទាត់ បាត់/លើស (Stock Audit / Stock-Take)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ស្កេនបាកូដរាប់ស្តុកជាក់ស្តែង គណនាចំនួនលើស/ខ្វះ តម្លៃខាត/ចំណេញ និង Export CSV</div>
+                        </div>
+                        <input type="checkbox" id="pfStockAudit" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>📊 វិភាគទំនិញលក់ដាច់ & កប់ស្តុក (Fast-Moving & Dead Stock 30/60/90 ថ្ងៃ)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">គណនាទឹកប្រាក់ជាប់គាំងក្នុងឃ្លាំង, ទំនិញលក់ដាច់ខ្លាំង, ព្យាករណ៍ថ្ងៃស្តុកសល់ និងផ្ញើ Telegram</div>
+                        </div>
+                        <input type="checkbox" id="p2StockHealthAnalytics" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🚢 ថ្លៃដើមនាំចូល & មធ្យមភាគ (Landed Cost & Moving Average Stock-In)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បូកថ្លៃដឹកជញ្ជូន + ពន្ធគយ/CIPL ចូលថ្លៃដើម ១ ឯកតា គណនាថ្លៃដើមមធ្យម និងអាប់ដេតស្តុក POS</div>
+                        </div>
+                        <input type="checkbox" id="p3LandedAvgCost" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🤝 គ្រប់គ្រងទំនិញផ្ញើលក់ (Consignment Management In & Out)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">តាមដានទំនិញទទួលផ្ញើលក់ពី Supplier ឬផ្ញើឱ្យហាងដៃគូលក់ កត់ត្រាលក់/ដកវិញ ទូទាត់លុយ និងផ្ញើ Telegram</div>
+                        </div>
+                        <input type="checkbox" id="p3ConsignmentPro" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
                 </div>
+            </div>
 
-                <div class="toggle-row">
-                    <div>
-                        <div>🔄 Offline Order Queue & Smart TTL Cache (ការពារបាត់វិក្កយបត្រពេលដាច់អ៊ីនធឺណិត)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">រក្សាវិក្កយបត្រ/ចំណាយក្នុង FIFO Queue ពេលដាច់សេវា រួចបាញ់ Sync ឡើង Cloud អូតូពេលមានអ៊ីនធឺណិតវិញ</div>
+            <!-- ===================================================================== -->
+            <!-- 9.5 🛍️ លក់រាយ, Figure & លក់ Online (RETAIL & DIGITAL MENU — 6 មុខ)   -->
+            <!-- ===================================================================== -->
+            <div class="t9-group" data-t9-cat="retail" style="border-left: 4px solid #ec4899;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #db2777;">
+                        <i class="fa-solid fa-bag-shopping"></i> 9.5 លក់រាយ, ហាង Figure & លក់ Online (Retail & Digital Menu Pro)
                     </div>
-                    <input type="checkbox" id="p2OfflineSyncQueue" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+                    <div class="t9-group-meta" onclick="event.stopPropagation()">
+                        <span class="t9-group-count" data-group-badge="retail">0 / 6 ON</span>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('retail', true)">បើក</button>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('retail', false)">បិទ</button>
+                    </div>
                 </div>
-
-                <div style="font-size:12.5px; font-weight:900; color:#6366f1; margin:14px 0 8px;">🏢 Pack 3 — មុខងារជំនាញ & អាជីវកម្មសេវាកម្ម (៦ មុខងារ Enterprise)</div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>📱 លេខ Serial / IMEI & ប័ណ្ណធានាទំនិញ (Warranty Pro — Pack 3)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ស្កេនចុះបញ្ជី IMEI/Serial, ឆែកថ្ងៃផុតធានា, កត់ត្រាជួសជុល និងព្រីនប័ណ្ណធានា (ហាងទូរស័ព្ទ/អេឡិចត្រូនិច)</div>
+                <div class="t9-group-body">
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🏷️ ស្ទីកគ័របាកូដទំនិញ & កែវកាហ្វេ (Code-128 / Code-39 + USB Silent Print)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ព្រីនស្ទីកគ័រតម្លៃមានខ្សែបាកូដស្កេនបានពិត (40×30 / 50×30 / 30×20mm) និងស្ទីកគ័របិទកែវ/ប្រអប់ថ្នាំ</div>
+                        </div>
+                        <input type="checkbox" id="p2StickerPro" style="width:20px; height:20px; accent-color:#ec4899; cursor:pointer;" onchange="onTab9ToggleChange(this)">
                     </div>
-                    <input type="checkbox" id="p3SerialWarranty" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🔗 ចែករំលែកម៉ឺនុយ & ទំនិញរហ័ស (Power QR Hub + Share FB/Telegram លើ Menu)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចុច ១ ដងស៊ែរ Link ម៉ឺនុយ ឬទំនិញណាមួយទៅ Telegram / Facebook (បិទទីនេះ = លាក់ទាំងលើ POS & <code>menu.html</code>)</div>
+                        </div>
+                        <input type="checkbox" id="p2PowerShareHub" style="width:20px; height:20px; accent-color:#ec4899; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>📸 ភ្ញៀវផ្ទុករូបវិក្កយបត្របង់ប្រាក់ (Upload Payment Slip + ផ្ញើចូល Telegram & POS)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">អនុញ្ញាតឱ្យភ្ញៀវភ្ជាប់រូប Slip ធនាគារពេលកុម្ម៉ង់ Online ដើម្បីផ្ទៀងផ្ទាត់ភ្លាមៗក្នុង POS និង Telegram</div>
+                        </div>
+                        <input type="checkbox" id="pfPaymentSlip" style="width:20px; height:20px; accent-color:#ec4899; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>📍 ប៊ូតុងចែករំលែកទីតាំង GPS ដឹកជញ្ជូន (1-Click Share Google Maps GPS)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្កើតតំណភ្ជាប់ Google Maps ទីតាំងភ្ញៀវក្នុង ១ ចុច ផ្ញើទៅអ្នកដឹកជញ្ជូន និង POS</div>
+                        </div>
+                        <input type="checkbox" id="pfGpsLocation" style="width:20px; height:20px; accent-color:#ec4899; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🧾 ទាញយកវិក្កយបត្រឌីជីថលក្រោយកុម្ម៉ង់ (Customer Digital Receipt PNG)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញបង្កាន់ដៃស្អាត និងប៊ូតុង Save រូប PNG ជូនភ្ញៀវភ្លាមៗបន្ទាប់ពីចុច Checkout លើ Menu</div>
+                        </div>
+                        <input type="checkbox" id="pfDigitalReceipt" style="width:20px; height:20px; accent-color:#ec4899; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🏷️ ស្លាកលក្ខណៈទំនិញ (Product Tags: 🔥 លក់ដាច់ / 🆕 ថ្មី / 🌶️ ហឹរ / 🌱 បួស)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ដាក់ស្លាកលើទំនិញក្នុងផ្ទាំងកែទំនិញ POS ហើយបង្ហាញ Badge និងតម្រងរហ័សលើ Digital Menu</div>
+                        </div>
+                        <input type="checkbox" id="pfProductTags" style="width:20px; height:20px; accent-color:#ec4899; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
                 </div>
+            </div>
 
-                <div class="toggle-row">
-                    <div>
-                        <div>🚢 ថ្លៃដើមនាំចូល & មធ្យមភាគ (Landed Cost & Moving Average Stock-In)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បូកថ្លៃដឹកជញ្ជូន + ពន្ធគយ/CIPL ចូលថ្លៃដើម ១ ឯកតា គណនាថ្លៃដើមមធ្យម និងអាប់ដេតស្តុក POS ១ ចុច</div>
+            <!-- ===================================================================== -->
+            <!-- 9.6 📱 ហាងទូរស័ព្ទ & អេឡិចត្រូនិច (ELECTRONICS — 2 មុខងារ)            -->
+            <!-- ===================================================================== -->
+            <div class="t9-group" data-t9-cat="electronics" style="border-left: 4px solid #0ea5e9;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #0284c7;">
+                        <i class="fa-solid fa-mobile-screen"></i> 9.6 ហាងទូរស័ព្ទ & អេឡិចត្រូនិច (Phone & Electronics Warranty)
                     </div>
-                    <input type="checkbox" id="p3LandedAvgCost" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+                    <div class="t9-group-meta" onclick="event.stopPropagation()">
+                        <span class="t9-group-count" data-group-badge="electronics">0 / 2 ON</span>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('electronics', true)">បើក</button>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('electronics', false)">បិទ</button>
+                    </div>
                 </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🤝 គ្រប់គ្រងទំនិញផ្ញើលក់ (Consignment Management In & Out)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">តាមដានទំនិញទទួលផ្ញើលក់ពី Supplier ឬផ្ញើឱ្យហាងដៃគូលក់ កត់ត្រាលក់/ដកវិញ ទូទាត់លុយ និងផ្ញើ Telegram</div>
+                <div class="t9-group-body">
+                    <div id="t9ImeiDupWarn" class="t9-warn-banner">
+                        ⚠️ <b>ប្រយ័ត្នជាន់ប៊ូតុង៖</b> អ្នកកំពុងបើកមុខងារ IMEI ទាំង ២ ព្រមគ្នា! ណែនាំឱ្យជ្រើសបើកតែ <b>១</b> (បើក <b>IMEI & ប័ណ្ណធានា Pro</b> សម្រាប់ហាងទូរស័ព្ទពេញលេញ ឬបើក <b>Serial មូលដ្ឋាន</b> បើចង់បានសាមញ្ញ)។
                     </div>
-                    <input type="checkbox" id="p3ConsignmentPro" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>📱 លេខ Serial / IMEI & ប័ណ្ណធានាទំនិញ Pro (Warranty Pro — Pack 3 ណែនាំ)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ស្កេនចុះបញ្ជី IMEI/Serial, ឆែកថ្ងៃផុតធានា, កត់ត្រាជួសជុល និងព្រីនប័ណ្ណធានាពេញលេញ</div>
+                        </div>
+                        <input type="checkbox" id="p3SerialWarranty" style="width:20px; height:20px; accent-color:#0ea5e9; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🔢 តាមដានលេខ Serial / IMEI មូលដ្ឋានជាប់វិក្កយបត្រ (Basic POS Serial Tracking)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញប៊ូតុងស្កេន IMEI សាមញ្ញលើកន្ត្រកលក់ និងព្រីនលេខ S/N លើវិក្កយបត្រ</div>
+                        </div>
+                        <input type="checkbox" id="pfSerialImei" style="width:20px; height:20px; accent-color:#0ea5e9; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
                 </div>
+            </div>
 
-                <div class="toggle-row">
-                    <div>
-                        <div>💵 ប្រព័ន្ធបើកប្រាក់ខែបុគ្គលិក Pro (Payroll Auto-Calc + Payslip)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ទាញវត្តមាន នាទីយឺត និង Commission លក់អូតូ ➔ គណនាប្រាក់ខែសុទ្ធ ព្រីនក្រដាស Payslip និងផ្ញើ Telegram</div>
+            <!-- ===================================================================== -->
+            <!-- 9.7 🏢 សេវាកម្មពិសេស — Gym / Spa / តារាង & ផ្ទះជួល (SERVICES — 2 មុខ) -->
+            <!-- ===================================================================== -->
+            <div class="t9-group" data-t9-cat="services" style="border-left: 4px solid #6366f1;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #4f46e5;">
+                        <i class="fa-solid fa-building-user"></i> 9.7 សេវាកម្មពិសេស — Gym / Spa / តារាង & ផ្ទះជួល (Services & Rental)
                     </div>
-                    <input type="checkbox" id="p3PayrollPro" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
+                    <div class="t9-group-meta" onclick="event.stopPropagation()">
+                        <span class="t9-group-count" data-group-badge="services">0 / 2 ON</span>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('services', true)">បើក</button>
+                        <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('services', false)">បិទ</button>
+                    </div>
                 </div>
-
-                <div class="toggle-row">
-                    <div>
-                        <div>🏋️ កាតសមាជិក & កក់ម៉ោង (Member Pass QR Check-in & Court/Spa Booking)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កាតសមាជិកតាមខែ ឬតាមដង (Gym / តារាងវាយសី / Pickleball / Spa) ស្កេន QR Check-in និងតារាងកក់ម៉ោង</div>
+                <div class="t9-group-body">
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🏋️ កាតសមាជិក & កក់ម៉ោង (Member Pass QR Check-in & Court/Spa Booking)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កាតសមាជិកតាមខែ ឬតាមដង (Gym / តារាងវាយសី / Pickleball / Spa) ស្កេន QR Check-in និងតារាងកក់ម៉ោង</div>
+                        </div>
+                        <input type="checkbox" id="p3MemberPassBooking" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="onTab9ToggleChange(this)">
                     </div>
-                    <input type="checkbox" id="p3MemberPassBooking" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
-                </div>
 
-                <div class="toggle-row" style="margin-bottom:0;">
-                    <div>
-                        <div>🏠 គ្រប់គ្រងផ្ទះជួល / បន្ទប់ជួល (Rental & Utility Meter Billing + KHQR)</div>
-                        <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កត់លេខកុងទ័រភ្លើង-ទឹកអូតូ គណនាថ្លៃបន្ទប់+ភ្លើង+ទឹក+សំរាម ព្រីនវិក្កយបត្រភ្ជាប់ Bakong KHQR & ផ្ញើ Telegram</div>
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🏠 គ្រប់គ្រងផ្ទះជួល / បន្ទប់ជួល (Rental & Utility Meter Billing + KHQR)</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កត់លេខកុងទ័រភ្លើង-ទឹកអូតូ គណនាថ្លៃបន្ទប់+ភ្លើង+ទឹក+សំរាម ព្រីនវិក្កយបត្រភ្ជាប់ Bakong KHQR & ផ្ញើ Telegram</div>
+                        </div>
+                        <input type="checkbox" id="p3RentalBilling" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="onTab9ToggleChange(this)">
                     </div>
-                    <input type="checkbox" id="p3RentalBilling" style="width:20px; height:20px; accent-color:#6366f1; cursor:pointer;" onchange="saveAdminSettings()">
                 </div>
             </div>
         </div>
-
     </div>
     
     <button class="btn-save btn-save-mobile" onclick="saveAdminSettings()"><i class="fa-solid fa-floppy-disk"></i> រក្សាទុកការកំណត់ទាំងអស់ (Save Changes)</button>
@@ -2409,6 +2673,12 @@
         setPfChk('pfExpiryAlerts', pf.expiryAlerts);
         setPfChk('pfSerialImei', pf.serialImei);
         setPfChk('pfInstallAppBtn', pf.installAppBtn !== undefined ? pf.installAppBtn : true);
+        // 3 New Strict Default-OFF Master Switches
+        setPfChk('pfRestaurantPro', pf.restaurantPro === true);
+        setPfChk('pfDeletePinGuard', pf.deletePinGuard === true);
+        setPfChk('pfKitchenAutoPrint', pf.kitchenAutoPrint === true);
+        if (document.getElementById('setDeleteActionPassword')) document.getElementById('setDeleteActionPassword').value = sys.deleteActionPassword || '';
+        if (document.getElementById('toggleStrictDeletePinOnly')) document.getElementById('toggleStrictDeletePinOnly').checked = sys.strictDeletePinOnly === true;
         const p2Cfg = (sys && sys.pos2Enabled && typeof sys.pos2Enabled === 'object') ? sys.pos2Enabled : {};
         const p3Cfg = (sys && sys.pos3Enabled && typeof sys.pos3Enabled === 'object') ? sys.pos3Enabled : {};
         // Default OFF (false) for all branches until Admin explicitly turns ON in Tab 9 -> Section 9.5
@@ -2455,6 +2725,7 @@
         renderDeptPrinters();
         renderMenuScripts();
         renderPosScripts();
+        if (typeof refreshTab9UIState === 'function') refreshTab9UIState();
     }
 
     async function initAdmin() {
@@ -2626,8 +2897,17 @@
             antiFraudTelegram: document.getElementById('pfAntiFraudTelegram')?.checked || false,
             expiryAlerts: document.getElementById('pfExpiryAlerts')?.checked || false,
             serialImei: document.getElementById('pfSerialImei')?.checked || false,
-            installAppBtn: document.getElementById('pfInstallAppBtn')?.checked !== false
+            installAppBtn: document.getElementById('pfInstallAppBtn')?.checked !== false,
+            restaurantPro: document.getElementById('pfRestaurantPro')?.checked === true,
+            deletePinGuard: document.getElementById('pfDeletePinGuard')?.checked === true,
+            kitchenAutoPrint: document.getElementById('pfKitchenAutoPrint')?.checked === true
         };
+        if (document.getElementById('setDeleteActionPassword')) {
+            sys.deleteActionPassword = (document.getElementById('setDeleteActionPassword').value || '').trim();
+        }
+        if (document.getElementById('toggleStrictDeletePinOnly')) {
+            sys.strictDeletePinOnly = Boolean(document.getElementById('toggleStrictDeletePinOnly').checked);
+        }
         sys.pos2Enabled = {
             attendancePro: Boolean(document.getElementById('p2AttendancePro')?.checked),
             stickerPro: Boolean(document.getElementById('p2StickerPro')?.checked),
@@ -4003,87 +4283,197 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
     }
 
     const ALL_PRO_CHECKBOX_IDS = [
-        'pfCustomerDisplay','pfKds','pfMultiBranch','pfSuppliers','pfStockAudit','pfTelegramZReport',
-        'pfSplitBill','pfPaymentSlip','pfGpsLocation','pfDigitalReceipt','pfProductTags',
-        'pfFloorPlan','pfComboSets','pfShiftManagement','pfOrderModes','pfItemDiscounts','pfPosModifiers','pfMultiWarehouse',
-        'pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfExpiryAlerts','pfSerialImei','pfInstallAppBtn',
-        'p2AttendancePro','p2StickerPro','p2PowerShareHub','p2MultiUnitWholesale','p2DualReceiptBarcode','p2StockHealthAnalytics','p2AutoLowStockAlert','p2OfflineSyncQueue',
-        'p3SerialWarranty','p3LandedAvgCost','p3ConsignmentPro','p3PayrollPro','p3MemberPassBooking','p3RentalBilling'
+        // 9.1 General (11)
+        'pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport',
+        'p2AttendancePro','p3PayrollPro','p2AutoLowStockAlert','p2OfflineSyncQueue',
+        'p2DualReceiptBarcode','pfMultiBranch','pfInstallAppBtn',
+        // 9.2 Security (4)
+        'pfDeletePinGuard','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram',
+        // 9.3 Restaurant & Cafe (8)
+        'pfRestaurantPro','pfFloorPlan','pfKds','pfKitchenAutoPrint',
+        'pfSplitBill','pfOrderModes','pfPosModifiers','pfComboSets',
+        // 9.4 Pharmacy, Mart, Wholesale & Importer (8)
+        'pfExpiryAlerts','p2MultiUnitWholesale','pfMultiWarehouse','pfSuppliers',
+        'pfStockAudit','p2StockHealthAnalytics','p3LandedAvgCost','p3ConsignmentPro',
+        // 9.5 Retail & Online Menu (6)
+        'p2StickerPro','p2PowerShareHub','pfPaymentSlip','pfGpsLocation','pfDigitalReceipt','pfProductTags',
+        // 9.6 Phone & Electronics (2)
+        'p3SerialWarranty','pfSerialImei',
+        // 9.7 Services & Rental (2)
+        'p3MemberPassBooking','p3RentalBilling'
     ];
 
-    const PRO_PRESETS_CONFIG = {
-        retail: {
-            pfCustomerDisplay: true,  pfKds: false, pfMultiBranch: false, pfSuppliers: true,
-            pfStockAudit: true,       pfTelegramZReport: true, pfSplitBill: false,
-            pfPaymentSlip: true,      pfGpsLocation: true, pfDigitalReceipt: true, pfProductTags: true,
-            pfFloorPlan: false,       pfComboSets: true,   pfShiftManagement: true,
-            pfOrderModes: false,      pfItemDiscounts: true, pfPosModifiers: false, pfMultiWarehouse: true,
-            pfStrictAdminAuth: true,  pfAntiFraudAudit: true, pfAntiFraudTelegram: true, pfExpiryAlerts: false, pfSerialImei: true, pfInstallAppBtn: true,
-            label: '🧸 ហាង Figure / លក់រាយ'
+    const UNIFIED_PRO_PRESETS = {
+        basic_retail: {
+            label: '🔒 លក់រាយគោល ($16/$280)',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','pfStrictAdminAuth','pfDigitalReceipt','pfProductTags']
         },
-        cafe: {
-            pfCustomerDisplay: true,  pfKds: true,  pfMultiBranch: false, pfSuppliers: true,
-            pfStockAudit: false,      pfTelegramZReport: true, pfSplitBill: true,
-            pfPaymentSlip: false,     pfGpsLocation: false, pfDigitalReceipt: true, pfProductTags: true,
-            pfFloorPlan: true,        pfComboSets: true,   pfShiftManagement: true,
-            pfOrderModes: true,       pfItemDiscounts: true, pfPosModifiers: true, pfMultiWarehouse: false,
-            pfStrictAdminAuth: true,  pfAntiFraudAudit: true, pfAntiFraudTelegram: true, pfExpiryAlerts: false, pfSerialImei: false, pfInstallAppBtn: true,
-            label: '☕ ហាងកាហ្វេ / អាហារ'
+        figure_online: {
+            label: '🧸 Figure / លក់ Online',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AutoLowStockAlert','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfSuppliers','pfStockAudit','p2StickerPro','p2PowerShareHub','pfPaymentSlip','pfGpsLocation','pfDigitalReceipt','pfProductTags','pfOrderModes']
         },
-        online: {
-            pfCustomerDisplay: false, pfKds: false, pfMultiBranch: false, pfSuppliers: true,
-            pfStockAudit: true,       pfTelegramZReport: true, pfSplitBill: false,
-            pfPaymentSlip: true,      pfGpsLocation: true, pfDigitalReceipt: true, pfProductTags: true,
-            pfFloorPlan: false,       pfComboSets: true,   pfShiftManagement: true,
-            pfOrderModes: true,       pfItemDiscounts: true, pfPosModifiers: false, pfMultiWarehouse: true,
-            pfStrictAdminAuth: true,  pfAntiFraudAudit: true, pfAntiFraudTelegram: true, pfExpiryAlerts: false, pfSerialImei: false, pfInstallAppBtn: true,
-            label: '📦 ហាងលក់ Online សុទ្ធ'
+        restaurant_pro: {
+            label: '🍽️ អាហារដ្ឋាន / មីហឹរ Pro',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AttendancePro','p3PayrollPro','p2AutoLowStockAlert','pfDeletePinGuard','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfRestaurantPro','pfFloorPlan','pfKds','pfKitchenAutoPrint','pfSplitBill','pfOrderModes','pfPosModifiers','pfComboSets','pfDigitalReceipt','pfProductTags','p2PowerShareHub']
         },
-        mart: {
-            pfCustomerDisplay: true,  pfKds: false, pfMultiBranch: false, pfSuppliers: true,
-            pfStockAudit: true,       pfTelegramZReport: true, pfSplitBill: false,
-            pfPaymentSlip: true,      pfGpsLocation: true, pfDigitalReceipt: true, pfProductTags: true,
-            pfFloorPlan: false,       pfComboSets: true,   pfShiftManagement: true,
-            pfOrderModes: false,      pfItemDiscounts: true, pfPosModifiers: false, pfMultiWarehouse: true,
-            pfStrictAdminAuth: true,  pfAntiFraudAudit: true, pfAntiFraudTelegram: true, pfExpiryAlerts: true, pfSerialImei: false, pfInstallAppBtn: true,
-            label: '🛒 ម៉ាត / ឱសថស្ថាន'
+        cafe_drink: {
+            label: '☕ ហាងកាហ្វេ / ភេសជ្ជៈ',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AttendancePro','p2AutoLowStockAlert','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfKds','pfKitchenAutoPrint','pfOrderModes','pfPosModifiers','pfComboSets','p2StickerPro','p2PowerShareHub','pfDigitalReceipt','pfProductTags']
+        },
+        pharmacy_ws: {
+            label: '💊 ឱសថស្ថាន (រាយ + បោះដុំ)',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AttendancePro','p3PayrollPro','p2AutoLowStockAlert','p2DualReceiptBarcode','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfExpiryAlerts','p2MultiUnitWholesale','pfMultiWarehouse','pfSuppliers','pfStockAudit','p2StockHealthAnalytics','p3LandedAvgCost','pfComboSets','p2StickerPro','pfDigitalReceipt','pfProductTags']
+        },
+        mart_wholesale: {
+            label: '🛒 ម៉ាត / ស្គីនខែ / លក់ដុំ',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AttendancePro','p3PayrollPro','p2AutoLowStockAlert','p2DualReceiptBarcode','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfExpiryAlerts','p2MultiUnitWholesale','pfMultiWarehouse','pfSuppliers','pfStockAudit','p2StockHealthAnalytics','p3LandedAvgCost','p3ConsignmentPro','p2StickerPro','p2PowerShareHub','pfPaymentSlip','pfGpsLocation','pfDigitalReceipt','pfProductTags']
+        },
+        electronics: {
+            label: '📱 ទូរស័ព្ទ / អេឡិចត្រូនិច',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AttendancePro','p3PayrollPro','p2AutoLowStockAlert','p2DualReceiptBarcode','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfSuppliers','pfStockAudit','p2StockHealthAnalytics','p3LandedAvgCost','p2StickerPro','p2PowerShareHub','pfPaymentSlip','pfGpsLocation','pfDigitalReceipt','pfProductTags','p3SerialWarranty']
+        },
+        importer: {
+            label: '🚢 ដេប៉ូនាំចូល / ផ្ញើលក់',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AttendancePro','p3PayrollPro','p2AutoLowStockAlert','p2DualReceiptBarcode','pfMultiBranch','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','p2MultiUnitWholesale','pfMultiWarehouse','pfSuppliers','pfStockAudit','p2StockHealthAnalytics','p3LandedAvgCost','p3ConsignmentPro','p2StickerPro','p3SerialWarranty']
+        },
+        gym_spa: {
+            label: '🏋️ Gym / Spa / តារាងកីឡា',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AttendancePro','p3PayrollPro','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','p2PowerShareHub','pfDigitalReceipt','p3MemberPassBooking']
+        },
+        rental: {
+            label: '🏠 ផ្ទះជួល / បន្ទប់ជួល',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfTelegramZReport','pfStrictAdminAuth','pfAntiFraudAudit','p3RentalBilling']
         }
     };
 
-    function applyProFeaturePreset(presetKey) {
-        const cfg = PRO_PRESETS_CONFIG[presetKey];
-        if (!cfg) return;
+    let activeTab9Cat = 'all';
+
+    function refreshTab9UIState() {
+        const brEl = document.getElementById('t9BranchLabel');
+        if (brEl) brEl.textContent = BRANCH;
+
+        let totalOn = 0;
         ALL_PRO_CHECKBOX_IDS.forEach(id => {
-            const el = document.getElementById(id);
-            if (el && cfg[id] !== undefined) el.checked = Boolean(cfg[id]);
+            const chk = document.getElementById(id);
+            if (!chk) return;
+            const isOn = Boolean(chk.checked);
+            if (isOn) totalOn++;
+            const row = chk.closest('.toggle-row');
+            if (row) row.classList.toggle('t9-is-on', isOn);
         });
-        saveAdminSettings();
-        showToast(`✅ បានបើកកញ្ចប់មុខងារ Pro សម្រាប់ "${cfg.label}" រួចរាល់!`);
+
+        const totBadge = document.getElementById('t9TotalOnBadge');
+        if (totBadge) totBadge.textContent = `🟢 កំពុងបើក៖ ${totalOn} / ${ALL_PRO_CHECKBOX_IDS.length} មុខងារ`;
+
+        // Update per-section badges
+        document.querySelectorAll('.t9-group').forEach(grp => {
+            const chks = grp.querySelectorAll('input[type="checkbox"][id^="pf"], input[type="checkbox"][id^="p2"], input[type="checkbox"][id^="p3"]');
+            let onCnt = 0;
+            chks.forEach(c => { if (c.checked) onCnt++; });
+            const b = grp.querySelector('.t9-group-count');
+            if (b) {
+                b.textContent = `${onCnt} / ${chks.length} ON`;
+                b.classList.toggle('has-on', onCnt > 0);
+            }
+        });
+
+        // Show warning if BOTH Serial/IMEI switches are turned ON simultaneously
+        const imeiWarn = document.getElementById('t9ImeiDupWarn');
+        if (imeiWarn) {
+            const bothImei = Boolean(document.getElementById('pfSerialImei')?.checked) && Boolean(document.getElementById('p3SerialWarranty')?.checked);
+            imeiWarn.style.display = bothImei ? 'block' : 'none';
+        }
+
+        filterTab9Modules();
     }
 
-    const PACK23_PRESETS = {
-        basic_280: { label: '🔒 ឈុតគោល $280', p2AttendancePro: false, p2StickerPro: false, p2PowerShareHub: false, p2MultiUnitWholesale: false, p2DualReceiptBarcode: false, p2StockHealthAnalytics: false, p2AutoLowStockAlert: false, p2OfflineSyncQueue: true, p3SerialWarranty: false, p3LandedAvgCost: false, p3ConsignmentPro: false, p3PayrollPro: false, p3MemberPassBooking: false, p3RentalBilling: false },
-        fnb: { label: '🍜 ហាងមីហឹរ / កាហ្វេ', p2AttendancePro: true, p2StickerPro: true, p2PowerShareHub: true, p2MultiUnitWholesale: false, p2DualReceiptBarcode: false, p2StockHealthAnalytics: false, p2AutoLowStockAlert: true, p2OfflineSyncQueue: true, p3SerialWarranty: false, p3LandedAvgCost: false, p3ConsignmentPro: false, p3PayrollPro: true, p3MemberPassBooking: false, p3RentalBilling: false },
-        pharmacy: { label: '💊 ឱសថស្ថាន', p2AttendancePro: true, p2StickerPro: true, p2PowerShareHub: false, p2MultiUnitWholesale: true, p2DualReceiptBarcode: true, p2StockHealthAnalytics: true, p2AutoLowStockAlert: true, p2OfflineSyncQueue: true, p3SerialWarranty: false, p3LandedAvgCost: true, p3ConsignmentPro: false, p3PayrollPro: true, p3MemberPassBooking: false, p3RentalBilling: false },
-        cosmetics: { label: '💄 ស្គីនខែ / ម៉ាត / លក់ដុំ', p2AttendancePro: true, p2StickerPro: true, p2PowerShareHub: true, p2MultiUnitWholesale: true, p2DualReceiptBarcode: true, p2StockHealthAnalytics: true, p2AutoLowStockAlert: true, p2OfflineSyncQueue: true, p3SerialWarranty: false, p3LandedAvgCost: true, p3ConsignmentPro: true, p3PayrollPro: true, p3MemberPassBooking: false, p3RentalBilling: false },
-        electronics: { label: '📱 ហាងទូរស័ព្ទ / អេឡិចត្រូនិច', p2AttendancePro: true, p2StickerPro: true, p2PowerShareHub: true, p2MultiUnitWholesale: false, p2DualReceiptBarcode: true, p2StockHealthAnalytics: true, p2AutoLowStockAlert: true, p2OfflineSyncQueue: true, p3SerialWarranty: true, p3LandedAvgCost: true, p3ConsignmentPro: false, p3PayrollPro: true, p3MemberPassBooking: false, p3RentalBilling: false },
-        importer: { label: '🚢 ដេប៉ូនាំចូល / ផ្ញើលក់', p2AttendancePro: true, p2StickerPro: true, p2PowerShareHub: false, p2MultiUnitWholesale: true, p2DualReceiptBarcode: true, p2StockHealthAnalytics: true, p2AutoLowStockAlert: true, p2OfflineSyncQueue: true, p3SerialWarranty: true, p3LandedAvgCost: true, p3ConsignmentPro: true, p3PayrollPro: true, p3MemberPassBooking: false, p3RentalBilling: false },
-        gym_spa: { label: '🏋️ Gym / Spa / តារាង', p2AttendancePro: true, p2StickerPro: false, p2PowerShareHub: true, p2MultiUnitWholesale: false, p2DualReceiptBarcode: false, p2StockHealthAnalytics: false, p2AutoLowStockAlert: false, p2OfflineSyncQueue: true, p3SerialWarranty: false, p3LandedAvgCost: false, p3ConsignmentPro: false, p3PayrollPro: true, p3MemberPassBooking: true, p3RentalBilling: false },
-        rental: { label: '🏠 ផ្ទះជួល / បន្ទប់ជួល', p2AttendancePro: false, p2StickerPro: false, p2PowerShareHub: false, p2MultiUnitWholesale: false, p2DualReceiptBarcode: false, p2StockHealthAnalytics: false, p2AutoLowStockAlert: false, p2OfflineSyncQueue: true, p3SerialWarranty: false, p3LandedAvgCost: false, p3ConsignmentPro: false, p3PayrollPro: false, p3MemberPassBooking: false, p3RentalBilling: true },
-        all_off: { label: '⭕ បិទទាំងអស់ (១៤ មុខ)', p2AttendancePro: false, p2StickerPro: false, p2PowerShareHub: false, p2MultiUnitWholesale: false, p2DualReceiptBarcode: false, p2StockHealthAnalytics: false, p2AutoLowStockAlert: false, p2OfflineSyncQueue: false, p3SerialWarranty: false, p3LandedAvgCost: false, p3ConsignmentPro: false, p3PayrollPro: false, p3MemberPassBooking: false, p3RentalBilling: false },
-        all_on: { label: '👑 បើកទាំងអស់ (១៤ មុខ)', p2AttendancePro: true, p2StickerPro: true, p2PowerShareHub: true, p2MultiUnitWholesale: true, p2DualReceiptBarcode: true, p2StockHealthAnalytics: true, p2AutoLowStockAlert: true, p2OfflineSyncQueue: true, p3SerialWarranty: true, p3LandedAvgCost: true, p3ConsignmentPro: true, p3PayrollPro: true, p3MemberPassBooking: true, p3RentalBilling: true }
-    };
-
-    function applyPack23Preset(key) {
-        const preset = PACK23_PRESETS[key];
-        if (!preset) return;
-        Object.keys(preset).forEach(id => {
-            if (id === 'label') return;
-            const el = document.getElementById(id);
-            if (el) el.checked = Boolean(preset[id]);
-        });
+    function onTab9ToggleChange(chkEl) {
+        if (chkEl && chkEl.id === 'pfRestaurantPro' && chkEl.checked) {
+            const fpEl = document.getElementById('pfFloorPlan');
+            if (fpEl && !fpEl.checked) {
+                fpEl.checked = true;
+                showToast('💡 បានបើក «ប្លង់តុ 2D» ភ្ជាប់មកជាមួយដោយស្វ័យប្រវត្តិសម្រាប់ម៉ូដអាហារដ្ឋាន!');
+            }
+        }
+        refreshTab9UIState();
         saveAdminSettings();
-        showToast(`✅ បានរៀបចំកញ្ចប់ Pack 2 & 3 សម្រាប់ "${preset.label}" រួចរាល់!`);
+    }
+
+    function toggleTab9Section(headEl) {
+        const grp = headEl.closest('.t9-group');
+        if (grp) grp.classList.toggle('collapsed');
+    }
+
+    function expandCollapseAllTab9(expand) {
+        document.querySelectorAll('.t9-group').forEach(grp => {
+            grp.classList.toggle('collapsed', !expand);
+        });
+    }
+
+    function setTab9CatFilter(cat) {
+        activeTab9Cat = cat;
+        document.querySelectorAll('#t9CatPills .t9-cat-pill').forEach(btn => {
+            btn.classList.toggle('active', btn.getAttribute('data-cat') === cat);
+        });
+        if (cat !== 'all') expandCollapseAllTab9(true);
+        filterTab9Modules();
+    }
+
+    function filterTab9Modules() {
+        const q = (document.getElementById('t9SearchInput')?.value || '').toLowerCase().trim();
+        document.querySelectorAll('.t9-group').forEach(grp => {
+            const gCat = grp.getAttribute('data-t9-cat');
+            const catMatch = (activeTab9Cat === 'all' || activeTab9Cat === 'on_only' || activeTab9Cat === gCat);
+            if (!catMatch) {
+                grp.style.display = 'none';
+                return;
+            }
+            let visibleItems = 0;
+            const rows = grp.querySelectorAll('[data-t9-item]');
+            rows.forEach(row => {
+                const chk = row.querySelector('input[type="checkbox"]');
+                const isOn = chk ? chk.checked : false;
+                const txt = (row.textContent || '').toLowerCase();
+                const show = (!q || txt.includes(q)) && (activeTab9Cat !== 'on_only' || isOn);
+                row.style.display = show ? 'flex' : 'none';
+                if (chk && chk.id) {
+                    const sub = grp.querySelector(`[data-t9-sub-for="${chk.id}"]`);
+                    if (sub) {
+                        if (!sub.dataset.origDisp) {
+                            sub.dataset.origDisp = (sub.style.display && sub.style.display !== 'none') ? sub.style.display : 'block';
+                        }
+                        sub.style.display = show ? sub.dataset.origDisp : 'none';
+                    }
+                }
+                if (show) visibleItems++;
+            });
+            grp.style.display = visibleItems > 0 ? 'block' : 'none';
+            if (q && visibleItems > 0) grp.classList.remove('collapsed');
+        });
+    }
+
+    function toggleTab9GroupSwitches(catKey, state) {
+        const grp = document.querySelector(`.t9-group[data-t9-cat="${catKey}"]`);
+        if (!grp) return;
+        grp.querySelectorAll('input[type="checkbox"][id^="pf"], input[type="checkbox"][id^="p2"], input[type="checkbox"][id^="p3"]').forEach(c => {
+            c.checked = Boolean(state);
+        });
+        refreshTab9UIState();
+        saveAdminSettings();
+        showToast(state ? '✅ បានបើកមុខងារទាំងអស់ក្នុងផ្នែកនេះ!' : '⭕ បានបិទមុខងារទាំងអស់ក្នុងផ្នែកនេះ!');
+    }
+
+    function applyUnifiedProPreset(presetKey) {
+        const preset = UNIFIED_PRO_PRESETS[presetKey];
+        if (!preset) return;
+        const onSet = new Set(preset.on || []);
+        ALL_PRO_CHECKBOX_IDS.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.checked = onSet.has(id);
+        });
+        refreshTab9UIState();
+        saveAdminSettings();
+        showToast(`✅ បានកំណត់កញ្ចប់ "${preset.label}" (បើក ${onSet.size} / ${ALL_PRO_CHECKBOX_IDS.length} មុខងារ)!`);
     }
 
     function toggleAllProFeatures(state) {
@@ -4091,8 +4481,36 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
             const el = document.getElementById(id);
             if (el) el.checked = !!state;
         });
+        refreshTab9UIState();
         saveAdminSettings();
-        showToast(state ? '✅ បានបើកមុខងារ Pro ទាំង ៣៨ រួចរាល់!' : '⭕ បានបិទមុខងារ Pro ទាំង ៣៨ រួចរាល់!');
+        showToast(state ? `✅ បានបើកមុខងារ Pro ទាំង ${ALL_PRO_CHECKBOX_IDS.length} រួចរាល់!` : `⭕ បានបិទមុខងារ Pro ទាំង ${ALL_PRO_CHECKBOX_IDS.length} រួចរាល់!`);
+    }
+
+    function copyBranchProSummary() {
+        const lines = [`🚀 សង្ខេបមុខងារ Pro ដែលកំពុងបើក — សាខា: ${BRANCH}`];
+        let total = 0;
+        document.querySelectorAll('.t9-group').forEach(grp => {
+            const title = grp.querySelector('.t9-group-title')?.innerText?.trim() || '';
+            const activeNames = [];
+            grp.querySelectorAll('[data-t9-item]').forEach(row => {
+                const chk = row.querySelector('input[type="checkbox"]');
+                if (chk && chk.checked) {
+                    const labelEl = row.querySelector('div > div:first-child');
+                    const cleanLabel = (labelEl ? labelEl.innerText : chk.id).replace(/ថ្មី|Default OFF/g, '').trim();
+                    activeNames.push('  ✅ ' + cleanLabel);
+                    total++;
+                }
+            });
+            if (activeNames.length > 0) {
+                lines.push(`
+${title}`);
+                lines.push(...activeNames);
+            }
+        });
+        lines.splice(1, 0, `សរុបកំពុងបើក: ${total} / ${ALL_PRO_CHECKBOX_IDS.length} មុខងារ`);
+        copyTextSafe(lines.join('
+'));
+        showToast(`📋 បាន Copy បញ្ជីមុខងារសាខា ${BRANCH} (${total} មុខងារ ON)!`);
     }
 
     window.onload = initAdmin;
