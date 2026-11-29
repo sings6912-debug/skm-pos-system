@@ -169,10 +169,24 @@
             const cloudObj = (window.sysSettings && window.sysSettings.restaurantProCfg && typeof window.sysSettings.restaurantProCfg === 'object')
                 ? window.sysSettings.restaurantProCfg
                 : null;
-            if (cloudObj && Number(cloudObj._updatedAt || 0) >= Number(localObj._updatedAt || 0)) {
-                return Object.assign({}, DEFAULT_RESTAURANT_CFG, localObj, cloudObj);
+            const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
+            const isPureSpicy = pf.spicyNoodlePro === true && pf.restaurantPro !== true;
+            const baseDef = isPureSpicy
+                ? Object.assign({}, DEFAULT_RESTAURANT_CFG, {
+                    showBtnMarket: false,
+                    vipHourlyRate: 0,
+                    quickKitchenTags: 'អត់ផ្សិត, អត់បន្លែ, អត់ស្ពៃ, អត់គីមឈី, ទឹកស៊ុបដាច់, ខ្ចប់ទៅផ្ទះ, ធ្វើមុន, អត់ប៊ីចេង',
+                    quickExtrasList: '🥚 ពងទា:0.50:ម្ហូប, 🍜 មីថែម:0.75:ម្ហូប, 🧊 ទឹកកក ១ ធុង:1.00:ភេសជ្ជៈ, 🥤 ទឹកសុទ្ធ:0.50:ភេសជ្ជៈ'
+                })
+                : DEFAULT_RESTAURANT_CFG;
+            const merged = (cloudObj && Number(cloudObj._updatedAt || 0) >= Number(localObj._updatedAt || 0))
+                ? Object.assign({}, baseDef, localObj, cloudObj)
+                : Object.assign({}, baseDef, localObj);
+            if (isPureSpicy) {
+                merged.showBtnMarket = false;
+                merged.vipHourlyRate = 0;
             }
-            return Object.assign({}, DEFAULT_RESTAURANT_CFG, localObj);
+            return merged;
         } catch (e) {
             return Object.assign({}, DEFAULT_RESTAURANT_CFG);
         }
@@ -317,8 +331,8 @@
     window.isDineInOpenBillEnabled = function() {
         try {
             const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
-            // Single Source of Truth: MUST be explicitly turned ON in Admin Settings -> Tab 9 (pf.restaurantPro === true)
-            if (pf.restaurantPro !== true) return false;
+            // Single Source of Truth: MUST be explicitly turned ON in Admin Settings -> Tab 9 (pf.restaurantPro OR pf.spicyNoodlePro)
+            if (pf.restaurantPro !== true && pf.spicyNoodlePro !== true) return false;
             const cfg = diLoadCfg();
             // Active when restaurantPro is ON unless Admin/Manager explicitly paused it via Floor Plan header toggle
             if (cfg.enabled === false) return false;
@@ -329,7 +343,7 @@
     window.toggleDineInOpenBillMode = function() {
         if (!diIsMgrOrAdmin()) return diToast('⛔ មានតែ Admin ឬ Manager ប៉ុណ្ណោះអាចបិទ/បើកម៉ូដអាហារដ្ឋានបាន!', true);
         const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
-        if (pf.restaurantPro !== true) return diToast('⛔ សូមបើកមុខងារ «ម៉ូដអាហារដ្ឋានពេញលេញ (Restaurant Pro)» ក្នុង Admin Settings (Tab 9 -> 9.3) ជាមុនសិន!', true);
+        if (pf.restaurantPro !== true && pf.spicyNoodlePro !== true) return diToast('⛔ សូមបើកមុខងារ «អាហារដ្ឋាន Pro» ឬ «ហាងមីហឹរ Pro» ក្នុង Admin Settings (Tab 9 -> 9.3) ជាមុនសិន!', true);
         const next = !window.isDineInOpenBillEnabled();
         try { localStorage.setItem(DI_ENABLED_KEY(), String(next)); } catch (e) {}
         const curCfg = diLoadCfg();
@@ -909,10 +923,14 @@
             const itemModeBadge = (it.isTakeaway || it.orderMode === 'takeaway')
                 ? '<span style="display:inline-block;border:1.5px solid #000;padding:0 4px;font-size:11px;font-weight:900;margin-left:4px;">🛍️ ខ្ចប់</span>'
                 : (it.orderMode === 'delivery' ? '<span style="display:inline-block;border:1.5px solid #000;padding:0 4px;font-size:11px;font-weight:900;margin-left:4px;">🛵 ដឹក</span>' : '');
-            const sub = [it.modifierLabel ? `(${diEsc(it.modifierLabel)})` : '', it.kitchenNote ? `[${diEsc(it.kitchenNote)}]` : '', it.note ? `[${diEsc(it.note)}]` : ''].filter(Boolean).join(' ');
+            const spBadge = (it.spicyLevel !== undefined && it.spicyLevel !== '')
+                ? `<span style="display:inline-block;border:2px solid #000;background:#000;color:#fff;padding:1px 6px;font-size:12.5px;font-weight:900;margin-left:4px;">🌶️ កម្រិត ${diEsc(it.spicyLevel)}</span>`
+                : '';
+            const cleanDispName = String(it.baseName || it.name || it.itemName || 'Item').replace(/\s*\[🌶️[^\]]*\]/g, '');
+            const sub = [it.kitchenNote ? `${diEsc(it.kitchenNote)}` : '', it.note ? `${diEsc(it.note)}` : ''].filter(Boolean).join(' • ');
             return `<tr>
-                <td style="padding:4px 0;font-weight:900;font-size:15px;width:44px;color:${color};">${isVoid ? '-' : ''}${q}x</td>
-                <td style="padding:4px 0;font-weight:700;font-size:13.5px;color:${color};">${diEsc(it.name || it.itemName || 'Item')}${itemModeBadge}${sub ? `<div style="font-size:11px;font-weight:700;color:#b45309;">${sub}</div>` : ''}</td>
+                <td style="padding:5px 0;font-weight:900;font-size:15px;width:44px;color:${color};vertical-align:top;">${isVoid ? '-' : ''}${q}x</td>
+                <td style="padding:5px 0;font-weight:800;font-size:13.5px;color:${color};">${diEsc(cleanDispName)}${spBadge}${itemModeBadge}${sub ? `<div style="font-size:12px;font-weight:900;color:#000;margin-top:2px;">📝 ${sub}</div>` : ''}</td>
             </tr>`;
         }).join('');
         return `<div style="font-family:'Battambang','Kantumruy Pro',sans-serif;color:#000;padding:4px;">
@@ -1086,9 +1104,12 @@
             const baseNote = c.kitchenNote || combinedRoundNote || '';
             return {
                 uid: 'SI_' + nowTs + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
-                id: c.id,
+                id: (c.isSpicyBowl && c.baseProdId) ? c.baseProdId : c.id,
+                baseProdId: c.baseProdId || c.id,
                 name: c.name,
                 baseName: c.baseName || c.name,
+                spicyLevel: c.spicyLevel !== undefined ? c.spicyLevel : '',
+                isSpicyBowl: Boolean(c.isSpicyBowl),
                 price: unitP,
                 riel: isFreeItem ? 0 : (Number(c.riel) || Math.round((unitP + modEx) * (window.cartRate || 4000))),
                 unit: c.unit || '',
@@ -2801,7 +2822,7 @@
                 const r = _origFpRender.apply(this, arguments);
                 const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
                 const aCtrl = document.getElementById('skmFpAdminControls');
-                if (pf.restaurantPro === true && aCtrl && !document.getElementById('skmDiModeToggleBtn')) {
+                if ((pf.restaurantPro === true || pf.spicyNoodlePro === true) && aCtrl && !document.getElementById('skmDiModeToggleBtn')) {
                     const isOn = window.isDineInOpenBillEnabled();
                     const wrap = document.createElement('span');
                     wrap.style.cssText = 'display:inline-flex; gap:5px; flex-wrap:wrap;';

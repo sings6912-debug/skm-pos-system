@@ -277,7 +277,8 @@ window.getCartItemUnitPricing = function(c) {
     }
     const rate = window.cartRate || 4000;
     const isCustomPriced = Boolean(c.isCombo || c.isDosePack || c.skmMultiUnit || (c.phOverridePrice != null && !isNaN(parseFloat(c.phOverridePrice))));
-    const origProd = isCustomPriced ? null : (window.inventory || []).find(i => i && String(i.id) === String(c.id));
+    const baseLookupId = c.isSpicyBowl && c.baseProdId ? c.baseProdId : c.id;
+    const origProd = isCustomPriced ? null : (window.inventory || []).find(i => i && String(i.id) === String(baseLookupId));
     const origUsd = (c.phOverridePrice != null && !isNaN(parseFloat(c.phOverridePrice)))
         ? parseFloat(c.phOverridePrice)
         : (origProd ? (parseFloat(origProd.price) || 0) : (parseFloat(c.price) || 0));
@@ -314,7 +315,7 @@ window.updateCartQty = function(id, change) {
     const cItem = (window.cart || []).find(c => c && String(c.id) === String(id)); 
     if (!cItem) return;
     const isSpecialPack = Boolean(cItem.isCombo || cItem.isDosePack || cItem.skmMultiUnit);
-    const lookupId = cItem.isFoc && cItem.focBaseId ? cItem.focBaseId : id;
+    const lookupId = (cItem.isFoc && cItem.focBaseId) ? cItem.focBaseId : ((cItem.isSpicyBowl && cItem.baseProdId) ? cItem.baseProdId : id);
     const p = isSpecialPack ? null : (window.inventory || []).find(i => i && String(i.id) === String(lookupId)); 
     if (!isSpecialPack && !p) return;
     const isUnlimited = !isSpecialPack && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
@@ -346,7 +347,7 @@ window.setCartQtyManually = function(id, val) {
         const cItem = (window.cart || []).find(c => c && String(c.id) === String(id)); 
         if (!cItem) return;
         const isSpecialPack = Boolean(cItem.isCombo || cItem.isDosePack || cItem.skmMultiUnit);
-        const lookupId = cItem.isFoc && cItem.focBaseId ? cItem.focBaseId : id;
+        const lookupId = (cItem.isFoc && cItem.focBaseId) ? cItem.focBaseId : ((cItem.isSpicyBowl && cItem.baseProdId) ? cItem.baseProdId : id);
         const p = isSpecialPack ? null : (window.inventory || []).find(i => i && String(i.id) === String(lookupId)); 
         if(!isSpecialPack && !p) return;
         const isUnlimited = !isSpecialPack && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
@@ -423,7 +424,12 @@ window.renderCart = function() {
             if (pfAdv.posModifiers && !c.isCombo) {
                 advItemBtns += `<button type="button" onclick="window.openPosModifierModal && window.openPosModifierModal('${window.escapeJsAttr(c.id)}')" title="ជម្រើស Size/ស្ករ/ទឹកកក & ក្តារចុចលេខ" style="border:1px solid var(--border); background:transparent; color:var(--primary); border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">⚙️</button>`;
             }
-            if ((pfAdv.orderModes || pfAdv.restaurantPro) && !c.isFoc) {
+            if (pfAdv.spicyNoodlePro === true && !c.isFoc && !c.isCombo) {
+                const hasSp = (c.spicyLevel !== undefined && c.spicyLevel !== '') || Boolean(c.kitchenNote);
+                const spTxt = (c.spicyLevel !== undefined && c.spicyLevel !== '') ? `🌶️${window.escapeHTML(String(c.spicyLevel))}` : (c.kitchenNote ? '📝Note✓' : '🌶️ហឹរ/Note');
+                advItemBtns += `<button type="button" onclick="window.openSpicyNoodleBowlModal && window.openSpicyNoodleBowlModal('${window.escapeJsAttr(c.id)}')" title="រើសកម្រិតហឹរ (0-7) & Note តាមចាន" style="border:1px solid ${hasSp ? '#ef4444' : 'var(--border)'}; background:${hasSp ? 'rgba(239,68,68,0.18)' : 'transparent'}; color:${hasSp ? '#ef4444' : 'var(--text-muted)'}; border-radius:5px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer; margin-left:3px;">${spTxt}</button>`;
+            }
+            if ((pfAdv.orderModes || pfAdv.restaurantPro || pfAdv.spicyNoodlePro) && !c.isFoc) {
                 const isTk = Boolean(c.isTakeaway);
                 advItemBtns += `<button type="button" onclick="window.toggleCartItemTakeaway && window.toggleCartItemTakeaway('${window.escapeJsAttr(c.id)}')" title="ដាក់មុខនេះជាទិញខ្ចប់ (Takeaway)" style="border:1px solid ${isTk ? '#f97316' : 'var(--border)'}; background:${isTk ? 'rgba(249,115,22,0.22)' : 'transparent'}; color:${isTk ? '#f97316' : 'var(--text-muted)'}; border-radius:5px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer; margin-left:3px;">🛍️${isTk ? 'ខ្ចប់' : ''}</button>`;
             }
@@ -438,7 +444,7 @@ window.renderCart = function() {
                 advItemBtns += `<button type="button" onclick="window.openPhDosageLabelModal && window.openPhDosageLabelModal('${window.escapeJsAttr(c.id)}')" title="ព្រីនស្លាករបៀបលេបថ្នាំ" style="border:1px solid rgba(56,189,248,0.45); background:rgba(56,189,248,0.12); color:#38bdf8; border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">🏷️លេប</button>`;
             }
 
-            finalCartHtml += `<div class="cart-item"><img src="${c.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width: 40px; height: 40px; border-radius: 6px; object-fit: cover; margin-right: 10px; border: 1px solid var(--border);"><div style="flex:1;"><div style="font-weight:bold; font-size:var(--fs-14); margin-bottom:2px; line-height: 1.2; color: var(--text-main);">${safeName}</div><div style="color:var(--success); font-size:var(--fs-12); display:flex; align-items:center; flex-wrap:wrap; gap:2px;">${priceDisplay} <small style="color:var(--text-muted);">/ ${safeUnit}</small>${advItemBtns}</div></div><div style="display:flex; align-items:center; gap:4px; background:var(--bg-dark); padding:2px; border-radius:6px; border:1px solid var(--border);"><button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', -1)" style="width:20px; height:20px; font-size:var(--fs-14);"> - </button><input type="number" class="cart-qty-input" value="${c.cartQty}" onchange="window.setCartQtyManually('${window.escapeJsAttr(c.id)}', this.value)" style="width: 35px; height:22px; text-align: center; background: transparent; border: none; font-weight: bold; color: var(--text-main); outline:none; font-size: var(--fs-13);"><button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', 1)" style="width:20px; height:20px; font-size:var(--fs-14);"> + </button></div><div style="width:70px; text-align:right; font-weight:bold; font-size:var(--fs-14); margin-left: 10px; color: var(--text-main);">${totalDisplay}</div></div>`;
+            finalCartHtml += `<div class="cart-item"><img src="${c.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width: 40px; height: 40px; border-radius: 6px; object-fit: cover; margin-right: 10px; border: 1px solid var(--border);"><div style="flex:1;"><div style="font-weight:bold; font-size:var(--fs-14); margin-bottom:2px; line-height: 1.2; color: var(--text-main);">${safeName}${c.kitchenNote ? `<div style="font-size:11px; color:#0284c7; font-weight:700; margin-top:2px;">📝 ${window.escapeHTML(c.kitchenNote)}</div>` : ''}</div><div style="color:var(--success); font-size:var(--fs-12); display:flex; align-items:center; flex-wrap:wrap; gap:2px;">${priceDisplay} <small style="color:var(--text-muted);">/ ${safeUnit}</small>${advItemBtns}</div></div><div style="display:flex; align-items:center; gap:4px; background:var(--bg-dark); padding:2px; border-radius:6px; border:1px solid var(--border);"><button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', -1)" style="width:20px; height:20px; font-size:var(--fs-14);"> - </button><input type="number" class="cart-qty-input" value="${c.cartQty}" onchange="window.setCartQtyManually('${window.escapeJsAttr(c.id)}', this.value)" style="width: 35px; height:22px; text-align: center; background: transparent; border: none; font-weight: bold; color: var(--text-main); outline:none; font-size: var(--fs-13);"><button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', 1)" style="width:20px; height:20px; font-size:var(--fs-14);"> + </button></div><div style="width:70px; text-align:right; font-weight:bold; font-size:var(--fs-14); margin-left: 10px; color: var(--text-main);">${totalDisplay}</div></div>`;
         });
         cHTML.innerHTML = finalCartHtml;
     }
@@ -838,7 +844,8 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     const stockDeductionsList = [];
     window.cart.forEach((c, index) => {
         if(!c) return; 
-        const idx = c.isCombo ? -1 : (window.inventory || []).findIndex(p => p && String(p.id) === String(c.id));
+        const chkProdId = (c.isSpicyBowl && c.baseProdId) ? c.baseProdId : c.id;
+        const idx = c.isCombo ? -1 : (window.inventory || []).findIndex(p => p && String(p.id) === String(chkProdId));
         const pr = window.getCartItemUnitPricing(c);
         let effectiveUsd = pr.finalUnitUsd;
 
@@ -908,7 +915,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         
         let safeItemName = window.escapeHTML(c.name) + (c.isTakeaway && window.currentPosOrderMode !== 'takeaway' ? ' <b>[🛍️ ខ្ចប់]</b>' : '');
         let safeItemUnit = window.escapeHTML(c.unit) || '';
-        const snHtml = (c.serialNo ? `<div style="font-size:10px; font-family:monospace; color:#333; margin-top:1px;">S/N: ${window.escapeHTML(c.serialNo)}</div>` : '') + (c.phBatchLabel ? `<div style="font-size:10px; color:#333; margin-top:1px;">Lot/EXP: ${window.escapeHTML(c.phBatchLabel)}</div>` : '');
+        const snHtml = (c.serialNo ? `<div style="font-size:10px; font-family:monospace; color:#333; margin-top:1px;">S/N: ${window.escapeHTML(c.serialNo)}</div>` : '') + (c.phBatchLabel ? `<div style="font-size:10px; color:#333; margin-top:1px;">Lot/EXP: ${window.escapeHTML(c.phBatchLabel)}</div>` : '') + (c.kitchenNote ? `<div style="font-size:10.5px; font-weight:700; color:#222; margin-top:1px;">📝 ${window.escapeHTML(c.kitchenNote)}</div>` : '');
         receiptHTML += `<tr><td colspan="3" style="padding-top: 4px; font-weight:bold; font-size: 12px;">${index + 1}. ${safeItemName}${snHtml}</td></tr><tr><td style="padding-bottom: 4px; font-size: 11px;">${uPriceStr}</td><td style="text-align:center; padding-bottom: 4px; font-size: 11px;">${c.cartQty} ${safeItemUnit}</td><td style="text-align:right; font-weight:bold; padding-bottom: 4px;">${lineStr}</td></tr>`;
     });
     receiptHTML += `</tbody></table><div class="print-dashed-line"></div>`;
