@@ -18,7 +18,8 @@
     window.__SKM_DINEIN_TABLE_TABS_LOADED__ = true;
 
     const diGetBranch = () => window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
-    const diEsc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const diEsc = (s) => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    const diEscJsAttr = (s) => diEsc(String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' '));
     const diToast = (msg, err = false) => {
         if (typeof window.showToast === 'function') window.showToast(msg, err);
         else if (typeof window.ksMsg === 'function') window.ksMsg(msg, err ? 'បរាជ័យ' : 'ជូនដំណឹង');
@@ -33,6 +34,7 @@
     const DI_CFG_KEY = () => `ks2_${diGetBranch()}_dinein_restaurant_cfg_v2`;
 
     const DEFAULT_RESTAURANT_CFG = {
+        enabled: false,
         stockMode: 'all_except_drinks', // 'all_except_drinks' | 'by_category' | 'tracked_all'
         unlimitedCategories: 'ម្ហូប, អាហារ, មីហឹរ, បាយ, ស៊ុប, សម្ល, ក្លែម, អាំង, ឆា, កាហ្វេ, តែ, Food, Meal, Noodle, Soup, Coffee, Tea, Seafood',
         trackedDrinkCategories: 'ភេសជ្ជៈ, ស្រាបៀរ, ទឹកសុទ្ធ, ទឹកក្រូច, ស្រា, Beer, Drink, Drinks, Beverage, Water, Can, Bottle, Retail',
@@ -180,24 +182,34 @@
         return Array.isArray(cfg.soldOutIds) && cfg.soldOutIds.includes(String(prodId));
     };
 
+    // STRICT DEFAULT OFF PER BRANCH!
+    // Must have Admin Settings -> Tab 9 `floorPlan: true` AND explicitly enabled (`enabled: true`) for THIS branch!
     window.isDineInOpenBillEnabled = function() {
         try {
+            const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
+            if (pf.floorPlan !== true) return false;
+            const cfg = diLoadCfg();
+            if (typeof cfg.enabled === 'boolean') return cfg.enabled === true;
             const raw = localStorage.getItem(DI_ENABLED_KEY());
-            if (raw === null) return true;
             return raw === 'true';
-        } catch (e) { return true; }
+        } catch (e) { return false; }
     };
 
     window.toggleDineInOpenBillMode = function() {
         if (!diIsMgrOrAdmin()) return diToast('⛔ មានតែ Admin ឬ Manager ប៉ុណ្ណោះអាចបិទ/បើកម៉ូដអាហារដ្ឋានបាន!', true);
+        const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
+        if (pf.floorPlan !== true) return diToast('⛔ សូមបើកមុខងារ «ប្លង់តុ 2D» ក្នុង Admin Settings (Tab 9) សម្រាប់សាខានេះជាមុនសិន!', true);
         const next = !window.isDineInOpenBillEnabled();
         try { localStorage.setItem(DI_ENABLED_KEY(), String(next)); } catch (e) {}
+        const curCfg = diLoadCfg();
+        curCfg.enabled = next;
+        diSaveCfg(curCfg, true);
         if (!next) window.diActiveTableName = '';
         window.renderDineInCartPanel();
         diDecoratePosProductCards();
         if (typeof window.renderFloorPlanUI === 'function') window.renderFloorPlanUI();
         if (typeof window.renderDashboard === 'function') window.renderDashboard();
-        diToast(next ? '🍽️ បានបើកម៉ូដអាហារដ្ឋាន (Open Table Bill + Hybrid Stock)!' : '⭕ បានបិទម៉ូដអាហារដ្ឋាន (ត្រឡប់ទៅម៉ូដលក់រាយធម្មតា)');
+        diToast(next ? '🍽️ បានបើកម៉ូដអាហារដ្ឋាន (Open Table Bill + Hybrid Stock) សម្រាប់សាខានេះ!' : '⭕ បានបិទម៉ូដអាហារដ្ឋាន (ត្រឡប់ទៅម៉ូដលក់រាយធម្មតា)');
     };
 
     // Active state
@@ -206,6 +218,36 @@
     window.diDraftRoundNote = '';
     window.diShowExtrasStrip = false;
     window._diPendingPaxByTable = {};
+    window._diDraftCartsByTable = {};
+    window._diDraftMetaByTable = {};
+
+    function diSaveDraftForTable(tbName) {
+        const k = String(tbName || '').trim();
+        if (!k) return;
+        const noteEl = document.getElementById('diRoundCustomNoteInp');
+        const noteVal = noteEl ? noteEl.value : (window.diDraftRoundNote || '');
+        window._diDraftCartsByTable[k] = Array.isArray(window.cart) ? window.cart.map(c => Object.assign({}, c)) : [];
+        window._diDraftMetaByTable[k] = {
+            tags: Array.isArray(window.diActiveRoundTags) ? [...window.diActiveRoundTags] : [],
+            note: noteVal
+        };
+    }
+
+    function diRestoreDraftForTable(tbName) {
+        const k = String(tbName || '').trim();
+        const savedCart = k && Array.isArray(window._diDraftCartsByTable[k]) ? window._diDraftCartsByTable[k] : [];
+        const savedMeta = (k && window._diDraftMetaByTable[k]) ? window._diDraftMetaByTable[k] : { tags: [], note: '' };
+        window.cart = savedCart.map(c => Object.assign({}, c));
+        window.diActiveRoundTags = Array.isArray(savedMeta.tags) ? [...savedMeta.tags] : [];
+        window.diDraftRoundNote = String(savedMeta.note || '');
+    }
+
+    function diClearSavedDraftForTable(tbName) {
+        const k = String(tbName || '').trim();
+        if (!k) return;
+        delete window._diDraftCartsByTable[k];
+        delete window._diDraftMetaByTable[k];
+    }
     const diRecentPrintSigs = {};
 
     // Lightweight Multi-Device Sync: pulls ONLY status != 'paid' orders (Waiter phone <-> Cashier PC)
@@ -361,6 +403,13 @@
             applyComp();
         }
     };
+
+
+    function diGenOrderId(prefix, nowTs) {
+        const brTag = String(diGetBranch() || 'BR').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase() || 'BR';
+        const rnd = Math.random().toString(36).slice(2, 5).toUpperCase();
+        return `${prefix}-${brTag}-${nowTs || Date.now()}-${rnd}`;
+    }
 
     function diLoadTicketLog() {
         try { return JSON.parse(localStorage.getItem(DI_TICKET_LOG_KEY()) || '[]'); } catch (e) { return []; }
@@ -809,7 +858,7 @@
             roundNo = 1;
             newItemsToAppend.forEach(x => { x._sentRound = 1; });
             openInv = {
-                id: 'TBL-' + String(nowTs).slice(-6),
+                id: diGenOrderId('TBL', nowTs),
                 date: new Date(nowTs).toLocaleString('km-KH'),
                 timestamp: nowTs,
                 customerName: tbName,
@@ -839,6 +888,7 @@
         await diPersistInvoices(openInv);
 
         // 4. Clear draft cart & round tags
+        diClearSavedDraftForTable(tbName);
         window.cart = [];
         window.diActiveRoundTags = [];
         window.diDraftRoundNote = '';
@@ -870,8 +920,11 @@
             if (curQty > 1) {
                 const asked = prompt(`🍺 សងភេសជ្ជៈ/ទំនិញមិនទាន់គាស់ — "${targetItem.name}" (មាន ${curQty})\nចង់សងវិញប៉ុន្មាន? (វាយ 1 ដល់ ${curQty})`, '1');
                 if (asked === null) return;
-                retQty = Math.min(curQty, Math.max(1, parseInt(asked) || 0));
-                if (!retQty) return;
+                const parsedRet = parseInt(String(asked).trim(), 10);
+                if (!Number.isFinite(parsedRet) || parsedRet <= 0 || parsedRet > curQty) {
+                    return diToast(`⚠️ សូមវាយចំនួនត្រឹមត្រូវចាប់ពី 1 ដល់ ${curQty}!`, true);
+                }
+                retQty = parsedRet;
             } else {
                 if (!confirm(`🍺 បញ្ជាក់សង "${targetItem.name}" (×1) មិនទាន់គាស់វិញ (បូកស្តុកត្រឡប់មកវិញ មិនរំខានចុងភៅ)?`)) return;
             }
@@ -934,8 +987,11 @@
             if (curQty > 1) {
                 const asked = prompt(`តុ "${tbName}" — "${targetItem.name}" មានចំនួន ${curQty}។ ចង់ដក/លុបប៉ុន្មាន? (វាយ 1 ដល់ ${curQty})`, '1');
                 if (asked === null) return;
-                voidQty = Math.min(curQty, Math.max(1, parseInt(asked) || 0));
-                if (!voidQty) return;
+                const parsedVoid = parseInt(String(asked).trim(), 10);
+                if (!Number.isFinite(parsedVoid) || parsedVoid <= 0 || parsedVoid > curQty) {
+                    return diToast(`⚠️ សូមវាយចំនួនត្រឹមត្រូវចាប់ពី 1 ដល់ ${curQty}!`, true);
+                }
+                voidQty = parsedVoid;
             }
 
             if (voidQty >= curQty) inv.items.splice(idx, 1);
@@ -969,9 +1025,14 @@
                 doVoidAfterAuth
             );
         } else {
-            const pw = prompt(`🔐 បញ្ចូលលេខកូដសម្ងាត់ដើម្បីលុប "${targetItem.name}"៖`);
+            const pw = prompt(`🔐 បញ្ចូលលេខកូដ Admin/Manager ឬ Store PIN ដើម្បីលុប "${targetItem.name}"៖`);
             const sys = window.sysSettings || {};
-            const ok = pw && ((sys.deleteActionPassword && pw === String(sys.deleteActionPassword)) || (sys.storePin && pw === String(sys.storePin)) || pw === '1234');
+            const privAccs = (Array.isArray(window.userAccounts) ? window.userAccounts : []).filter(a => a && a.password && /^(admin|manager)$/i.test(String(a.role || '')));
+            const ok = Boolean(pw && (
+                (sys.deleteActionPassword && pw === String(sys.deleteActionPassword)) ||
+                (sys.storePin && pw === String(sys.storePin)) ||
+                privAccs.some(a => (typeof window.verifyPassword === 'function' && window.verifyPassword(pw, a.password)) || String(a.password) === pw)
+            ));
             if (!ok) return diToast('❌ លេខកូដសម្ងាត់មិនត្រឹមត្រូវទេ!', true);
             doVoidAfterAuth();
         }
@@ -1329,9 +1390,10 @@
             // Create a separate PAID split invoice immediately (NO double stock deduction, NO duplicate kitchen print!)
             const nowTs = Date.now();
             const splitInv = {
-                id: 'SPL-' + String(nowTs).slice(-6),
+                id: diGenOrderId('SPL', nowTs),
                 date: new Date(nowTs).toLocaleString('km-KH'),
                 timestamp: nowTs,
+                paidAt: nowTs,
                 customerName: `${srcTbName} (បំបែក)`,
                 customer: `${srcTbName} (បំបែក)`,
                 seller: window.activeUser?.fullName || window.activeUser?.username || 'POS',
@@ -1356,6 +1418,7 @@
             }
 
             document.getElementById('skmDiSplitMoveModal').style.display = 'none';
+            window.skmLogRestaurantAction('✂️ បំបែកវិក្កយបត្រ', `${srcTbName} (#${splitInv.id})`, extracted.length || 1, `គិតលុយ $${extractedTotal.toFixed(2)}`);
             diPrintCustomerTableReceipt(splitInv, false, { finalUsd: extractedTotal, receivedUsd: extractedTotal, changeUsd: 0 });
             window.renderDineInCartPanel();
             diToast(`✂️ បានបំបែកគិតលុយ $${extractedTotal.toFixed(2)} រួចរាល់!`);
@@ -1371,7 +1434,7 @@
             } else {
                 const nowTs = Date.now();
                 dstInv = {
-                    id: 'TBL-' + String(nowTs).slice(-6),
+                    id: diGenOrderId('TBL', nowTs),
                     date: new Date(nowTs).toLocaleString('km-KH'),
                     timestamp: nowTs,
                     customerName: dstTbl,
@@ -1397,6 +1460,7 @@
             }
 
             await diDispatchDepartmentTickets('move', `${srcTbName} ➔ ${dstTbl}`, extracted, { noteText: `ផ្ទេរ ${extracted.length} មុខពី ${srcTbName} ទៅ ${dstTbl}` });
+            window.skmLogRestaurantAction('🔀 ផ្ទេរមុខម្ហូប', `${srcTbName} ➔ ${dstTbl}`, extracted.length || 1, extracted.map(x => `${x.cartQty || 1}x ${x.baseName || x.name}`).join(', '));
             document.getElementById('skmDiSplitMoveModal').style.display = 'none';
             window.renderDineInCartPanel();
             diToast(`🔀 បានផ្ទេរ ${extracted.length} មុខពី "${srcTbName}" ទៅ "${dstTbl}" រួចរាល់!`);
@@ -1453,7 +1517,7 @@
                     <b>${diEsc(p.name)}</b>
                     <div style="font-size:11px; color:var(--text-muted);">${diEsc(p.category || '-')} • ${isUnl ? '🍳 ម្ហូប (មិនកាត់ស្តុក)' : `📦 ស្តុក: ${p.qty}`}</div>
                 </div>
-                <button type="button" class="btn ${isOut ? 'btn-success' : 'btn-danger'}" style="padding:5px 10px; font-size:11.5px; white-space:nowrap;" onclick="window.toggleSoldOut86Item('${diEsc(p.id)}')">
+                <button type="button" class="btn ${isOut ? 'btn-success' : 'btn-danger'}" style="padding:5px 10px; font-size:11.5px; white-space:nowrap;" onclick="window.toggleSoldOut86Item('${diEscJsAttr(p.id)}')">
                     ${isOut ? '✅ បើកលក់វិញ' : '🚫 អស់ថ្ងៃនេះ'}
                 </button>
             </div>`;
@@ -1719,13 +1783,54 @@
             return;
         }
 
-        const w = window.open('', '_blank', 'width=420,height=660');
-        if (!w) return;
-        w.document.write(`<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title>${diEsc(titleTxt)}</title>
+        const fullPrintDoc = `<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title>${diEsc(titleTxt)}</title>
             <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&display=swap" rel="stylesheet">
             <style>@page{size:${paperMm}mm auto;margin:0;}body{width:${Math.max(52, paperMm - 4)}mm;margin:0 auto;padding:4mm;font-family:'Battambang',sans-serif;} @media print{.np{display:none;}}</style></head><body>${htmlBody}
             <div class="np" style="text-align:center;margin-top:12px;"><button onclick="window.print()" style="padding:8px 20px;background:#10b981;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:700;">🖨️ បោះពុម្ព</button></div>
-            </body></html>`);
+            </body></html>`;
+
+        const w = window.open('', '_blank', 'width=420,height=660');
+        if (!w) {
+            // Mobile Popup Blocker Fallback: display receipt directly inside an in-page modal!
+            let fbModal = document.getElementById('skmDiReceiptFallbackModal');
+            if (!fbModal) {
+                fbModal = document.createElement('div');
+                fbModal.id = 'skmDiReceiptFallbackModal';
+                fbModal.className = 'modal-overlay';
+                fbModal.style.zIndex = '10048';
+                fbModal.onclick = (e) => { if (e.target === fbModal) fbModal.style.display = 'none'; };
+                fbModal.innerHTML = `
+                    <div class="modal" style="max-width:420px; width:95%;">
+                        <div class="modal-header">
+                            <h2 id="skmDiFbRcTitle" style="font-size:16px;">🧾 វិក្កយបត្រ</h2>
+                            <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmDiReceiptFallbackModal').style.display='none'">✕</button>
+                        </div>
+                        <div class="modal-body" style="max-height:72vh; overflow-y:auto;">
+                            <div id="skmDiFbRcBody" style="background:#fff; color:#000; padding:12px; border-radius:10px;"></div>
+                        </div>
+                        <div class="modal-footer" style="justify-content:space-between;">
+                            <button type="button" class="btn btn-outline" onclick="document.getElementById('skmDiReceiptFallbackModal').style.display='none'">បិទ</button>
+                            <button type="button" id="skmDiFbPrintBtn" class="btn btn-success">🖨️ បោះពុម្ពវិក្កយបត្រ</button>
+                        </div>
+                    </div>`;
+                document.body.appendChild(fbModal);
+            }
+            document.getElementById('skmDiFbRcTitle').innerText = titleTxt;
+            document.getElementById('skmDiFbRcBody').innerHTML = htmlBody;
+            document.getElementById('skmDiFbPrintBtn').onclick = () => {
+                const pw = window.open('', '_blank', 'width=420,height=660');
+                if (pw) {
+                    pw.document.write(fullPrintDoc);
+                    pw.document.close();
+                    setTimeout(() => { try { pw.print(); } catch (e) {} }, 300);
+                } else {
+                    window.print();
+                }
+            };
+            fbModal.style.display = 'flex';
+            return;
+        }
+        w.document.write(fullPrintDoc);
         w.document.close();
         setTimeout(() => { try { w.print(); } catch (e) {} }, 350);
     }
@@ -1920,6 +2025,8 @@
         if (hasCashInput) diKickCashDrawer();
         diPrintCustomerTableReceipt(inv, false, { discUsd, svcPct, svcUsd, finalUsd, receivedUsd: totalRecUsd, changeUsd });
 
+        diClearSavedDraftForTable(tbName);
+        delete window._diPendingPaxByTable[tbName];
         window.diActiveTableName = '';
         const cName = document.getElementById('posCustomerName');
         if (cName) { cName.value = ''; cName.style.borderLeft = ''; }
@@ -1972,13 +2079,18 @@
     // UI RENDERER: ACTIVE TABLE PANEL INSIDE POS CART + POS RESTAURANT QUICK STRIP
     // -------------------------------------------------------------------------
     window.clearActiveDineInTable = function() {
+        if (window.diActiveTableName) {
+            diSaveDraftForTable(window.diActiveTableName);
+        }
         window.diActiveTableName = '';
         window.diActiveRoundTags = [];
         window.diDraftRoundNote = '';
+        window.cart = [];
         const cName = document.getElementById('posCustomerName');
         if (cName) { cName.value = ''; cName.style.borderLeft = ''; }
         const tSel = document.getElementById('posTableSelect');
         if (tSel) tSel.value = '';
+        if (typeof window.renderCart === 'function') window.renderCart();
         window.renderDineInCartPanel();
     };
 
@@ -2034,8 +2146,10 @@
         if (!window.isDineInOpenBillEnabled() || !window.diActiveTableName) {
             panel.style.display = 'none';
             if (actionBar) actionBar.style.display = 'none';
+            if (checkoutBtns) checkoutBtns.style.display = '';
             return;
         }
+        if (checkoutBtns) checkoutBtns.style.display = 'none';
 
         const cfg = diLoadCfg();
         const tbName = window.diActiveTableName;
@@ -2057,8 +2171,8 @@
                 </div>
                 <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
                     <b style="color:#fbbf24;">$${lt.toFixed(2)}</b>
-                    ${isDrinkTracked ? `<button type="button" title="សងភេសជ្ជៈមិនទាន់គាស់ (បូកស្តុកវិញ មិនព្រីន VOID)" onclick="window.returnUnopenedTableItem('${diEsc(openInv.id)}','${diEsc(it.uid || '')}',${idx})" style="background:rgba(56,189,248,0.18); color:#7dd3fc; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer;">🍺 សង</button>` : ''}
-                    <button type="button" title="លុបមុខចាស់ (ត្រូវមានលេខកូដ + ផ្ញើ VOID ទៅផ្ទះបាយ)" onclick="window.voidSentTableItem('${diEsc(openInv.id)}','${diEsc(it.uid || '')}',${idx})" style="background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid rgba(239,68,68,0.45); border-radius:6px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer;">✕</button>
+                    ${isDrinkTracked ? `<button type="button" title="សងភេសជ្ជៈមិនទាន់គាស់ (បូកស្តុកវិញ មិនព្រីន VOID)" onclick="window.returnUnopenedTableItem('${diEscJsAttr(openInv.id)}','${diEscJsAttr(it.uid || '')}',${idx})" style="background:rgba(56,189,248,0.18); color:#7dd3fc; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer;">🍺 សង</button>` : ''}
+                    <button type="button" title="លុបមុខចាស់ (ត្រូវមានលេខកូដ + ផ្ញើ VOID ទៅផ្ទះបាយ)" onclick="window.voidSentTableItem('${diEscJsAttr(openInv.id)}','${diEscJsAttr(it.uid || '')}',${idx})" style="background:rgba(239,68,68,0.2); color:#fca5a5; border:1px solid rgba(239,68,68,0.45); border-radius:6px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer;">✕</button>
                 </div>
             </div>`;
         }).join('') : `<div style="font-size:11.5px; color:#94a3b8; padding:4px 0;">🟢 តុទំនេរ — រើសមុខម្ហូបខាងឆ្វេង រួចចុច «👨‍🍳 បញ្ជូនទៅផ្ទះបាយ»</div>`;
@@ -2066,12 +2180,12 @@
         const quickTags = String(cfg.quickKitchenTags || '').split(',').map(s => s.trim()).filter(Boolean);
         const tagsHtml = quickTags.map(tg => {
             const active = window.diActiveRoundTags.includes(tg);
-            return `<button type="button" onclick="window.toggleDiKitchenTag('${diEsc(tg)}')" style="padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:800; cursor:pointer; border:1px solid ${active ? '#f59e0b' : 'rgba(148,163,184,0.3)'}; background:${active ? 'rgba(245,158,11,0.28)' : 'rgba(15,23,42,0.5)'}; color:${active ? '#fde047' : '#cbd5e1'};">${diEsc(tg)}</button>`;
+            return `<button type="button" onclick="window.toggleDiKitchenTag('${diEscJsAttr(tg)}')" style="padding:2px 7px; border-radius:999px; font-size:10.5px; font-weight:800; cursor:pointer; border:1px solid ${active ? '#f59e0b' : 'rgba(148,163,184,0.3)'}; background:${active ? 'rgba(245,158,11,0.28)' : 'rgba(15,23,42,0.5)'}; color:${active ? '#fde047' : '#cbd5e1'};">${diEsc(tg)}</button>`;
         }).join('');
 
         const extrasList = diParseExtrasList(cfg.quickExtrasList);
         const extrasHtml = extrasList.map(ex =>
-            `<button type="button" onclick="window.addQuickExtraToActiveTable('${diEsc(ex.name)}', ${ex.price})" style="padding:3px 7px; border-radius:8px; font-size:10.5px; font-weight:800; cursor:pointer; border:1px solid rgba(56,189,248,0.35); background:rgba(56,189,248,0.14); color:#e0f2fe;">${diEsc(ex.name)} $${ex.price.toFixed(2)}</button>`
+            `<button type="button" onclick="window.addQuickExtraToActiveTable('${diEscJsAttr(ex.name)}', ${ex.price})" style="padding:3px 7px; border-radius:8px; font-size:10.5px; font-weight:800; cursor:pointer; border:1px solid rgba(56,189,248,0.35); background:rgba(56,189,248,0.14); color:#e0f2fe;">${diEsc(ex.name)} $${ex.price.toFixed(2)}</button>`
         ).join('');
 
         panel.innerHTML = `
@@ -2131,18 +2245,27 @@
         const invArr = Array.isArray(window.inventory) ? window.inventory : [];
 
         grid.querySelectorAll('.skm-di-so-badge').forEach(b => b.remove());
-        if (!enabled) return;
+        if (!enabled) {
+            grid.querySelectorAll('[onclick*="addToCart"], .product-card, .pos-card, tr').forEach(c => { if (c.style.opacity === '0.52') c.style.opacity = ''; });
+            return;
+        }
 
         // Match cards by data-id or product name text
         const cards = grid.querySelectorAll('[onclick*="addToCart"], .product-card, .pos-card, tr');
         cards.forEach(card => {
             const oc = card.getAttribute('onclick') || card.querySelector('[onclick*="addToCart"]')?.getAttribute('onclick') || '';
-            const m = oc.match(/addToCart\(['"]?([^'")\s]+)['"]?\)/);
-            const pid = m ? m[1] : '';
-            let prod = pid ? invArr.find(p => p && String(p.id) === pid) : null;
+            const m = oc.match(/addToCart\(\s*['"]?([^'",)\s]+)['"]?\s*\)/);
+            const pid = card.getAttribute('data-id') || (m ? m[1] : '');
+            let prod = pid ? invArr.find(p => p && String(p.id) === String(pid)) : null;
             if (!prod) {
-                const txt = (card.textContent || '').trim();
-                prod = invArr.find(p => p && p.name && txt.includes(p.name));
+                const titleEl = card.querySelector('.product-name, .item-name, .card-title, .title, h3, h4, b, strong');
+                const titleTxt = titleEl ? titleEl.textContent.trim().toLowerCase() : '';
+                if (titleTxt) {
+                    prod = invArr.find(p => p && p.name && String(p.name).trim().toLowerCase() === titleTxt);
+                } else {
+                    const lines = String(card.innerText || card.textContent || '').split(/\r?\n/).map(s => s.trim().toLowerCase()).filter(Boolean);
+                    prod = invArr.find(p => p && p.name && lines.includes(String(p.name).trim().toLowerCase()));
+                }
             }
             if (!prod) return;
 
@@ -2169,9 +2292,12 @@
     }
 
     function diFilterUnlimitedFromLowStockTable() {
-        if (!window.isDineInOpenBillEnabled()) return;
         const tb = document.getElementById('lowStockTable');
         if (!tb) return;
+        if (!window.isDineInOpenBillEnabled()) {
+            tb.querySelectorAll('tr').forEach(tr => { if (tr.style.display === 'none') tr.style.display = ''; });
+            return;
+        }
         const invArr = Array.isArray(window.inventory) ? window.inventory : [];
         tb.querySelectorAll('tr').forEach(tr => {
             const firstCell = tr.querySelector('td');
@@ -2220,8 +2346,18 @@
         if (typeof window.selectFloorPlanTable === 'function' && !window.selectFloorPlanTable.__skmDiHooked) {
             const _origSelect = window.selectFloorPlanTable;
             window.selectFloorPlanTable = function(tbName) {
+                // Never select/close modal while Floor Plan is in Edit Mode!
+                if (window.__skmFpEditMode === true || document.getElementById('skmFpAddForm')?.style.display === 'flex') return;
                 if (!window.isDineInOpenBillEnabled()) return _origSelect.apply(this, arguments);
-                window.diActiveTableName = String(tbName || '').trim();
+                const prevTbl = String(window.diActiveTableName || '').trim();
+                const nextTbl = String(tbName || '').trim();
+                if (prevTbl && prevTbl !== nextTbl) {
+                    diSaveDraftForTable(prevTbl);
+                }
+                window.diActiveTableName = nextTbl;
+                if (prevTbl !== nextTbl) {
+                    diRestoreDraftForTable(nextTbl);
+                }
                 const cName = document.getElementById('posCustomerName');
                 const tSel = document.getElementById('posTableSelect');
                 if (tSel) {
@@ -2236,6 +2372,7 @@
                 const oldBanner = document.getElementById('skmTableUnpaidBanner');
                 if (oldBanner) oldBanner.style.display = 'none';
 
+                if (typeof window.renderCart === 'function') window.renderCart();
                 window.renderDineInCartPanel();
                 const openInv = diGetPrimaryOpenInvoice(tbName);
                 if (openInv) diToast(`🪑 បើកតុ "${tbName}" (កំពុងហូប $${Number(openInv.totalAmount || 0).toFixed(2)}) — រើសមុខថែម ឬចុចបិទតុ!`);
@@ -2320,6 +2457,7 @@
             const _origClr = window.clearCart;
             window.clearCart = function() {
                 if (window.isDineInOpenBillEnabled() && window.diActiveTableName) {
+                    diClearSavedDraftForTable(window.diActiveTableName);
                     window.cart = [];
                     if (typeof window.renderCart === 'function') window.renderCart();
                     window.renderDineInCartPanel();

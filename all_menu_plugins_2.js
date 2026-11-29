@@ -244,13 +244,15 @@
         try {
             const localSys = JSON.parse(localStorage.getItem(`ks2_${BRANCH_ID}_sys_settings`) || '{}');
             const sys = Object.assign({}, localSys, window.sysSettings || {});
-            const cloudIds = sys?.restaurantProCfg?.soldOutIds;
-            if (Array.isArray(cloudIds)) cloudIds.forEach(id => set.add(String(id)));
+            // Strictly OFF unless this branch has BOTH Floor Plan ON and Restaurant Open Bill explicitly ON!
+            if (sys?.proFeatures?.floorPlan !== true) return set;
             const localRest = JSON.parse(localStorage.getItem(`ks2_${BRANCH_ID}_dinein_restaurant_cfg_v2`) || '{}');
-            if (Array.isArray(localRest.soldOutIds) && (!cloudIds || (localRest._updatedAt || 0) > (sys?.restaurantProCfg?._updatedAt || 0))) {
-                set.clear();
-                localRest.soldOutIds.forEach(id => set.add(String(id)));
-            }
+            const mergedRest = Number(sys?.restaurantProCfg?._updatedAt || 0) >= Number(localRest._updatedAt || 0)
+                ? Object.assign({}, localRest, sys.restaurantProCfg || {})
+                : Object.assign({}, sys.restaurantProCfg || {}, localRest);
+            if (mergedRest.enabled !== true) return set;
+            const cloudIds = mergedRest.soldOutIds;
+            if (Array.isArray(cloudIds)) cloudIds.forEach(id => set.add(String(id)));
         } catch (e) {}
         return set;
     }
@@ -258,26 +260,39 @@
     function applyMenuSoldOutBadges() {
         const soldSet = getMenuSoldOutSet();
         document.querySelectorAll('.skm-m2-soldout-badge').forEach(b => b.remove());
+        document.querySelectorAll('[data-skm-soldout="1"]').forEach(c => {
+            c.removeAttribute('data-skm-soldout');
+            c.style.opacity = '';
+        });
         if (soldSet.size === 0) return;
 
         const invArr = Array.isArray(window.inventory) ? window.inventory : [];
-        const soldNames = new Set();
+        const soldNamesLower = new Set();
         invArr.forEach(p => {
-            if (p && soldSet.has(String(p.id)) && p.name) soldNames.add(String(p.name).trim());
+            if (p && soldSet.has(String(p.id)) && p.name) soldNamesLower.add(String(p.name).trim().toLowerCase());
         });
 
         const grid = document.getElementById('menuGrid') || document.getElementById('productGrid') || document.getElementById('menuContainer') || document.body;
         const cards = grid.querySelectorAll('.card, .menu-card, .product-card, .item-card, [onclick*="openDetail"], [onclick*="addToCart"], [onclick*="openProduct"]');
         cards.forEach(card => {
+            const dataId = card.getAttribute('data-id') || card.getAttribute('data-product-id') || '';
             const oc = card.getAttribute('onclick') || '';
             let matchedId = '';
-            const m = oc.match(/\(\s*['"]?([^'",)\s]+)['"]?\s*\)/);
-            if (m && soldSet.has(String(m[1]))) matchedId = String(m[1]);
-
-            if (!matchedId && soldNames.size > 0) {
-                const txt = (card.textContent || '').trim();
-                for (const nm of soldNames) {
-                    if (nm && txt.includes(nm)) { matchedId = nm; break; }
+            if (dataId && soldSet.has(String(dataId))) matchedId = String(dataId);
+            if (!matchedId) {
+                const m = oc.match(/\(\s*['"]?([^'",)\s]+)['"]?\s*\)/);
+                if (m && soldSet.has(String(m[1]))) matchedId = String(m[1]);
+            }
+            if (!matchedId && soldNamesLower.size > 0) {
+                const titleEl = card.querySelector('.item-name, .product-name, .card-title, .title, h3, h4, b, strong');
+                const titleLower = titleEl ? titleEl.textContent.trim().toLowerCase() : '';
+                if (titleLower && soldNamesLower.has(titleLower)) {
+                    matchedId = titleLower;
+                } else {
+                    const lines = String(card.innerText || card.textContent || '').split(/\r?\n/).map(s => s.trim().toLowerCase()).filter(Boolean);
+                    for (const ln of lines) {
+                        if (soldNamesLower.has(ln)) { matchedId = ln; break; }
+                    }
                 }
             }
             if (!matchedId) return;
