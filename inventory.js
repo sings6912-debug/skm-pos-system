@@ -1,6 +1,19 @@
 window.SKM_IMG_FALLBACK = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect fill='%231e293b' width='120' height='120' rx='12'/%3E%3Ctext x='50%25' y='52%25' dominant-baseline='middle' text-anchor='middle' fill='%2394a3b8' font-family='sans-serif' font-size='13' font-weight='bold'%3ENo Image%3C/text%3E%3C/svg%3E";
 
-function skmCanvasToBestBlob(canvas, quality = 0.78) {
+window.skmDeleteOldCloudImage = function(imgUrl) {
+    try {
+        if (!imgUrl || typeof imgUrl !== 'string' || !window.supabaseClient || !navigator.onLine) return;
+        const marker = '/storage/v1/object/public/shop_assets/';
+        const idx = imgUrl.indexOf(marker);
+        if (idx === -1) return;
+        const filePath = decodeURIComponent(imgUrl.slice(idx + marker.length).split('?')[0]);
+        if (filePath && filePath.startsWith('products/')) {
+            window.supabaseClient.storage.from('shop_assets').remove([filePath]).catch(() => {});
+        }
+    } catch (e) {}
+};
+
+function skmCanvasToBestBlob(canvas, quality = 0.72) {
     return new Promise((resolve) => {
         canvas.toBlob((blob) => {
             if (blob && blob.type === 'image/webp') return resolve({ blob, mime: 'image/webp', ext: 'webp' });
@@ -327,7 +340,9 @@ window.handleImage = function(e) {
     reader.onload = (ev) => { 
         const img = new Image(); 
         img.onload = async () => { 
-            const canvas = document.createElement('canvas'); const max = 600; let w = img.width, h = img.height; 
+            const canvas = document.createElement('canvas');
+            const max = (window.sysSettings?.proFeatures?.mobileSpeedSuite === true) ? 360 : 480;
+            let w = img.width, h = img.height; 
             if(w>h) { if(w>max) { h = Math.round(h * (max/w)); w = max; } } else { if(h>max) { w = Math.round(w * (max/h)); h = max; } } 
             canvas.width = w; canvas.height = h; 
             const ctx = canvas.getContext('2d'); 
@@ -338,10 +353,10 @@ window.handleImage = function(e) {
             if (window.supabaseClient && navigator.onLine) {
                 try {
                     const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
-                    const { blob, mime, ext } = await skmCanvasToBestBlob(canvas, 0.78);
+                    const { blob, mime, ext } = await skmCanvasToBestBlob(canvas, 0.68);
                     if (blob) {
                         const filePath = `products/${branchId}_${Date.now()}_${Math.random().toString(36).slice(2,7)}.${ext}`;
-                        const { error } = await window.supabaseClient.storage.from('shop_assets').upload(filePath, blob, { contentType: mime, upsert: true });
+                        const { error } = await window.supabaseClient.storage.from('shop_assets').upload(filePath, blob, { contentType: mime, cacheControl: '31536000', upsert: true });
                         if (!error) {
                             const { data } = window.supabaseClient.storage.from('shop_assets').getPublicUrl(filePath);
                             if (data && data.publicUrl) finalImgUrl = data.publicUrl;
@@ -402,8 +417,14 @@ window.saveProduct = async function() {
     }
     
     if(id) { 
-        const idx = window.inventory.findIndex(p => p && p.id === id); 
-        if(idx !== -1) window.inventory[idx] = data; 
+        const idx = window.inventory.findIndex(p => p && String(p.id) === String(id)); 
+        if(idx !== -1) {
+            const oldImg = window.inventory[idx]?.image || '';
+            if (oldImg && oldImg !== data.image && typeof window.skmDeleteOldCloudImage === 'function') {
+                window.skmDeleteOldCloudImage(oldImg);
+            }
+            window.inventory[idx] = data;
+        }
         window.logAction('update', data.name, 0, 'កែប្រែព័ត៌មាន', window.activeUser); 
     } else { 
         window.inventory.push(data); 
@@ -513,8 +534,13 @@ window.deleteProduct = function(id) {
                 localStorage.setItem('deleted_products_tracker', JSON.stringify(deletedProds));
             }
 
-            const idx = window.inventory.findIndex(i => i && i.id === id);
-            if (idx !== -1) window.inventory.splice(idx, 1);
+            const idx = window.inventory.findIndex(i => i && String(i.id) === String(id));
+            if (idx !== -1) {
+                if (window.inventory[idx]?.image && typeof window.skmDeleteOldCloudImage === 'function') {
+                    window.skmDeleteOldCloudImage(window.inventory[idx].image);
+                }
+                window.inventory.splice(idx, 1);
+            }
             
             window.logAction('update', p.name, 0, 'លុបចេញពីប្រព័ន្ធ', window.activeUser); 
             

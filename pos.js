@@ -159,7 +159,7 @@ window.renderPOSProducts = function() {
         
         if (search) availableItems = availableItems.filter(p => {
             if(!p) return false;
-            return (p.name?String(p.name).toLowerCase():'').includes(search) || (p.customId?String(p.customId).toLowerCase():'').includes(search) || (p.desc?String(p.desc).toLowerCase():'').includes(search) || (p.id?String(p.id).toLowerCase():'').includes(search);
+            return (p.name?String(p.name).toLowerCase():'').includes(search) || (p.customId?String(p.customId).toLowerCase():'').includes(search) || (p.desc?String(p.desc).toLowerCase():'').includes(search) || (p.id?String(p.id).toLowerCase():'').includes(search) || (typeof window.phMatchesGenericSearch === 'function' && window.phMatchesGenericSearch(p, search));
         });
         if (posCat !== 'all') availableItems = availableItems.filter(p => p && p.category === posCat);
 
@@ -272,9 +272,15 @@ window.addToCart = function(id) {
 };
 
 window.getCartItemUnitPricing = function(c) {
+    if (c && c.isFoc === true) {
+        return { origUsd: 0, pRiel: 0, baseUsd: 0, modExtra: 0, beforeDiscUsd: 0, discUsd: 0, finalUnitUsd: 0 };
+    }
     const rate = window.cartRate || 4000;
-    const origProd = c.isCombo ? null : (window.inventory || []).find(i => i && String(i.id) === String(c.id));
-    const origUsd = origProd ? (parseFloat(origProd.price) || 0) : (parseFloat(c.price) || 0);
+    const isCustomPriced = Boolean(c.isCombo || c.isDosePack || c.skmMultiUnit || (c.phOverridePrice != null && !isNaN(parseFloat(c.phOverridePrice))));
+    const origProd = isCustomPriced ? null : (window.inventory || []).find(i => i && String(i.id) === String(c.id));
+    const origUsd = (c.phOverridePrice != null && !isNaN(parseFloat(c.phOverridePrice)))
+        ? parseFloat(c.phOverridePrice)
+        : (origProd ? (parseFloat(origProd.price) || 0) : (parseFloat(c.price) || 0));
     const pRiel = parseFloat(c.riel) || 0;
     const baseUsd = origUsd > 0 ? origUsd : (pRiel > 0 ? (pRiel / rate) : (parseFloat(c.price) || 0));
     const modExtra = parseFloat(c.modifierExtra) || 0;
@@ -307,10 +313,14 @@ window.updateCartQty = function(id, change) {
     if(change > 0 && typeof window.playBeep === 'function') window.playBeep(); 
     const cItem = (window.cart || []).find(c => c && String(c.id) === String(id)); 
     if (!cItem) return;
-    const p = cItem.isCombo ? null : (window.inventory || []).find(i => i && String(i.id) === String(id)); 
-    if (!cItem.isCombo && !p) return;
-    const isUnlimited = !cItem.isCombo && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
-    let stockQty = cItem.isCombo ? getComboMaxAvailableSets(cItem) : (isUnlimited ? 999999 : (parseInt(p.qty) || 0)); 
+    const isSpecialPack = Boolean(cItem.isCombo || cItem.isDosePack || cItem.skmMultiUnit);
+    const lookupId = cItem.isFoc && cItem.focBaseId ? cItem.focBaseId : id;
+    const p = isSpecialPack ? null : (window.inventory || []).find(i => i && String(i.id) === String(lookupId)); 
+    if (!isSpecialPack && !p) return;
+    const isUnlimited = !isSpecialPack && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
+    let stockQty = cItem.isCombo
+        ? getComboMaxAvailableSets(cItem)
+        : (cItem.isDosePack ? 9999 : (cItem.skmMultiUnit ? Math.max(1, parseInt(cItem.qty) || 999) : (isUnlimited ? 999999 : (parseInt(p.qty) || 0)))); 
     cItem.cartQty += change; 
     
     if(!isUnlimited && cItem.cartQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
@@ -335,10 +345,14 @@ window.setCartQtyManually = function(id, val) {
     } else {
         const cItem = (window.cart || []).find(c => c && String(c.id) === String(id)); 
         if (!cItem) return;
-        const p = cItem.isCombo ? null : (window.inventory || []).find(i => i && String(i.id) === String(id)); 
-        if(!cItem.isCombo && !p) return;
-        const isUnlimited = !cItem.isCombo && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
-        let stockQty = cItem.isCombo ? getComboMaxAvailableSets(cItem) : (isUnlimited ? 999999 : (parseInt(p.qty) || 0));
+        const isSpecialPack = Boolean(cItem.isCombo || cItem.isDosePack || cItem.skmMultiUnit);
+        const lookupId = cItem.isFoc && cItem.focBaseId ? cItem.focBaseId : id;
+        const p = isSpecialPack ? null : (window.inventory || []).find(i => i && String(i.id) === String(lookupId)); 
+        if(!isSpecialPack && !p) return;
+        const isUnlimited = !isSpecialPack && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
+        let stockQty = cItem.isCombo
+            ? getComboMaxAvailableSets(cItem)
+            : (cItem.isDosePack ? 9999 : (cItem.skmMultiUnit ? Math.max(1, parseInt(cItem.qty) || 999) : (isUnlimited ? 999999 : (parseInt(p.qty) || 0))));
         
         if(!isUnlimited && newQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
             cItem.cartQty = stockQty; 
@@ -402,6 +416,12 @@ window.renderCart = function() {
             if (pfAdv.serialImei && !c.isCombo) {
                 const hasSn = Boolean(c.serialNo);
                 advItemBtns += `<button type="button" onclick="window.openCartImeiModal && window.openCartImeiModal('${window.escapeJsAttr(c.id)}')" title="បញ្ចូល / ស្កេន Serial ឬ IMEI" style="border:1px solid ${hasSn ? 'var(--success)' : 'var(--border)'}; background:${hasSn ? 'rgba(16,185,129,0.16)' : 'transparent'}; color:${hasSn ? 'var(--success)' : 'var(--text-muted)'}; border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">🔢${hasSn ? '✓' : 'IMEI'}</button>`;
+            }
+            if (pfAdv.pharmacyPro === true) {
+                if (!c.isFoc && !c.isDosePack && !c.isCombo && !c.skmMultiUnit) {
+                    advItemBtns += `<button type="button" onclick="window.addPhFocBonusForItem && window.addPhFocBonusForItem('${window.escapeJsAttr(c.id)}')" title="ថែមហ្វ្រីបោះដុំ (FOC $0)" style="border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.12); color:#10b981; border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">🎁FOC</button>`;
+                }
+                advItemBtns += `<button type="button" onclick="window.openPhDosageLabelModal && window.openPhDosageLabelModal('${window.escapeJsAttr(c.id)}')" title="ព្រីនស្លាករបៀបលេបថ្នាំ" style="border:1px solid rgba(56,189,248,0.45); background:rgba(56,189,248,0.12); color:#38bdf8; border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">🏷️លេប</button>`;
             }
 
             finalCartHtml += `<div class="cart-item"><img src="${c.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width: 40px; height: 40px; border-radius: 6px; object-fit: cover; margin-right: 10px; border: 1px solid var(--border);"><div style="flex:1;"><div style="font-weight:bold; font-size:var(--fs-14); margin-bottom:2px; line-height: 1.2; color: var(--text-main);">${safeName}</div><div style="color:var(--success); font-size:var(--fs-12); display:flex; align-items:center; flex-wrap:wrap; gap:2px;">${priceDisplay} <small style="color:var(--text-muted);">/ ${safeUnit}</small>${advItemBtns}</div></div><div style="display:flex; align-items:center; gap:4px; background:var(--bg-dark); padding:2px; border-radius:6px; border:1px solid var(--border);"><button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', -1)" style="width:20px; height:20px; font-size:var(--fs-14);"> - </button><input type="number" class="cart-qty-input" value="${c.cartQty}" onchange="window.setCartQtyManually('${window.escapeJsAttr(c.id)}', this.value)" style="width: 35px; height:22px; text-align: center; background: transparent; border: none; font-weight: bold; color: var(--text-main); outline:none; font-size: var(--fs-13);"><button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', 1)" style="width:20px; height:20px; font-size:var(--fs-14);"> + </button></div><div style="width:70px; text-align:right; font-weight:bold; font-size:var(--fs-14); margin-left: 10px; color: var(--text-main);">${totalDisplay}</div></div>`;
@@ -647,6 +667,12 @@ window.getActiveReceiptConfig = function() {
 };
 
 window.executePrint = function(htmlContent, customTitle = 'Print Receipt') {
+    // 🔵 Direct Web Bluetooth ESC/POS Reprint (when connected & enabled)
+    if (window.SKMWebBtPrinter && window.SKMWebBtPrinter.isEnabled() && window.SKMWebBtPrinter.isConnected() && !window.__skmBypassWebBtOnce) {
+        window.SKMWebBtPrinter.printHtml(htmlContent, { title: customTitle, isPaid: false });
+        return;
+    }
+    window.__skmBypassWebBtOnce = false;
     const cfg = window.getActiveReceiptConfig();
     const isLarge = cfg.paperMm >= 150 || cfg.mode === 'A4';
     const winFeatures = isLarge ? 'width=850,height=900' : 'width=380,height=650';
@@ -802,7 +828,26 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
             printerJobs[routeId].push(c);
         }
 
-        if (c.isCombo && Array.isArray(c.comboItems)) {
+        if (c.isDosePack && Array.isArray(c.doseItems)) {
+            if (status !== 'preorder') {
+                c.doseItems.forEach(comp => {
+                    const cIdx = (window.inventory || []).findIndex(p => p && String(p.id) === String(comp.id));
+                    const dQty = (parseInt(comp.qty) || 1) * (parseInt(c.cartQty) || 1);
+                    if (cIdx !== -1) {
+                        window.inventory[cIdx].qty = Math.max(0, (parseFloat(window.inventory[cIdx].qty) || 0) - dQty);
+                        stockDeductionsList.push({ id: window.inventory[cIdx].id, qty: dQty });
+                    }
+                });
+            }
+            if (typeof window.logAction === 'function') window.logAction('sale', c.name, c.cartQty, 'លក់កញ្ចប់ថ្នាំផ្សំ (កាត់គ្រឿងផ្សំអូតូ)', window.activeUser);
+        } else if (c.isFoc && c.focBaseId) {
+            const fIdx = (window.inventory || []).findIndex(p => p && String(p.id) === String(c.focBaseId));
+            if (status !== 'preorder' && fIdx !== -1) {
+                window.inventory[fIdx].qty = Math.max(0, (parseFloat(window.inventory[fIdx].qty) || 0) - c.cartQty);
+                stockDeductionsList.push({ id: window.inventory[fIdx].id, qty: parseInt(c.cartQty) || 1 });
+            }
+            if (typeof window.logAction === 'function') window.logAction('sale', c.name, c.cartQty, 'ថែមហ្វ្រីបោះដុំ FOC ($0)', window.activeUser);
+        } else if (c.isCombo && Array.isArray(c.comboItems)) {
             if (status !== 'preorder') {
                 c.comboItems.forEach(comp => {
                     const cIdx = (window.inventory || []).findIndex(p => p && String(p.id) === String(comp.id));
@@ -833,7 +878,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         
         let safeItemName = window.escapeHTML(c.name);
         let safeItemUnit = window.escapeHTML(c.unit) || '';
-        const snHtml = c.serialNo ? `<div style="font-size:10px; font-family:monospace; color:#333; margin-top:1px;">S/N: ${window.escapeHTML(c.serialNo)}</div>` : '';
+        const snHtml = (c.serialNo ? `<div style="font-size:10px; font-family:monospace; color:#333; margin-top:1px;">S/N: ${window.escapeHTML(c.serialNo)}</div>` : '') + (c.phBatchLabel ? `<div style="font-size:10px; color:#333; margin-top:1px;">Lot/EXP: ${window.escapeHTML(c.phBatchLabel)}</div>` : '');
         receiptHTML += `<tr><td colspan="3" style="padding-top: 4px; font-weight:bold; font-size: 12px;">${index + 1}. ${safeItemName}${snHtml}</td></tr><tr><td style="padding-bottom: 4px; font-size: 11px;">${uPriceStr}</td><td style="text-align:center; padding-bottom: 4px; font-size: 11px;">${c.cartQty} ${safeItemUnit}</td><td style="text-align:right; font-weight:bold; padding-bottom: 4px;">${lineStr}</td></tr>`;
     });
     receiptHTML += `</tbody></table><div class="print-dashed-line"></div>`;
@@ -848,10 +893,13 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         ? (window.currentPosOrderMode === 'takeaway' ? '[🛍️ Takeaway]' : (window.currentPosOrderMode === 'delivery' ? '[🛵 Delivery]' : '[🍽️ Dine-In]'))
         : '';
     const deliveryFeeApplied = (orderModeEnabled && window.currentPosOrderMode === 'delivery') ? (parseFloat(window.currentDeliveryFeeUsd) || 0) : 0;
+    const payMeta = (status === 'paid' && window.__skmPendingPaymentMeta) ? window.__skmPendingPaymentMeta : null;
+    window.__skmPendingPaymentMeta = null;
     const noteParts = [];
     if (orderModeLabel) noteParts.push(orderModeLabel);
     if (selectedTable && selectedTable !== finalCustomerName) noteParts.push(`[${selectedTable}]`);
     if (deliveryFeeApplied > 0) noteParts.push(`[Delivery Fee: $${deliveryFeeApplied.toFixed(2)}]`);
+    if (payMeta && payMeta.method && payMeta.method !== 'cash') noteParts.push(`[${payMeta.label}]`);
     const invoiceNote = noteParts.join(' ');
 
     const newInvoice = { 
@@ -865,6 +913,8 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         phone: custPhoneInput, 
         customerPhone: custPhoneInput,
         note: invoiceNote,
+        paymentMethod: payMeta ? payMeta.method : (status === 'paid' ? 'cash' : status),
+        paymentBreakdown: payMeta ? payMeta.breakdown : null,
         items: normalizedCartItems, 
         rate: window.cartRate, 
         totalAmount: window.cartFinalUsd, 
@@ -899,6 +949,9 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     receiptHTML += `<tr><td style="font-weight:bold; font-size:14px; padding-top:4px;">សរុបប្រាក់:</td><td style="text-align:right; font-weight:bold; font-size:14px; padding-top:4px;">${window.fMoney(window.cartFinalUsd)}</td></tr>`;
     if(window.cartFinalRiel > 0) receiptHTML += `<tr><td></td><td style="text-align:right; font-weight:bold; font-size:14px;">${Math.round(window.cartFinalRiel).toLocaleString()} ៛</td></tr>`;
     
+    if (payMeta && payMeta.label && payMeta.method !== 'cash') {
+        receiptHTML += `<tr><td style="padding-top:4px; font-size:11.5px;">វិធីទូទាត់:</td><td style="text-align:right; padding-top:4px; font-size:11.5px; font-weight:bold;">${window.escapeHTML(payMeta.label)}</td></tr>`;
+    }
     if(status === 'paid' && (rUsd > 0 || rRiel > 0)) { 
         let rStr = []; if(rUsd > 0) rStr.push(window.fMoney(rUsd)); if(rRiel > 0) rStr.push(rRiel.toLocaleString() + '៛'); 
         receiptHTML += `<tr><td style="padding-top:6px; font-size:12px;">ប្រាក់ទទួល:</td><td style="text-align:right; padding-top:6px; font-size:12px;">${rStr.join(' | ')}</td></tr>`; 
@@ -1259,6 +1312,27 @@ window.dispatchSilentOrBrowserPrint = async function(order, printerJobs, fallbac
             window.SKMAndroidBridge.printHtml(fallbackHTML, docTitle || 'Receipt');
             return;
         } catch (e) { console.warn('SKMAndroidBridge error:', e); }
+    }
+
+    // 1.5 Direct Web Bluetooth ESC/POS Printer Mode (Chrome Android 58mm / 80mm)
+    if (window.SKMWebBtPrinter && window.SKMWebBtPrinter.isEnabled() && (mode === 'web_bluetooth' || window.SKMWebBtPrinter.isConnected())) {
+        try {
+            let btPlain = '';
+            try { btPlain = window.buildPlainReceiptText ? window.buildPlainReceiptText(order, '') : ''; } catch (_) {}
+            const btOk = await window.SKMWebBtPrinter.printHtml(fallbackHTML, {
+                isPaid: order && order.status === 'paid',
+                plainText: btPlain,
+                title: docTitle || 'SKM Receipt'
+            });
+            if (btOk) return;
+            if (mode === 'web_bluetooth') {
+                // Not connected yet: open Bluetooth connect modal instead of unwanted browser dialog
+                window.SKMWebBtPrinter.openModal();
+                return;
+            }
+        } catch (btErr) {
+            console.warn('Web Bluetooth print fallback:', btErr);
+        }
     }
 
     // 2. Android App / RawBT Silent Thermal Printer Mode

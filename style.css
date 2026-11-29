@@ -521,3 +521,294 @@ body * { visibility: hidden; }
 
 
 }
+
+/* ==========================================================================
+11. APP-LIKE UI POLISH, TABLET/MOBILE POS GRID & v11 SUITE HARMONY
+========================================================================== */
+
+/* Smooth native-app touch feel & scrollbars */
+html, body {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* POS Search Row: keep #posSearch + Live Scan + View Toggle on ONE clean line */
+#tab-pos #posSearch {
+    min-width: 0 !important;
+    flex: 1 1 120px !important;
+}
+#skmMsPosScanBtn {
+    border-radius: 10px !important;
+    font-weight: 800 !important;
+    box-shadow: 0 3px 10px rgba(16, 185, 129, 0.25);
+}
+
+/* POS Advanced / Pharmacy / Bluetooth Action Bar: sleek single-line horizontal pills on touch screens */
+#skmPosAdvancedBar {
+    align-items: center !important;
+    padding: 2px 0 6px !important;
+    margin-bottom: 6px !important;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+}
+#skmPosAdvancedBar::-webkit-scrollbar {
+    display: none;
+}
+#skmPosAdvancedBar .btn {
+    border-radius: 999px !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.1px;
+    padding: 6px 12px !important;
+    font-size: 12px !important;
+}
+
+/* Crisp App-Like POS Product Cards */
+.pos-item {
+    border-radius: 14px;
+    padding: 8px;
+    gap: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    transition: transform 0.12s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+.pos-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.16);
+}
+.pos-item:active {
+    transform: scale(0.96);
+}
+.pos-item-img-container {
+    border-radius: 11px;
+    padding: 6px;
+}
+/* 0KB Color Tile SVGs fill card frame cleanly without inner gap */
+.pos-item-img-container img[src^="data:image/svg+xml"] {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: cover !important;
+    border-radius: 9px;
+}
+/* Make selected-in-cart quantity badge pop clearly (Loyverse / Grab style) */
+.pos-add-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 18px;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.22);
+}
+.pos-add-btn.added {
+    background: var(--primary) !important;
+    color: #ffffff !important;
+    font-size: 13px !important;
+    font-weight: 900 !important;
+    box-shadow: 0 3px 12px rgba(16, 185, 129, 0.42);
+}
+.pos-item-price {
+    font-size: 15px;
+    font-weight: 900;
+    color: var(--primary);
+}
+.pos-item-name {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--text-main);
+    line-height: 1.32;
+}
+
+/* Compact Loyverse-Style Tablet & Mobile Grid Mode (toggled via "⊞ កាតតូច") */
+body.skm-compact-pos-grid .pos-products {
+    grid-template-columns: repeat(auto-fill, minmax(122px, 1fr)) !important;
+    gap: 8px !important;
+}
+body.skm-compact-pos-grid .pos-item {
+    padding: 6px !important;
+    border-radius: 12px !important;
+    gap: 5px !important;
+}
+body.skm-compact-pos-grid .pos-item-img-container {
+    height: auto !important;
+    aspect-ratio: 1 / 1 !important;
+    padding: 2px !important;
+    border-radius: 9px !important;
+}
+body.skm-compact-pos-grid .pos-item-img-container img {
+    object-fit: cover !important;
+    border-radius: 8px;
+}
+body.skm-compact-pos-grid .pos-add-btn {
+    width: 26px !important;
+    height: 26px !important;
+    bottom: 5px !important;
+    right: 5px !important;
+    font-size: 14px !important;
+}
+body.skm-compact-pos-grid .pos-item-price {
+    font-size: 13px !important;
+}
+body.skm-compact-pos-grid .pos-item-name {
+    font-size: 11.5px !important;
+    line-height: 1.22 !important;
+}
+
+/* Checkout Glass Modal: never clip on mobile/tablet when QR + Payment Methods + Split are open */
+#checkoutModal .skm-checkout-glass {
+    max-height: 92dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 20px 18px;
+}
+:root.light-theme #checkoutModal .skm-checkout-glass {
+    background: rgba(255, 255, 255, 0.98) !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+:root.light-theme .skm-ms-box {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+:root.light-theme .skm-ms-pay-btn {
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+:root.light-theme .skm-ms-kpi {
+    background: #f8fafc !important;
+    border-color: #e2e8f0 !important;
+}
+:root.light-theme .skm-ms-tbl th {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+}
+:root.light-theme #skmPhTierBar {
+    background: rgba(16, 185, 129, 0.08) !important;
+}
+
+/* Cart Item Clean Spacing */
+.cart-item {
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+}
+
+/* ==========================================================================
+   TABLET & IPAD OPTIMIZATION (769px – 1180px)
+========================================================================== */
+@media (min-width: 769px) and (max-width: 1180px) {
+    .pos-container {
+        gap: 12px;
+    }
+    .pos-cart {
+        flex: 0 0 315px;
+        width: 315px;
+    }
+    .pos-products {
+        grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+        gap: 10px;
+    }
+    body.skm-compact-pos-grid .pos-products {
+        grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)) !important;
+        gap: 7px !important;
+    }
+}
+
+/* ==========================================================================
+   SMARTPHONE & SMALL TABLET APP-LIKE EXPERIENCE (<= 768px)
+========================================================================== */
+@media (max-width: 768px) {
+    /* Single-line smooth horizontal scroll for POS feature pills (no vertical screen clutter) */
+    #skmPosAdvancedBar {
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        justify-content: flex-start !important;
+        padding-bottom: 6px !important;
+    }
+    #skmPosAdvancedBar > span {
+        flex-wrap: nowrap !important;
+        flex-shrink: 0 !important;
+    }
+
+    /* 3 crisp columns on wide phones / small tablets (541px - 768px) */
+    .pos-products {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 9px;
+        padding-right: 0;
+        padding-bottom: 115px;
+    }
+
+    /* Native Bottom Sheet Cart Drawer with Gesture Handle & Safe-Area Inset */
+    .pos-cart {
+        border-radius: 22px 22px 0 0;
+        border-bottom: none;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.38);
+    }
+    .cart-header {
+        position: relative;
+        padding: 16px 16px 10px;
+    }
+    .cart-header::before {
+        content: '';
+        position: absolute;
+        top: 6px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 40px;
+        height: 4px;
+        border-radius: 999px;
+        background: var(--border);
+        opacity: 0.85;
+    }
+    .pos-cart.open .cart-items {
+        max-height: 35dvh;
+    }
+    .pos-cart.open #cartSummaryBody {
+        max-height: 44dvh;
+        padding: 12px 14px calc(18px + env(safe-area-inset-bottom, 0px));
+    }
+
+    /* Keep Checkout Modal crisp & reachable on small screens */
+    #checkoutModal .skm-checkout-glass {
+        width: 97% !important;
+        padding: 16px 14px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+        border-radius: 20px !important;
+    }
+    #checkoutTotalDisplay {
+        font-size: 28px !important;
+        margin-bottom: 10px !important;
+    }
+    #checkoutQrImage {
+        width: 120px !important;
+        height: 120px !important;
+    }
+}
+
+/* Narrow Smartphones (<= 540px — Xiaomi 14T Pro, iPhone, Samsung) */
+@media (max-width: 540px) {
+    /* Guaranteed 2 neat columns (never collapses to 1 giant column!) */
+    .pos-products {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+    }
+    /* In Compact Mode: 3 neat columns on smartphones */
+    body.skm-compact-pos-grid .pos-products {
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+    }
+    .pos-item {
+        padding: 7px;
+        border-radius: 12px;
+    }
+    .pos-item-price {
+        font-size: 14px;
+    }
+    .pos-item-name {
+        font-size: 12px;
+    }
+    #skmMsPosScanBtn {
+        padding: 0 10px !important;
+        font-size: 12px !important;
+    }
+    .pos-tab {
+        padding: 7px 14px;
+        font-size: 12.5px;
+    }
+}

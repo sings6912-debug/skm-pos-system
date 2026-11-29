@@ -1,0 +1,1356 @@
+/**
+ * ============================================================================
+ * SKM INTEGRATE POS — MOBILE SPEED SUITE v11.1
+ * File: pos_mobile_speed_suite.js (Root Folder — alongside pos_pharmacy_pro.js)
+ * STRICT DEFAULT OFF FOR ALL BRANCHES!
+ * Single Source of Truth: Admin Settings -> Tab 9 -> 9.1 `proFeatures.mobileSpeedSuite === true`
+ * Zero DOM changes & Zero Supabase Egress when OFF.
+ *
+ * 4 High-Speed Mobile & Back-Office Modules (+ Loyverse 1-Click Migrator):
+ *   [1] 📷 Live Camera Barcode Scanner (Continuous Mode, Flash/Torch, Front/Rear, Auto-Create New Product)
+ *   [2] 📸 Instant 1:1 Live Camera Photo (~12KB WebP 360px, 1-Yr Cache) + Rapid Batch Photo + 0KB Color Tile
+ *   [3] 💵 Smart Checkout Tender + Payment Methods + Split Payment (Cash / ABA / ACLEDA / Card / Split)
+ *   [4] 📊 Back-Office Reports (Inventory Valuation, Sales by Payment / Category / Employee) + 📥 Import Loyverse CSV
+ * ============================================================================
+ */
+(function () {
+    'use strict';
+    if (window.__SKM_MOBILE_SPEED_READY__) return;
+    window.__SKM_MOBILE_SPEED_READY__ = true;
+
+    const getBranch = () => (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
+    const getPF = () => (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
+    const isMgrOrAdmin = () => {
+        const r = String(window.currentRole || window.activeUser?.role || '').toLowerCase();
+        return r === 'admin' || r === 'manager';
+    };
+
+    window.isMobileSpeedEnabled = function () {
+        return getPF().mobileSpeedSuite === true;
+    };
+
+    const msEsc = (s) => String(s == null ? '' : s)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const msEscJs = (s) => msEsc(String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r?\n/g, ' '));
+    const msToast = (msg, err = false) => {
+        if (typeof window.showToast === 'function') window.showToast(msg, Boolean(err));
+        else if (typeof window.ksMsg === 'function') window.ksMsg(msg, err ? 'បរាជ័យ' : 'ជូនដំណឹង');
+    };
+
+    // Inject lightweight self-contained CSS (safe even before style.css is updated)
+    function ensureMsStyles() {
+        if (document.getElementById('skmMsStyles')) return;
+        const st = document.createElement('style');
+        st.id = 'skmMsStyles';
+        st.textContent = `
+            .skm-ms-modal-bg { display:none; position:fixed; inset:0; z-index:100120; background:rgba(2,6,23,0.82); backdrop-filter:blur(6px); justify-content:center; align-items:center; padding:12px; font-family:'Kantumruy Pro','Battambang','Nunito',sans-serif; }
+            .skm-ms-modal-bg.open { display:flex; }
+            .skm-ms-box { background:var(--bg-card,#0f172a); color:var(--text-main,#f8fafc); width:100%; max-width:520px; max-height:92vh; border-radius:20px; border:1px solid var(--border,rgba(148,163,184,0.28)); box-shadow:0 28px 65px rgba(0,0,0,0.55); display:flex; flex-direction:column; overflow:hidden; }
+            .skm-ms-box.wide { max-width:960px; }
+            .skm-ms-head { padding:13px 18px; display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid var(--border,rgba(148,163,184,0.2)); background:rgba(16,185,129,0.08); }
+            .skm-ms-body { padding:14px 18px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:10px; }
+            .skm-ms-stage { position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:14px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+            .skm-ms-stage.square { aspect-ratio:1/1; max-width:340px; margin:0 auto; }
+            .skm-ms-stage video { width:100%; height:100%; object-fit:cover; }
+            .skm-ms-reticle { position:absolute; width:78%; height:44%; border:2.5px solid #10b981; border-radius:12px; box-shadow:0 0 0 9999px rgba(0,0,0,0.38); pointer-events:none; }
+            .skm-ms-reticle::after { content:''; position:absolute; left:4%; right:4%; top:50%; height:2px; background:rgba(239,68,68,0.85); box-shadow:0 0 8px #ef4444; }
+            .skm-ms-square-guide { position:absolute; inset:10%; border:2px dashed rgba(255,255,255,0.85); border-radius:14px; box-shadow:0 0 0 9999px rgba(0,0,0,0.35); pointer-events:none; }
+            .skm-ms-pill-row { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
+            .skm-ms-pay-btn { flex:1; min-width:74px; padding:8px 6px; border-radius:10px; border:1.5px solid var(--border,rgba(148,163,184,0.35)); background:var(--bg-input,rgba(15,23,42,0.06)); color:var(--text-main,inherit); font-size:12px; font-weight:800; cursor:pointer; transition:0.15s; text-align:center; }
+            .skm-ms-pay-btn.active { background:#10b981 !important; color:#fff !important; border-color:#10b981 !important; box-shadow:0 4px 12px rgba(16,185,129,0.3); }
+            .skm-ms-tender-btn { padding:7px 10px; border-radius:9px; border:1px solid rgba(56,189,248,0.45); background:rgba(56,189,248,0.1); color:#0284c7; font-size:12.5px; font-weight:900; cursor:pointer; transition:0.15s; }
+            .skm-ms-tender-btn:hover { background:#0284c7; color:#fff; }
+            .skm-ms-kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:9px; }
+            .skm-ms-kpi { padding:11px 13px; border-radius:12px; border:1px solid var(--border,rgba(148,163,184,0.25)); background:rgba(15,23,42,0.04); }
+            .skm-ms-tbl { width:100%; border-collapse:collapse; font-size:12.5px; }
+            .skm-ms-tbl th, .skm-ms-tbl td { padding:8px 9px; border-bottom:1px solid var(--border,rgba(148,163,184,0.18)); text-align:left; }
+            .skm-ms-tbl th { font-weight:900; color:var(--primary,#0ea5e9); background:rgba(15,23,42,0.04); position:sticky; top:0; }
+            body.skm-compact-pos-grid .pos-products { grid-template-columns:repeat(auto-fill,minmax(118px,1fr)) !important; gap:8px !important; }
+            body.skm-compact-pos-grid .pos-item-img-container { height:92px !important; }
+            body.skm-compact-pos-grid .pos-item-name { font-size:11.5px !important; line-height:1.2 !important; }
+            body.skm-compact-pos-grid .pos-item-price { font-size:12.5px !important; }
+        `;
+        document.head.appendChild(st);
+    }
+
+    // Helper: compress canvas -> WebP (~10-16KB @ 360x360) and upload to Supabase with 1-year Cache-Control!
+    async function compressAndUploadSquareImage(canvas, targetPx = 360, quality = 0.66) {
+        const sq = document.createElement('canvas');
+        sq.width = targetPx;
+        sq.height = targetPx;
+        const ctx = sq.getContext('2d');
+        const sw = canvas.width, sh = canvas.height;
+        const side = Math.min(sw, sh);
+        const sx = Math.floor((sw - side) / 2);
+        const sy = Math.floor((sh - side) / 2);
+        ctx.drawImage(canvas, sx, sy, side, side, 0, 0, targetPx, targetPx);
+
+        const blobObj = await new Promise((resolve) => {
+            sq.toBlob((b) => {
+                if (b && b.type === 'image/webp') return resolve({ blob: b, mime: 'image/webp', ext: 'webp' });
+                sq.toBlob((jb) => resolve({ blob: jb, mime: 'image/jpeg', ext: 'jpg' }), 'image/jpeg', quality);
+            }, 'image/webp', quality);
+        });
+        const kb = blobObj.blob ? Math.max(1, Math.round(blobObj.blob.size / 1024)) : 12;
+
+        if (window.supabaseClient && navigator.onLine && blobObj.blob) {
+            try {
+                const br = getBranch();
+                const path = `products/${br}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${blobObj.ext}`;
+                const { error } = await window.supabaseClient.storage
+                    .from('shop_assets')
+                    .upload(path, blobObj.blob, { contentType: blobObj.mime, cacheControl: '31536000', upsert: true });
+                if (!error) {
+                    const { data } = window.supabaseClient.storage.from('shop_assets').getPublicUrl(path);
+                    if (data && data.publicUrl) return { url: data.publicUrl, kb, cloud: true };
+                }
+            } catch (e) {
+                console.warn('Cloud image upload fallback to local WebP:', e);
+            }
+        }
+        let dataUrl = '';
+        try {
+            const w = sq.toDataURL('image/webp', quality);
+            dataUrl = (w && w.startsWith('data:image/webp')) ? w : sq.toDataURL('image/jpeg', quality);
+        } catch (e) {
+            dataUrl = sq.toDataURL('image/jpeg', quality);
+        }
+        return { url: dataUrl, kb, cloud: false };
+    }
+
+    // 0KB Color Tile SVG generator (tiny ~220-byte inline SVG, 0 KB Supabase Storage!)
+    const COLOR_TILE_SWATCHES = [
+        ['#0ea5e9', 'ខៀវ'], ['#10b981', 'បៃតង'], ['#f59e0b', 'លឿងទុំ'],
+        ['#ef4444', 'ក្រហម'], ['#8b5cf6', 'ស្វាយ'], ['#ec4899', 'ផ្កាឈូក'],
+        ['#0f766e', 'បៃតងចាស់'], ['#475569', 'ប្រផេះ']
+    ];
+    function makeColorTileDataUri(bgHex, labelText) {
+        const clean = String(labelText || 'SKM').trim().slice(0, 6);
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180"><rect width="180" height="180" rx="18" fill="${bgHex}"/><text x="50%" y="54%" dominant-baseline="middle" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="34" font-weight="800">${clean.replace(/[<>&"]/g, '')}</text></svg>`;
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    // =========================================================================
+    // [1] 📷 LIVE CAMERA BARCODE SCANNER (Native BarcodeDetector + html5-qrcode fallback)
+    // =========================================================================
+    let scanStream = null;
+    let scanRaf = null;
+    let scanHtml5Instance = null;
+    let scanTargetMode = 'pos'; // 'pos' | 'product_modal'
+    let scanFacing = 'environment';
+    let scanTorchOn = false;
+    let scanLastCode = '';
+    let scanLastTs = 0;
+
+    function stopBarcodeCamera() {
+        if (scanRaf) { cancelAnimationFrame(scanRaf); scanRaf = null; }
+        if (scanHtml5Instance) {
+            try { scanHtml5Instance.stop().catch(() => {}); } catch (e) {}
+            try { scanHtml5Instance.clear(); } catch (e) {}
+            scanHtml5Instance = null;
+        }
+        if (scanStream) {
+            scanStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+            scanStream = null;
+        }
+        scanTorchOn = false;
+        const vid = document.getElementById('skmMsScanVideo');
+        if (vid) vid.srcObject = null;
+    }
+
+    window.closeMsBarcodeScanner = function () {
+        stopBarcodeCamera();
+        const m = document.getElementById('skmMsScannerModal');
+        if (m) m.classList.remove('open');
+    };
+
+    function handleDetectedBarcode(rawCode) {
+        const code = String(rawCode || '').trim();
+        if (!code) return;
+        const now = Date.now();
+        // 1.5s debounce for same code so continuous scanning doesn't double-fire!
+        if (code === scanLastCode && (now - scanLastTs) < 1500) return;
+        scanLastCode = code;
+        scanLastTs = now;
+
+        if (typeof window.playBeep === 'function') window.playBeep();
+        const statusEl = document.getElementById('skmMsScanStatus');
+        const nfBox = document.getElementById('skmMsScanNotFound');
+        if (nfBox) nfBox.style.display = 'none';
+
+        if (scanTargetMode === 'product_modal') {
+            const inp = document.getElementById('pCustomId');
+            if (inp) inp.value = code;
+            msToast(`✅ ស្កេនបាកូដបាន៖ ${code}`);
+            window.closeMsBarcodeScanner();
+            return;
+        }
+
+        // POS Scan Mode: look up inventory
+        const codeLow = code.toLowerCase();
+        const found = (window.inventory || []).find(p => p && (
+            String(p.customId || '').toLowerCase() === codeLow ||
+            String(p.id || '').toLowerCase() === codeLow ||
+            String(p.barcode || '').toLowerCase() === codeLow
+        ));
+
+        const continuous = Boolean(document.getElementById('skmMsScanContChk')?.checked);
+        if (found) {
+            if (typeof window.addToCart === 'function') window.addToCart(found.id);
+            if (statusEl) {
+                statusEl.style.color = '#10b981';
+                statusEl.innerHTML = `✅ បន្ថែមចូលកន្ត្រក៖ <b>${msEsc(found.name)}</b> (${msEsc(code)})`;
+            }
+            if (!continuous) window.closeMsBarcodeScanner();
+        } else {
+            if (statusEl) {
+                statusEl.style.color = '#f59e0b';
+                statusEl.innerHTML = `⚠️ មិនទាន់មានកូដ <b>${msEsc(code)}</b> ក្នុងស្តុកទេ!`;
+            }
+            if (nfBox) {
+                nfBox.style.display = 'flex';
+                nfBox.dataset.code = code;
+                const lbl = document.getElementById('skmMsScanNfCode');
+                if (lbl) lbl.textContent = code;
+            }
+        }
+    }
+
+    window.createProductFromScannedCode = function () {
+        const nfBox = document.getElementById('skmMsScanNotFound');
+        const code = nfBox ? (nfBox.dataset.code || '') : '';
+        window.closeMsBarcodeScanner();
+        if (typeof window.openProductModal === 'function') {
+            window.openProductModal();
+            setTimeout(() => {
+                const cInp = document.getElementById('pCustomId');
+                if (cInp && code) cInp.value = code;
+                const nInp = document.getElementById('pName');
+                if (nInp) nInp.focus();
+            }, 60);
+        }
+    };
+
+    function loadHtml5QrLib() {
+        return new Promise((resolve) => {
+            if (window.Html5Qrcode) return resolve(true);
+            const sc = document.createElement('script');
+            sc.src = 'https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';
+            sc.onload = () => resolve(Boolean(window.Html5Qrcode));
+            sc.onerror = () => resolve(false);
+            document.head.appendChild(sc);
+        });
+    }
+
+    async function startBarcodeCamera() {
+        stopBarcodeCamera();
+        const statusEl = document.getElementById('skmMsScanStatus');
+        const vid = document.getElementById('skmMsScanVideo');
+        const fbDiv = document.getElementById('skmMsScanHtml5Box');
+        const reticle = document.getElementById('skmMsScanReticle');
+        if (statusEl) { statusEl.style.color = '#38bdf8'; statusEl.textContent = '⏳ កំពុងបើកកាមេរ៉ាស្កេនបាកូដ...'; }
+
+        // Path A: Native Hardware-Accelerated BarcodeDetector (Chrome Android / Desktop)
+        if ('BarcodeDetector' in window && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            try {
+                const detector = new window.BarcodeDetector({
+                    formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code', 'itf']
+                });
+                scanStream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: scanFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+                    audio: false
+                });
+                if (fbDiv) fbDiv.style.display = 'none';
+                if (vid) { vid.style.display = 'block'; vid.srcObject = scanStream; await vid.play(); }
+                if (reticle) reticle.style.display = 'block';
+                if (statusEl) { statusEl.style.color = '#10b981'; statusEl.textContent = '🟢 ដាក់បាកូដចំស៊ុមបៃតងដើម្បីស្កេនភ្លាមៗ...'; }
+
+                const loop = async () => {
+                    if (!scanStream) return;
+                    try {
+                        if (vid && vid.readyState >= 2) {
+                            const codes = await detector.detect(vid);
+                            if (codes && codes.length > 0 && codes[0].rawValue) {
+                                handleDetectedBarcode(codes[0].rawValue);
+                            }
+                        }
+                    } catch (e) {}
+                    scanRaf = requestAnimationFrame(loop);
+                };
+                scanRaf = requestAnimationFrame(loop);
+                return;
+            } catch (err) {
+                console.warn('Native BarcodeDetector failed -> trying fallback:', err);
+                stopBarcodeCamera();
+            }
+        }
+
+        // Path B: Universal Fallback (iOS Safari / iPad / Firefox) via html5-qrcode
+        const okLib = await loadHtml5QrLib();
+        if (okLib && fbDiv) {
+            try {
+                if (vid) vid.style.display = 'none';
+                if (reticle) reticle.style.display = 'none';
+                fbDiv.style.display = 'block';
+                fbDiv.innerHTML = '';
+                scanHtml5Instance = new window.Html5Qrcode('skmMsScanHtml5Box');
+                await scanHtml5Instance.start(
+                    { facingMode: scanFacing },
+                    { fps: 12, qrbox: { width: 250, height: 130 } },
+                    (decodedText) => handleDetectedBarcode(decodedText),
+                    () => {}
+                );
+                if (statusEl) { statusEl.style.color = '#10b981'; statusEl.textContent = '🟢 កាមេរ៉ាស្កេនរួចរាល់ (iOS/Universal Mode)...'; }
+                return;
+            } catch (e) {
+                console.warn('html5-qrcode start error:', e);
+            }
+        }
+
+        if (statusEl) {
+            statusEl.style.color = '#ef4444';
+            statusEl.textContent = '⚠️ មិនអាចបើកកាមេរ៉ាបានទេ (ត្រូវការ HTTPS & សិទ្ធិកាមេរ៉ា) — អាចវាយកូដខាងក្រោមជំនួស!';
+        }
+    }
+
+    window.toggleMsScanTorch = async function () {
+        if (!scanStream) return msToast('ℹ️ មុខងារភ្លើង Flash គាំទ្រលើកាមេរ៉ាទូរស័ព្ទ Chrome Android!', true);
+        const track = scanStream.getVideoTracks()[0];
+        if (!track || !track.getCapabilities) return msToast('ℹ️ កាមេរ៉ានេះមិនគាំទ្រ Flash ទេ!', true);
+        const caps = track.getCapabilities();
+        if (!caps.torch) return msToast('ℹ️ កាមេរ៉ានេះមិនមានភ្លើង Flash ទេ!', true);
+        try {
+            scanTorchOn = !scanTorchOn;
+            await track.applyConstraints({ advanced: [{ torch: scanTorchOn }] });
+            const btn = document.getElementById('skmMsTorchBtn');
+            if (btn) btn.style.background = scanTorchOn ? '#f59e0b' : '';
+        } catch (e) { msToast('⚠️ មិនអាចបើកភ្លើង Flash បានទេ!', true); }
+    };
+
+    window.switchMsScanCamera = function () {
+        scanFacing = (scanFacing === 'environment') ? 'user' : 'environment';
+        startBarcodeCamera();
+    };
+
+    window.openMsBarcodeScanner = function (mode = 'pos') {
+        if (!window.isMobileSpeedEnabled()) return;
+        ensureMsStyles();
+        scanTargetMode = mode;
+        scanLastCode = '';
+        let m = document.getElementById('skmMsScannerModal');
+        if (!m) {
+            m = document.createElement('div');
+            m.id = 'skmMsScannerModal';
+            m.className = 'skm-ms-modal-bg';
+            m.onclick = (e) => { if (e.target === m) window.closeMsBarcodeScanner(); };
+            m.innerHTML = `
+                <div class="skm-ms-box">
+                    <div class="skm-ms-head">
+                        <strong style="font-size:15.5px; color:#10b981;">📷 ស្កេនបាកូដផ្ទាល់តាមកាមេរ៉ា (Live Scanner)</strong>
+                        <button type="button" class="btn btn-outline" style="padding:4px 10px; border:none; font-size:18px;" onclick="window.closeMsBarcodeScanner()">✕</button>
+                    </div>
+                    <div class="skm-ms-body">
+                        <div class="skm-ms-stage">
+                            <video id="skmMsScanVideo" playsinline muted></video>
+                            <div id="skmMsScanReticle" class="skm-ms-reticle"></div>
+                            <div id="skmMsScanHtml5Box" style="display:none; width:100%; height:100%;"></div>
+                        </div>
+                        <div id="skmMsScanStatus" style="text-align:center; font-size:12.5px; font-weight:800;"></div>
+                        <div id="skmMsScanNotFound" style="display:none; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:9px 11px; border-radius:10px; background:rgba(245,158,11,0.12); border:1px dashed #f59e0b; font-size:12px;">
+                            <span>មិនទាន់មានកូដ <b id="skmMsScanNfCode"></b> ក្នុងស្តុក</span>
+                            <button type="button" class="btn btn-success" style="padding:5px 10px; font-size:11.5px;" onclick="window.createProductFromScannedCode()">➕ បង្កើតទំនិញថ្មីភ្លាម</button>
+                        </div>
+                        <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+                            <label id="skmMsScanContWrap" style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:800; cursor:pointer;">
+                                <input type="checkbox" id="skmMsScanContChk" checked style="width:17px; height:17px; accent-color:#10b981;">
+                                <span>🔁 ស្កេនជាប់ៗគ្នា (មិនបិទកាមេរ៉ា)</span>
+                            </label>
+                            <div style="display:flex; gap:6px;">
+                                <button type="button" id="skmMsTorchBtn" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="window.toggleMsScanTorch()">🔦 Flash</button>
+                                <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="window.switchMsScanCamera()">🔄 ប្តូរកាមេរ៉ា</button>
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:6px;">
+                            <input id="skmMsScanManualInp" class="form-control" placeholder="ឬវាយលេខបាកូដផ្ទាល់ រួចចុច Enter..." style="flex:1; font-size:12.5px;" onkeydown="if(event.key==='Enter'){ const v=this.value.trim(); if(v){ this.value=''; window._msManualScan(v); }}">
+                            <button type="button" class="btn btn-primary" style="padding:6px 12px; font-size:12px;" onclick="const el=document.getElementById('skmMsScanManualInp'); if(el.value.trim()){ const v=el.value.trim(); el.value=''; window._msManualScan(v); }">OK</button>
+                        </div>
+                    </div>
+                </div>`;
+            document.body.appendChild(m);
+        }
+        window._msManualScan = (v) => handleDetectedBarcode(v);
+        const contWrap = document.getElementById('skmMsScanContWrap');
+        if (contWrap) contWrap.style.display = mode === 'pos' ? 'flex' : 'none';
+        const nf = document.getElementById('skmMsScanNotFound');
+        if (nf) nf.style.display = 'none';
+        m.classList.add('open');
+        startBarcodeCamera();
+    };
+
+    // =========================================================================
+    // [2] 📸 INSTANT 1:1 CAMERA PHOTO (~12KB WebP) + RAPID BATCH PHOTO + 0KB COLOR TILE
+    // =========================================================================
+    let snapStream = null;
+    let snapMode = 'single'; // 'single' (inside productModal) | 'batch' (rapid sequential)
+    let batchQueue = [];
+    let batchIdx = 0;
+
+    function stopSnapCamera() {
+        if (snapStream) {
+            snapStream.getTracks().forEach(t => { try { t.stop(); } catch (e) {} });
+            snapStream = null;
+        }
+        const vid = document.getElementById('skmMsSnapVideo');
+        if (vid) vid.srcObject = null;
+    }
+
+    window.closeMsPhotoCamera = function () {
+        stopSnapCamera();
+        const m = document.getElementById('skmMsPhotoModal');
+        if (m) m.classList.remove('open');
+    };
+
+    async function startSnapCamera() {
+        stopSnapCamera();
+        const vid = document.getElementById('skmMsSnapVideo');
+        const stEl = document.getElementById('skmMsSnapStatus');
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            if (stEl) stEl.textContent = '⚠️ កម្មវិធីរុករកនេះមិនគាំទ្រកាមេរ៉ាផ្ទាល់ទេ (ត្រូវការ HTTPS)!';
+            return;
+        }
+        try {
+            snapStream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: { ideal: 'environment' }, width: { ideal: 960 }, height: { ideal: 960 } },
+                audio: false
+            });
+            if (vid) { vid.srcObject = snapStream; await vid.play(); }
+            if (stEl) stEl.textContent = '🟢 រៀបចំប្រអប់ទំនិញចំស៊ុមការ៉េ រួចចុច «📸 ថតភ្លាម» (បង្ហាប់សល់ ~12KB WebP)';
+        } catch (e) {
+            if (stEl) stEl.textContent = '❌ មិនអាចបើកកាមេរ៉ាបានទេ (សូមអនុញ្ញាតសិទ្ធិកាមេរ៉ា)!';
+        }
+    }
+
+    function renderBatchHeader() {
+        const hdr = document.getElementById('skmMsBatchInfo');
+        const btnSnap = document.getElementById('skmMsSnapBtn');
+        const btnSkip = document.getElementById('skmMsSkipBtn');
+        if (!hdr) return;
+        if (snapMode !== 'batch') {
+            hdr.style.display = 'none';
+            if (btnSkip) btnSkip.style.display = 'none';
+            if (btnSnap) btnSnap.textContent = '📸 ថតរូបភ្លាម (~12KB WebP)';
+            return;
+        }
+        hdr.style.display = 'block';
+        if (btnSkip) btnSkip.style.display = 'inline-flex';
+        if (!batchQueue.length || batchIdx >= batchQueue.length) {
+            hdr.innerHTML = `<div style="color:#10b981; font-weight:900; text-align:center;">🎉 ថតរូបទំនិញទាំងអស់ចប់រួចរាល់ហើយ!</div>`;
+            if (btnSnap) btnSnap.textContent = '✅ រួចរាល់ (បិទ)';
+            return;
+        }
+        const item = batchQueue[batchIdx];
+        hdr.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <div>
+                    <div style="font-size:11px; color:#38bdf8; font-weight:800;">⚡ ថតជាប់ៗគ្នា (${batchIdx + 1} / ${batchQueue.length})</div>
+                    <div style="font-size:14.5px; font-weight:900;">${msEsc(item.name)}</div>
+                    <div style="font-size:11px; color:var(--text-muted);">កូដ៖ ${msEsc(item.customId || item.id)} • $${Number(item.price || 0).toFixed(2)}</div>
+                </div>
+                <span style="font-size:11px; background:rgba(16,185,129,0.16); color:#10b981; padding:3px 9px; border-radius:999px; font-weight:900;">1:1 Auto</span>
+            </div>`;
+        if (btnSnap) btnSnap.textContent = '📸 ថត & លោតទៅមុខបន្ទាប់';
+    }
+
+    window.openMsPhotoCamera = function (mode = 'single') {
+        if (!window.isMobileSpeedEnabled()) return;
+        ensureMsStyles();
+        snapMode = mode;
+        if (mode === 'batch') {
+            batchQueue = (window.inventory || []).filter(p => p && p.name && (!p.image || !String(p.image).trim()));
+            if (!batchQueue.length) {
+                if (!confirm('ទំនិញទាំងអស់មានរូបភាពរួចហើយ! តើចង់បើកថតប្តូររូបលើទំនិញទាំងអស់ដែរឬទេ?')) return;
+                batchQueue = (window.inventory || []).filter(p => p && p.name);
+            }
+            batchIdx = 0;
+        }
+        let m = document.getElementById('skmMsPhotoModal');
+        if (!m) {
+            m = document.createElement('div');
+            m.id = 'skmMsPhotoModal';
+            m.className = 'skm-ms-modal-bg';
+            m.onclick = (e) => { if (e.target === m) window.closeMsPhotoCamera(); };
+            m.innerHTML = `
+                <div class="skm-ms-box">
+                    <div class="skm-ms-head">
+                        <strong style="font-size:15.5px; color:#10b981;">📸 កាមេរ៉ាថតរូបទំនិញភ្លាមៗ (1:1 • ~12KB មិនស៊ីមេ)</strong>
+                        <button type="button" class="btn btn-outline" style="padding:4px 10px; border:none; font-size:18px;" onclick="window.closeMsPhotoCamera()">✕</button>
+                    </div>
+                    <div class="skm-ms-body">
+                        <div id="skmMsBatchInfo" style="display:none; padding:9px 12px; border-radius:12px; background:rgba(56,189,248,0.09); border:1px dashed #38bdf8;"></div>
+                        <div class="skm-ms-stage square">
+                            <video id="skmMsSnapVideo" playsinline muted></video>
+                            <div class="skm-ms-square-guide"></div>
+                        </div>
+                        <div id="skmMsSnapStatus" style="text-align:center; font-size:12px; font-weight:800; color:#38bdf8;"></div>
+                        <div style="display:flex; gap:8px;">
+                            <button type="button" id="skmMsSkipBtn" class="btn btn-outline" style="display:none; padding:10px 14px;" onclick="window.skipMsBatchPhoto()">⏭️ រំលង</button>
+                            <button type="button" id="skmMsSnapBtn" class="btn btn-success" style="flex:1; padding:11px; font-size:14px; font-weight:900;" onclick="window.captureMsPhotoNow()">📸 ថតរូបភ្លាម (~12KB WebP)</button>
+                        </div>
+                        <div style="border-top:1px dashed var(--border); padding-top:8px;">
+                            <div style="font-size:11px; font-weight:800; color:var(--text-muted); margin-bottom:5px;">🎨 ឬជ្រើសកាតពណ៌ (0 KB Storage — មិនបាច់ថតរូប)៖</div>
+                            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                                ${COLOR_TILE_SWATCHES.map(([hex, nm]) => `<button type="button" style="width:28px;height:28px;border-radius:8px;border:2px solid #fff;background:${hex};cursor:pointer;box-shadow:0 2px 5px rgba(0,0,0,0.25);" title="កាតពណ៌ ${nm} (0KB)" onclick="window.applyMsColorTile('${hex}')"></button>`).join('')}
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
+            document.body.appendChild(m);
+        }
+        renderBatchHeader();
+        m.classList.add('open');
+        startSnapCamera();
+    };
+
+    window.skipMsBatchPhoto = function () {
+        batchIdx++;
+        renderBatchHeader();
+    };
+
+    async function saveBatchProductImage(prod, newUrl, infoText) {
+        const oldUrl = prod.image || '';
+        prod.image = newUrl;
+        const br = getBranch();
+        localStorage.setItem(typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${br}_inv_pro`, JSON.stringify(window.inventory));
+        if (oldUrl && oldUrl !== newUrl && typeof window.skmDeleteOldCloudImage === 'function') {
+            window.skmDeleteOldCloudImage(oldUrl);
+        }
+        if (window.supabaseClient && navigator.onLine) {
+            try {
+                await window.supabaseClient.from('pos_products')
+                    .update({ image: newUrl, updated_at: new Date().toISOString() })
+                    .eq('id', String(prod.id)).eq('branch_id', br);
+            } catch (e) {}
+        }
+        if (typeof window.renderInventory === 'function') window.renderInventory();
+        if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
+        msToast(infoText);
+    }
+
+    window.applyMsColorTile = async function (hex) {
+        if (snapMode === 'batch') {
+            if (!batchQueue[batchIdx]) return;
+            const prod = batchQueue[batchIdx];
+            const uri = makeColorTileDataUri(hex, prod.name);
+            await saveBatchProductImage(prod, uri, `🎨 ដាក់កាតពណ៌ 0KB សម្រាប់ "${prod.name}"!`);
+            batchIdx++;
+            renderBatchHeader();
+        } else {
+            const nm = (document.getElementById('pName')?.value || 'POS').trim();
+            const uri = makeColorTileDataUri(hex, nm);
+            const inp = document.getElementById('pImage');
+            if (inp) inp.value = uri;
+            if (typeof window.updateImagePreview === 'function') window.updateImagePreview(uri);
+            msToast('🎨 បានបំពាក់កាតពណ៌ 0KB ជោគជ័យ!');
+            window.closeMsPhotoCamera();
+        }
+    };
+
+    window.captureMsPhotoNow = async function () {
+        if (snapMode === 'batch' && (!batchQueue.length || batchIdx >= batchQueue.length)) {
+            return window.closeMsPhotoCamera();
+        }
+        const vid = document.getElementById('skmMsSnapVideo');
+        const btn = document.getElementById('skmMsSnapBtn');
+        if (!vid || vid.readyState < 2) return msToast('⚠️ កាមេរ៉ាមិនទាន់រួចរាល់ទេ!', true);
+
+        const cap = document.createElement('canvas');
+        cap.width = vid.videoWidth || 640;
+        cap.height = vid.videoHeight || 640;
+        cap.getContext('2d').drawImage(vid, 0, 0, cap.width, cap.height);
+
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ កំពុងបង្ហាប់ WebP & ផ្ទុក...'; }
+        try {
+            const res = await compressAndUploadSquareImage(cap, 360, 0.65);
+            if (typeof window.playBeep === 'function') window.playBeep();
+            if (snapMode === 'batch') {
+                const prod = batchQueue[batchIdx];
+                await saveBatchProductImage(prod, res.url, `✅ ថត "${prod.name}" (${res.kb}KB ${res.cloud ? 'Cloud' : 'Local'})!`);
+                batchIdx++;
+                renderBatchHeader();
+            } else {
+                const inp = document.getElementById('pImage');
+                if (inp) inp.value = res.url;
+                if (typeof window.updateImagePreview === 'function') window.updateImagePreview(res.url);
+                msToast(`✅ ថតរូបជោគជ័យ! ទំហំត្រឹមតែ ${res.kb} KB (1:1 WebP)`);
+                window.closeMsPhotoCamera();
+            }
+        } finally {
+            if (btn) btn.disabled = false;
+            if (snapMode === 'single' && btn) btn.textContent = '📸 ថតរូបភ្លាម (~12KB WebP)';
+        }
+    };
+
+    // =========================================================================
+    // [3] 💵 SMART CHECKOUT TENDER + PAYMENT METHODS + SPLIT PAYMENT
+    // =========================================================================
+    let activePayMethod = 'cash'; // 'cash' | 'aba' | 'acleda' | 'card' | 'split'
+
+    function buildSmartTenderSuggestions(totalUsd) {
+        const tot = Math.max(0, parseFloat(totalUsd) || 0);
+        if (tot <= 0) return [];
+        const cands = new Set();
+        const add = (v) => { if (v >= tot) cands.add(Number(v.toFixed(2))); };
+        add(tot); // Exact
+        const ceil1 = Math.ceil(tot);
+        add(ceil1);
+        const ceil5 = Math.ceil(tot / 5) * 5;
+        add(ceil5);
+        const ceil10 = Math.ceil(tot / 10) * 10;
+        add(ceil10);
+        const ceil20 = Math.ceil(tot / 20) * 20;
+        add(ceil20);
+        if (tot > 20) add(ceil10 + 10);
+        if (tot > 50) add(Math.ceil(tot / 50) * 50);
+        if (tot <= 100) add(100);
+        return Array.from(cands).sort((a, b) => a - b).slice(0, 5);
+    }
+
+    function renderSmartCheckoutUI() {
+        const modal = document.getElementById('checkoutModal');
+        const totalEl = document.getElementById('checkoutTotalDisplay');
+        let panel = document.getElementById('skmMsSmartCheckoutPanel');
+        if (!window.isMobileSpeedEnabled()) {
+            if (panel) panel.style.display = 'none';
+            return;
+        }
+        if (!modal || !totalEl) return;
+        ensureMsStyles();
+        if (!panel) {
+            panel = document.createElement('div');
+            panel.id = 'skmMsSmartCheckoutPanel';
+            panel.style.cssText = 'margin:0 0 14px; text-align:left; display:flex; flex-direction:column; gap:9px;';
+            panel.innerHTML = `
+                <div>
+                    <div style="font-size:11.5px; font-weight:800; color:var(--text-muted); margin-bottom:5px;">💳 វិធីទូទាត់ប្រាក់ (Payment Method)៖</div>
+                    <div class="skm-ms-pill-row" id="skmMsPayMethodRow">
+                        <button type="button" class="skm-ms-pay-btn active" data-pm="cash" onclick="window.selectMsPayMethod('cash')">💵 សាច់ប្រាក់</button>
+                        <button type="button" class="skm-ms-pay-btn" data-pm="aba" onclick="window.selectMsPayMethod('aba')">🏦 ABA/KHQR</button>
+                        <button type="button" class="skm-ms-pay-btn" data-pm="acleda" onclick="window.selectMsPayMethod('acleda')">🏦 ACLEDA</button>
+                        <button type="button" class="skm-ms-pay-btn" data-pm="card" onclick="window.selectMsPayMethod('card')">💳 កាត</button>
+                        <button type="button" class="skm-ms-pay-btn" data-pm="split" onclick="window.selectMsPayMethod('split')">🔀 បង់លាយ</button>
+                    </div>
+                </div>
+                <div id="skmMsSplitBox" style="display:none; padding:10px; border-radius:12px; background:rgba(16,185,129,0.08); border:1px dashed #10b981;">
+                    <div style="font-size:11.5px; font-weight:900; color:#10b981; margin-bottom:6px;">🔀 បែងចែកការបង់ប្រាក់ (សាច់ប្រាក់ + ធនាគារ/ABA)៖</div>
+                    <div style="display:grid; grid-template-columns:1fr 1fr 0.9fr; gap:7px;">
+                        <div><label style="font-size:10.5px; font-weight:800;">💵 សាច់ប្រាក់ ($)</label><input type="number" step="0.01" min="0" id="skmMsSplitCash" class="form-control" style="width:100%; text-align:center; font-weight:900;" oninput="window.syncMsSplitInputs('cash')"></div>
+                        <div><label style="font-size:10.5px; font-weight:800;">🏦 ធនាគារ ($)</label><input type="number" step="0.01" min="0" id="skmMsSplitBank" class="form-control" style="width:100%; text-align:center; font-weight:900;" oninput="window.syncMsSplitInputs('bank')"></div>
+                        <div><label style="font-size:10.5px; font-weight:800;">ធនាគារ</label><select id="skmMsSplitBankName" class="form-control" style="width:100%; font-size:11.5px;"><option value="ABA">ABA</option><option value="ACLEDA">ACLEDA</option><option value="Wing">Wing</option><option value="Card">Card</option></select></div>
+                    </div>
+                </div>
+                <div id="skmMsTenderWrap">
+                    <div style="font-size:11px; font-weight:800; color:var(--text-muted); margin-bottom:4px;">⚡ ចុចរហ័សប្រាក់ទទួល (Smart Tender)៖</div>
+                    <div id="skmMsTenderBtns" class="skm-ms-pill-row" style="justify-content:flex-start;"></div>
+                </div>`;
+            totalEl.after(panel);
+        }
+        panel.style.display = 'flex';
+        activePayMethod = 'cash';
+        window.selectMsPayMethod('cash', true);
+
+        const tot = parseFloat(window.cartFinalUsd) || 0;
+        const tenders = buildSmartTenderSuggestions(tot);
+        const tBox = document.getElementById('skmMsTenderBtns');
+        if (tBox) {
+            tBox.innerHTML = tenders.map((amt, i) => `
+                <button type="button" class="skm-ms-tender-btn" onclick="window.applyMsQuickTender(${amt})">
+                    ${i === 0 ? '✓ ល្មម ' : ''}$${amt % 1 === 0 ? amt.toFixed(0) : amt.toFixed(2)}
+                </button>`).join('');
+        }
+    }
+
+    window.applyMsQuickTender = function (amt) {
+        const u = document.getElementById('checkoutReceivedUsd');
+        const r = document.getElementById('checkoutReceivedRiel');
+        if (u) u.value = Number(amt).toFixed(2);
+        if (r) r.value = '';
+        if (typeof window.calculateChange === 'function') window.calculateChange();
+    };
+
+    window.syncMsSplitInputs = function (changedSide) {
+        const tot = Math.max(0, parseFloat(window.cartFinalUsd) || 0);
+        const cEl = document.getElementById('skmMsSplitCash');
+        const bEl = document.getElementById('skmMsSplitBank');
+        if (!cEl || !bEl) return;
+        if (changedSide === 'cash') {
+            const cVal = Math.max(0, parseFloat(cEl.value) || 0);
+            bEl.value = Math.max(0, tot - cVal).toFixed(2);
+        } else {
+            const bVal = Math.max(0, parseFloat(bEl.value) || 0);
+            cEl.value = Math.max(0, tot - bVal).toFixed(2);
+        }
+        const totalRecv = (parseFloat(cEl.value) || 0) + (parseFloat(bEl.value) || 0);
+        const u = document.getElementById('checkoutReceivedUsd');
+        const r = document.getElementById('checkoutReceivedRiel');
+        if (u) u.value = totalRecv.toFixed(2);
+        if (r) r.value = '';
+        if (typeof window.calculateChange === 'function') window.calculateChange();
+    };
+
+    window.selectMsPayMethod = function (pm, isInit = false) {
+        activePayMethod = pm;
+        document.querySelectorAll('#skmMsPayMethodRow .skm-ms-pay-btn').forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-pm') === pm);
+        });
+        const splitBox = document.getElementById('skmMsSplitBox');
+        const tenderWrap = document.getElementById('skmMsTenderWrap');
+        const tot = Math.max(0, parseFloat(window.cartFinalUsd) || 0);
+
+        if (splitBox) splitBox.style.display = (pm === 'split') ? 'block' : 'none';
+        if (tenderWrap) tenderWrap.style.display = (pm === 'cash') ? 'block' : 'none';
+
+        if (pm === 'split') {
+            const half = Number((tot / 2).toFixed(2));
+            const cEl = document.getElementById('skmMsSplitCash');
+            const bEl = document.getElementById('skmMsSplitBank');
+            if (cEl) cEl.value = half.toFixed(2);
+            if (bEl) bEl.value = Math.max(0, tot - half).toFixed(2);
+            window.syncMsSplitInputs('cash');
+        } else if (pm !== 'cash' && !isInit) {
+            window.applyMsQuickTender(tot);
+        }
+    };
+
+    // =========================================================================
+    // [4] 📊 BACK-OFFICE REPORTS (VALUATION + SALES BREAKDOWN) + 📥 LOYVERSE CSV IMPORT
+    // =========================================================================
+    function classifyInvoicePayments(inv) {
+        const st = String(inv.status || 'unpaid').toLowerCase();
+        const tot = parseFloat(inv.totalAmount || inv.total || 0) || 0;
+        const paid = st === 'paid' ? tot : (parseFloat(inv.paidUsd || inv.paidAmount || 0) || 0);
+        const unpaid = Math.max(0, tot - paid);
+        const out = { cash: 0, aba: 0, acleda: 0, card: 0, unpaid };
+        if (paid <= 0) return out;
+
+        if (inv.paymentBreakdown && typeof inv.paymentBreakdown === 'object') {
+            out.cash += Number(inv.paymentBreakdown.cashUsd || 0);
+            const bAmt = Number(inv.paymentBreakdown.bankUsd || 0);
+            const bNm = String(inv.paymentBreakdown.bankName || 'ABA').toLowerCase();
+            if (bNm.includes('acleda')) out.acleda += bAmt;
+            else if (bNm.includes('card')) out.card += bAmt;
+            else out.aba += bAmt;
+            out.card += Number(inv.paymentBreakdown.cardUsd || 0);
+            return out;
+        }
+        const pm = String(inv.paymentMethod || '').toLowerCase();
+        const nt = String(inv.note || '').toLowerCase();
+        if (pm === 'aba' || nt.includes('[aba') || nt.includes('khqr')) out.aba += paid;
+        else if (pm === 'acleda' || nt.includes('[acleda')) out.acleda += paid;
+        else if (pm === 'card' || nt.includes('[card')) out.card += paid;
+        else out.cash += paid;
+        return out;
+    }
+
+    function getReportDateBounds() {
+        const rng = document.getElementById('skmMsRepRange')?.value || 'today';
+        const now = new Date();
+        const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        if (rng === 'today') return { from: startToday, to: Infinity, label: 'ថ្ងៃនេះ' };
+        if (rng === '7d') return { from: startToday - 6 * 86400000, to: Infinity, label: '៧ ថ្ងៃចុងក្រោយ' };
+        if (rng === 'month') return { from: new Date(now.getFullYear(), now.getMonth(), 1).getTime(), to: Infinity, label: 'ខែនេះ' };
+        return { from: 0, to: Infinity, label: 'ទាំងអស់' };
+    }
+
+    window.openMsBackOfficeReports = function (defaultTab = 'valuation') {
+        if (!window.isMobileSpeedEnabled()) return;
+        if (!isMgrOrAdmin()) return msToast('⛔ មានតែ Admin ឬ Manager ប៉ុណ្ណោះអាចមើលរបាយការណ៍លម្អិតបាន!', true);
+        ensureMsStyles();
+        let m = document.getElementById('skmMsReportsModal');
+        if (!m) {
+            m = document.createElement('div');
+            m.id = 'skmMsReportsModal';
+            m.className = 'skm-ms-modal-bg';
+            m.onclick = (e) => { if (e.target === m) m.classList.remove('open'); };
+            m.innerHTML = `
+                <div class="skm-ms-box wide">
+                    <div class="skm-ms-head">
+                        <strong style="font-size:16px; color:#10b981;">📊 របាយការណ៍ Back Office & Loyverse Migrator</strong>
+                        <button type="button" class="btn btn-outline" style="padding:4px 10px; border:none; font-size:18px;" onclick="document.getElementById('skmMsReportsModal').classList.remove('open')">✕</button>
+                    </div>
+                    <div class="skm-ms-body">
+                        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; justify-content:space-between; border-bottom:1px solid var(--border); padding-bottom:10px;">
+                            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                                <button type="button" class="btn btn-outline skm-ms-rtab" data-t="valuation" style="padding:6px 10px; font-size:12px;" onclick="window.switchMsReportTab('valuation')">📦 តម្លៃស្តុកសរុប</button>
+                                <button type="button" class="btn btn-outline skm-ms-rtab" data-t="payment" style="padding:6px 10px; font-size:12px;" onclick="window.switchMsReportTab('payment')">💳 តាមប្រភេទបង់ប្រាក់</button>
+                                <button type="button" class="btn btn-outline skm-ms-rtab" data-t="category" style="padding:6px 10px; font-size:12px;" onclick="window.switchMsReportTab('category')">📂 តាមប្រភេទទំនិញ</button>
+                                <button type="button" class="btn btn-outline skm-ms-rtab" data-t="employee" style="padding:6px 10px; font-size:12px;" onclick="window.switchMsReportTab('employee')">👤 តាមបុគ្គលិក</button>
+                                <button type="button" class="btn btn-outline skm-ms-rtab" data-t="loyverse" style="padding:6px 10px; font-size:12px; border-color:#8b5cf6; color:#8b5cf6;" onclick="window.switchMsReportTab('loyverse')">📥 Import ពី Loyverse</button>
+                            </div>
+                            <div id="skmMsRepRangeWrap" style="display:flex; gap:6px; align-items:center;">
+                                <select id="skmMsRepRange" class="form-control" style="width:auto; font-size:12px; height:34px; padding:2px 8px;" onchange="window.renderCurrentMsReport()">
+                                    <option value="today">📅 ថ្ងៃនេះ</option>
+                                    <option value="7d">📅 ៧ ថ្ងៃចុងក្រោយ</option>
+                                    <option value="month" selected>📅 ខែនេះ</option>
+                                    <option value="all">📅 ទាំងអស់</option>
+                                </select>
+                                <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="window.exportCurrentMsReportCsv()">📥 CSV</button>
+                            </div>
+                        </div>
+                        <div id="skmMsRepContent"></div>
+                    </div>
+                </div>`;
+            document.body.appendChild(m);
+        }
+        m.classList.add('open');
+        window.switchMsReportTab(defaultTab);
+    };
+
+    let activeMsReportTab = 'valuation';
+    let lastReportCsv = { filename: 'report.csv', rows: [] };
+
+    window.switchMsReportTab = function (t) {
+        activeMsReportTab = t;
+        document.querySelectorAll('#skmMsReportsModal .skm-ms-rtab').forEach(b => {
+            const on = b.getAttribute('data-t') === t;
+            b.style.background = on ? '#10b981' : '';
+            b.style.color = on ? '#fff' : '';
+            b.style.borderColor = on ? '#10b981' : '';
+        });
+        const rw = document.getElementById('skmMsRepRangeWrap');
+        if (rw) rw.style.display = (t === 'valuation' || t === 'loyverse') ? 'none' : 'flex';
+        window.renderCurrentMsReport();
+    };
+
+    window.renderCurrentMsReport = function () {
+        const box = document.getElementById('skmMsRepContent');
+        if (!box) return;
+
+        if (activeMsReportTab === 'loyverse') {
+            renderLoyverseMigratorUI(box);
+            return;
+        }
+
+        if (activeMsReportTab === 'valuation') {
+            const inv = (window.inventory || []).filter(p => p && p.name);
+            let totUnits = 0, totCost = 0, totRetail = 0;
+            const byCat = {};
+            inv.forEach(p => {
+                const q = Math.max(0, parseFloat(p.qty) || 0);
+                const c = Math.max(0, parseFloat(p.cost) || 0);
+                const r = Math.max(0, parseFloat(p.price) || 0);
+                const cat = String(p.category || 'ទូទៅ').trim() || 'ទូទៅ';
+                totUnits += q; totCost += q * c; totRetail += q * r;
+                if (!byCat[cat]) byCat[cat] = { cat, skus: 0, qty: 0, cost: 0, retail: 0 };
+                byCat[cat].skus++; byCat[cat].qty += q; byCat[cat].cost += q * c; byCat[cat].retail += q * r;
+            });
+            const potProfit = totRetail - totCost;
+            const marginPct = totRetail > 0 ? (potProfit / totRetail * 100) : 0;
+            const catRows = Object.values(byCat).sort((a, b) => b.retail - a.retail);
+            lastReportCsv = {
+                filename: `SKM_Inventory_Valuation_${getBranch()}.csv`,
+                rows: [['Category', 'SKUs', 'StockQty', 'TotalCostUSD', 'TotalRetailUSD', 'PotentialProfitUSD', 'MarginPct'],
+                    ...catRows.map(x => [x.cat, x.skus, x.qty, x.cost.toFixed(2), x.retail.toFixed(2), (x.retail - x.cost).toFixed(2), (x.retail > 0 ? ((x.retail - x.cost) / x.retail * 100).toFixed(1) : '0.0')])]
+            };
+            box.innerHTML = `
+                <div class="skm-ms-kpi-grid" style="margin-bottom:12px;">
+                    <div class="skm-ms-kpi"><div style="font-size:11px;color:var(--text-muted);">💰 ដើមទុនស្តុកសរុប (Cost Value)</div><div style="font-size:19px;font-weight:900;color:#38bdf8;">$${totCost.toFixed(2)}</div><div style="font-size:11px;color:var(--text-muted);">${inv.length} មុខ • ${totUnits.toLocaleString()} ឯកតា</div></div>
+                    <div class="skm-ms-kpi"><div style="font-size:11px;color:var(--text-muted);">🏷️ តម្លៃលក់សរុប (Retail Value)</div><div style="font-size:19px;font-weight:900;color:#10b981;">$${totRetail.toFixed(2)}</div></div>
+                    <div class="skm-ms-kpi"><div style="font-size:11px;color:var(--text-muted);">📈 ចំណេញរំពឹងទុក (Potential Profit)</div><div style="font-size:19px;font-weight:900;color:#f59e0b;">$${potProfit.toFixed(2)}</div><div style="font-size:11px;color:#10b981;font-weight:800;">Margin ${marginPct.toFixed(1)}%</div></div>
+                </div>
+                <div style="overflow-x:auto; max-height:360px;">
+                    <table class="skm-ms-tbl">
+                        <thead><tr><th>ប្រភេទទំនិញ</th><th>មុខ</th><th>ស្តុកសរុប</th><th>ដើមទុនសរុប</th><th>តម្លៃលក់សរុប</th><th>ចំណេញរំពឹងទុក</th><th>Margin</th></tr></thead>
+                        <tbody>${catRows.map(x => {
+                            const pf = x.retail - x.cost;
+                            const mp = x.retail > 0 ? (pf / x.retail * 100).toFixed(1) : '0.0';
+                            return `<tr><td><b>${msEsc(x.cat)}</b></td><td>${x.skus}</td><td>${x.qty}</td><td>$${x.cost.toFixed(2)}</td><td><b style="color:#10b981;">$${x.retail.toFixed(2)}</b></td><td><b>$${pf.toFixed(2)}</b></td><td>${mp}%</td></tr>`;
+                        }).join('')}</tbody>
+                    </table>
+                </div>`;
+            return;
+        }
+
+        const { from, to } = getReportDateBounds();
+        const invs = (window.invoices || []).filter(inv => {
+            if (!inv) return false;
+            const st = String(inv.status || '').toLowerCase();
+            if (st === 'cancelled' || st === 'void' || st === 'refunded') return false;
+            const ts = Number(inv.timestamp) || Date.parse(inv.date || '') || 0;
+            return ts >= from && ts <= to;
+        });
+
+        if (activeMsReportTab === 'payment') {
+            const sums = { cash: 0, aba: 0, acleda: 0, card: 0, unpaid: 0 };
+            invs.forEach(inv => {
+                const c = classifyInvoicePayments(inv);
+                sums.cash += c.cash; sums.aba += c.aba; sums.acleda += c.acleda; sums.card += c.card; sums.unpaid += c.unpaid;
+            });
+            const totPaid = sums.cash + sums.aba + sums.acleda + sums.card;
+            const grand = totPaid + sums.unpaid;
+            const rows = [
+                ['💵 សាច់ប្រាក់ (Cash)', sums.cash, '#10b981'],
+                ['🏦 ABA / KHQR', sums.aba, '#0284c7'],
+                ['🏦 ACLEDA', sums.acleda, '#2563eb'],
+                ['💳 កាតធនាគារ (Card)', sums.card, '#8b5cf6'],
+                ['📝 រង់ចាំទូទាត់ / ជំពាក់ (Unpaid)', sums.unpaid, '#f59e0b']
+            ];
+            lastReportCsv = {
+                filename: `SKM_Sales_By_Payment_${getBranch()}.csv`,
+                rows: [['PaymentType', 'AmountUSD', 'SharePct'], ...rows.map(([n, v]) => [n, v.toFixed(2), grand > 0 ? (v / grand * 100).toFixed(1) : '0.0'])]
+            };
+            box.innerHTML = `
+                <div class="skm-ms-kpi-grid" style="margin-bottom:12px;">
+                    <div class="skm-ms-kpi"><div style="font-size:11px;color:var(--text-muted);">💵 សរុបលុយទទួលបាន</div><div style="font-size:19px;font-weight:900;color:#10b981;">$${totPaid.toFixed(2)}</div><div style="font-size:11px;color:var(--text-muted);">${invs.length} វិក្កយបត្រ</div></div>
+                    <div class="skm-ms-kpi"><div style="font-size:11px;color:var(--text-muted);">💵 សាច់ប្រាក់ក្នុងទូរ</div><div style="font-size:19px;font-weight:900;color:#34d399;">$${sums.cash.toFixed(2)}</div></div>
+                    <div class="skm-ms-kpi"><div style="font-size:11px;color:var(--text-muted);">🏦 ចូលកុងធនាគារសរុប</div><div style="font-size:19px;font-weight:900;color:#38bdf8;">$${(sums.aba + sums.acleda + sums.card).toFixed(2)}</div></div>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    ${rows.map(([nm, val, col]) => {
+                        const pct = grand > 0 ? (val / grand * 100) : 0;
+                        return `<div style="padding:10px 12px; border:1px solid var(--border); border-radius:10px;">
+                            <div style="display:flex; justify-content:space-between; font-size:13px; font-weight:800; margin-bottom:5px;">
+                                <span>${nm}</span><span style="color:${col};">$${val.toFixed(2)} (${pct.toFixed(1)}%)</span>
+                            </div>
+                            <div style="height:7px; background:rgba(148,163,184,0.2); border-radius:999px; overflow:hidden;"><div style="width:${pct.toFixed(1)}%; height:100%; background:${col};"></div></div>
+                        </div>`;
+                    }).join('')}
+                </div>`;
+            return;
+        }
+
+        if (activeMsReportTab === 'category') {
+            const map = {};
+            const invById = new Map((window.inventory || []).filter(Boolean).map(p => [String(p.id), p]));
+            invs.forEach(inv => {
+                (inv.items || []).forEach(it => {
+                    if (!it) return;
+                    const pRef = invById.get(String(it.id)) || {};
+                    const cat = String(it.category || pRef.category || 'ទូទៅ').trim() || 'ទូទៅ';
+                    const q = Math.max(1, parseInt(it.cartQty ?? it.qty ?? 1) || 1);
+                    const rev = (parseFloat(it.price) || 0) * q;
+                    const cost = (parseFloat(it.cost) || parseFloat(pRef.cost) || 0) * q;
+                    if (!map[cat]) map[cat] = { cat, qty: 0, rev: 0, cost: 0 };
+                    map[cat].qty += q; map[cat].rev += rev; map[cat].cost += cost;
+                });
+            });
+            const rows = Object.values(map).sort((a, b) => b.rev - a.rev);
+            lastReportCsv = {
+                filename: `SKM_Sales_By_Category_${getBranch()}.csv`,
+                rows: [['Category', 'QtySold', 'RevenueUSD', 'CostUSD', 'GrossProfitUSD'], ...rows.map(x => [x.cat, x.qty, x.rev.toFixed(2), x.cost.toFixed(2), (x.rev - x.cost).toFixed(2)])]
+            };
+            box.innerHTML = `<div style="overflow-x:auto; max-height:390px;"><table class="skm-ms-tbl">
+                <thead><tr><th>ប្រភេទទំនិញ</th><th>ចំនួនលក់</th><th>ចំណូលលក់</th><th>ដើមទុន</th><th>ចំណេញដុល</th></tr></thead>
+                <tbody>${rows.length ? rows.map(x => `<tr><td><b>${msEsc(x.cat)}</b></td><td>${x.qty}</td><td><b style="color:#10b981;">$${x.rev.toFixed(2)}</b></td><td>$${x.cost.toFixed(2)}</td><td><b style="color:#38bdf8;">$${(x.rev - x.cost).toFixed(2)}</b></td></tr>`).join('') : '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--text-muted);">គ្មានទិន្នន័យលក់ក្នុងអំឡុងពេលនេះទេ</td></tr>'}</tbody>
+            </table></div>`;
+            return;
+        }
+
+        if (activeMsReportTab === 'employee') {
+            const map = {};
+            invs.forEach(inv => {
+                const s = String(inv.seller || inv.cashier || 'System').trim();
+                const tot = parseFloat(inv.totalAmount || inv.total || 0) || 0;
+                const st = String(inv.status || 'unpaid').toLowerCase();
+                if (!map[s]) map[s] = { seller: s, count: 0, sales: 0, unpaid: 0 };
+                map[s].count++;
+                map[s].sales += tot;
+                if (st !== 'paid') map[s].unpaid += Math.max(0, tot - (parseFloat(inv.paidUsd || inv.paidAmount || 0) || 0));
+            });
+            const rows = Object.values(map).sort((a, b) => b.sales - a.sales);
+            lastReportCsv = {
+                filename: `SKM_Sales_By_Employee_${getBranch()}.csv`,
+                rows: [['Employee', 'Invoices', 'TotalSalesUSD', 'AvgTicketUSD', 'UnpaidUSD'], ...rows.map(x => [x.seller, x.count, x.sales.toFixed(2), (x.count ? x.sales / x.count : 0).toFixed(2), x.unpaid.toFixed(2)])]
+            };
+            box.innerHTML = `<div style="overflow-x:auto; max-height:390px;"><table class="skm-ms-tbl">
+                <thead><tr><th>បុគ្គលិក (Employee)</th><th>ចំនួនវិក្កយបត្រ</th><th>លក់សរុប</th><th>មធ្យម/វិក្កយបត្រ</th><th>វិក្កយបត្រជំពាក់</th></tr></thead>
+                <tbody>${rows.length ? rows.map(x => `<tr><td><b>👤 ${msEsc(x.seller)}</b></td><td>${x.count}</td><td><b style="color:#10b981;">$${x.sales.toFixed(2)}</b></td><td>$${(x.count ? x.sales / x.count : 0).toFixed(2)}</td><td style="color:${x.unpaid > 0 ? '#f59e0b' : 'inherit'};">$${x.unpaid.toFixed(2)}</td></tr>`).join('') : '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--text-muted);">គ្មានទិន្នន័យបុគ្គលិកទេ</td></tr>'}</tbody>
+            </table></div>`;
+        }
+    };
+
+    window.exportCurrentMsReportCsv = function () {
+        if (!lastReportCsv.rows || !lastReportCsv.rows.length) return msToast('⚠️ គ្មានទិន្នន័យសម្រាប់ Export ទេ!', true);
+        const csv = '\uFEFF' + lastReportCsv.rows.map(r => r.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = lastReportCsv.filename;
+        a.click();
+    };
+
+    // --- 📥 1-CLICK LOYVERSE CSV MIGRATOR ---
+    let parsedLoyverseItems = [];
+
+    function parseCsvSafe(text) {
+        const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim() !== '');
+        return lines.map(line => {
+            const res = [];
+            let cur = '', inQ = false;
+            for (let i = 0; i < line.length; i++) {
+                const ch = line[i];
+                if (inQ) {
+                    if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+                    else if (ch === '"') inQ = false;
+                    else cur += ch;
+                } else {
+                    if (ch === '"') inQ = true;
+                    else if (ch === ',') { res.push(cur.trim()); cur = ''; }
+                    else cur += ch;
+                }
+            }
+            res.push(cur.trim());
+            return res;
+        });
+    }
+
+    function renderLoyverseMigratorUI(box) {
+        box.innerHTML = `
+            <div style="padding:14px; border-radius:14px; border:1px dashed #8b5cf6; background:rgba(139,92,246,0.08); display:flex; flex-direction:column; gap:10px;">
+                <div style="font-size:14px; font-weight:900; color:#8b5cf6;">🔄 ប្តូរទំនិញពី Loyverse POS ចូល SKM POS ក្នុង ១ នាទី</div>
+                <div style="font-size:12px; color:var(--text-muted); line-height:1.5;">
+                    ១. ចូល Loyverse Back Office ➔ Items ➔ <b>Export</b> ជាឯកសារ <code>.csv</code><br>
+                    ២. ជ្រើសឯកសារ <code>.csv</code> នោះនៅខាងក្រោម — ប្រព័ន្ធស្គាល់ក្បាលតារាង Loyverse ដោយស្វ័យប្រវត្តិ (Name, Category, Cost, Price [Store], In stock [Store], Barcode, SKU, Description)
+                </div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <input type="file" id="skmLoyverseCsvInp" accept=".csv" style="display:none;" onchange="window.previewLoyverseCsvFile(event)">
+                    <button type="button" class="btn btn-primary" style="background:#8b5cf6; border:none;" onclick="document.getElementById('skmLoyverseCsvInp').click()">📂 ជ្រើសឯកសារ Loyverse (.csv)</button>
+                    <button type="button" id="skmLoyverseCommitBtn" class="btn btn-success" style="display:none;" onclick="window.commitLoyverseImportNow()">✅ យល់ព្រមនាំចូលទាំងអស់</button>
+                </div>
+                <div id="skmLoyversePreviewBox" style="font-size:12px;"></div>
+            </div>`;
+    }
+
+    window.previewLoyverseCsvFile = function (e) {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+            const rows = parseCsvSafe(ev.target.result);
+            if (rows.length < 2) return msToast('⚠️ ឯកសារ CSV គ្មានទិន្នន័យទេ!', true);
+            const headers = rows[0].map(h => h.toLowerCase().trim());
+            const findCol = (preds) => headers.findIndex(h => preds.some(fn => fn(h)));
+
+            const iName = findCol([h => h === 'name', h => h.includes('item name'), h => h.includes('ឈ្មោះ')]);
+            const iCat  = findCol([h => h === 'category', h => h.includes('ប្រភេទ')]);
+            const iCost = findCol([h => h === 'cost', h => h.includes('ដើម')]);
+            const iPrice = findCol([h => h.startsWith('price ['), h => h === 'default price', h => h === 'price', h => h.includes('តម្លៃលក់')]);
+            const iQty  = findCol([h => h.startsWith('in stock ['), h => h === 'in stock', h => h === 'stock', h => h.includes('ស្តុក')]);
+            const iBar  = findCol([h => h === 'barcode', h => h.includes('បាកូដ')]);
+            const iSku  = findCol([h => h === 'sku', h => h === 'ref', h => h === 'handle']);
+            const iDesc = findCol([h => h === 'description', h => h.includes('ពណ៌នា')]);
+
+            if (iName === -1) return msToast('❌ មិនឃើញជួរឈរ "Name" ក្នុងឯកសារ CSV ទេ!', true);
+            parsedLoyverseItems = [];
+            for (let i = 1; i < rows.length; i++) {
+                const r = rows[i];
+                const name = (r[iName] || '').trim();
+                if (!name) continue;
+                const price = iPrice >= 0 ? (parseFloat(String(r[iPrice] || '').replace(/[^0-9.-]/g, '')) || 0) : 0;
+                const cost  = iCost >= 0 ? (parseFloat(String(r[iCost] || '').replace(/[^0-9.-]/g, '')) || 0) : 0;
+                const qty   = iQty >= 0 ? (parseInt(String(r[iQty] || '').replace(/[^0-9-]/g, ''), 10) || 0) : 0;
+                const code  = (iBar >= 0 && r[iBar]) ? r[iBar].trim() : ((iSku >= 0 && r[iSku]) ? r[iSku].trim() : '');
+                parsedLoyverseItems.push({
+                    customId: code || ('SKM' + Math.floor(100000 + Math.random() * 900000)),
+                    name,
+                    category: iCat >= 0 ? (r[iCat] || '').trim() : '',
+                    cost,
+                    price,
+                    qty: Math.max(0, qty),
+                    desc: iDesc >= 0 ? (r[iDesc] || '').trim() : ''
+                });
+            }
+            const pBox = document.getElementById('skmLoyversePreviewBox');
+            const cBtn = document.getElementById('skmLoyverseCommitBtn');
+            if (!parsedLoyverseItems.length) {
+                if (pBox) pBox.innerHTML = '<span style="color:#ef4444;">រកមិនឃើញទំនិញត្រឹមត្រូវទេ!</span>';
+                return;
+            }
+            if (cBtn) { cBtn.style.display = 'inline-flex'; cBtn.textContent = `✅ នាំចូលទំនិញទាំង ${parsedLoyverseItems.length} មុខឥឡូវនេះ`; }
+            if (pBox) {
+                pBox.innerHTML = `
+                    <div style="color:#10b981; font-weight:900; margin-bottom:6px;">✅ រកឃើញទំនិញ ${parsedLoyverseItems.length} មុខពី Loyverse (គំរូ ៨ មុខដំបូង)៖</div>
+                    <div style="overflow-x:auto;"><table class="skm-ms-tbl">
+                        <thead><tr><th>កូដ / Barcode</th><th>ឈ្មោះទំនិញ</th><th>ប្រភេទ</th><th>ដើម ($)</th><th>លក់ ($)</th><th>ស្តុក</th></tr></thead>
+                        <tbody>${parsedLoyverseItems.slice(0, 8).map(x => `<tr><td>${msEsc(x.customId)}</td><td><b>${msEsc(x.name)}</b></td><td>${msEsc(x.category || '-')}</td><td>$${x.cost.toFixed(2)}</td><td>$${x.price.toFixed(2)}</td><td>${x.qty}</td></tr>`).join('')}</tbody>
+                    </table></div>`;
+            }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+    };
+
+    window.commitLoyverseImportNow = async function () {
+        if (!parsedLoyverseItems.length) return;
+        const btn = document.getElementById('skmLoyverseCommitBtn');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ កំពុងនាំចូល & Sync Cloud...'; }
+        if (!Array.isArray(window.inventory)) window.inventory = [];
+        let added = 0, updated = 0;
+        const synced = [];
+
+        parsedLoyverseItems.forEach((it, idx) => {
+            const exIdx = window.inventory.findIndex(p => p && (
+                (it.customId && String(p.customId || '').toLowerCase() === it.customId.toLowerCase()) ||
+                String(p.name || '').trim().toLowerCase() === it.name.toLowerCase()
+            ));
+            if (exIdx >= 0) {
+                window.inventory[exIdx] = Object.assign({}, window.inventory[exIdx], {
+                    category: it.category || window.inventory[exIdx].category,
+                    cost: it.cost,
+                    price: it.price,
+                    qty: it.qty,
+                    desc: it.desc || window.inventory[exIdx].desc,
+                    description: it.desc || window.inventory[exIdx].description
+                });
+                synced.push(window.inventory[exIdx]);
+                updated++;
+            } else {
+                const newP = {
+                    id: 'P_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
+                    customId: it.customId,
+                    name: it.name,
+                    category: it.category,
+                    cost: it.cost,
+                    price: it.price,
+                    riel: 0,
+                    unit: 'ឯកតា',
+                    qty: it.qty,
+                    condition: '',
+                    expiry: '',
+                    image: '',
+                    desc: it.desc,
+                    description: it.desc
+                };
+                window.inventory.push(newP);
+                synced.push(newP);
+                added++;
+            }
+        });
+
+        const br = getBranch();
+        localStorage.setItem(typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${br}_inv_pro`, JSON.stringify(window.inventory));
+        if (window.supabaseClient && navigator.onLine && synced.length) {
+            try {
+                const nowIso = new Date().toISOString();
+                const payload = synced.map(p => ({
+                    id: String(p.id), branch_id: br, name: p.name, category: p.category || '',
+                    cost: parseFloat(p.cost) || 0, price: parseFloat(p.price) || 0, riel: parseFloat(p.riel) || 0,
+                    qty: parseInt(p.qty) || 0, unit: p.unit || 'ឯកតា', condition: p.condition || '',
+                    expiry: p.expiry || '', image: p.image || '', description: p.description || p.desc || '',
+                    custom_id: p.customId || p.id, updated_at: nowIso
+                }));
+                for (let k = 0; k < payload.length; k += 100) {
+                    await window.supabaseClient.from('pos_products').upsert(payload.slice(k, k + 100), { onConflict: 'id' });
+                }
+            } catch (e) { console.warn('Loyverse cloud upsert warning:', e); }
+        }
+        if (typeof window.touchCloudSync === 'function') await window.touchCloudSync();
+        if (typeof window.updateCategories === 'function') window.updateCategories();
+        if (typeof window.renderInventory === 'function') window.renderInventory();
+        if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
+
+        parsedLoyverseItems = [];
+        document.getElementById('skmMsReportsModal')?.classList.remove('open');
+        msToast(`🎉 Import ពី Loyverse ជោគជ័យ! ទំនិញថ្មី ${added} • អាប់ដេត ${updated}`);
+    };
+
+    // Compact Tablet Grid Toggle (4-5 cols like Loyverse on iPad/Tablet)
+    window.toggleMsCompactPosGrid = function () {
+        const next = !document.body.classList.contains('skm-compact-pos-grid');
+        document.body.classList.toggle('skm-compact-pos-grid', next);
+        try { localStorage.setItem(`ks2_${getBranch()}_compact_pos_grid`, String(next)); } catch (e) {}
+        msToast(next ? '⊞ បើកម៉ូដកាតតូចលឿន (Compact Tablet Grid)' : '🔲 ត្រឡប់ទៅម៉ូដកាតស្តង់ដារ');
+    };
+
+    // =========================================================================
+    // MOUNT BUTTONS & HOOKS (100% GATED BY pf.mobileSpeedSuite === true!)
+    // =========================================================================
+    function syncMobileSpeedButtons() {
+        const on = window.isMobileSpeedEnabled();
+        if (!on) {
+            ['skmMsPosScanBtn', 'skmMsPosBarBtns', 'skmMsInvBtns', 'skmMsDashReportBtn', 'skmMsProdScanBtn', 'skmMsProdSnapBtn', 'skmMsSmartCheckoutPanel'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
+            });
+            document.body.classList.remove('skm-compact-pos-grid');
+            return;
+        }
+        ensureMsStyles();
+        if (localStorage.getItem(`ks2_${getBranch()}_compact_pos_grid`) === 'true') {
+            document.body.classList.add('skm-compact-pos-grid');
+        }
+
+        // A. Live Barcode Scan button right next to #posSearch
+        const posSearch = document.getElementById('posSearch');
+        if (posSearch) {
+            let sBtn = document.getElementById('skmMsPosScanBtn');
+            if (!sBtn) {
+                sBtn = document.createElement('button');
+                sBtn.id = 'skmMsPosScanBtn';
+                sBtn.type = 'button';
+                sBtn.className = 'btn btn-primary';
+                sBtn.style.cssText = 'height:42px; padding:0 12px; font-size:13px; flex-shrink:0; background:#10b981; border:none;';
+                sBtn.title = 'ស្កេនបាកូដផ្ទាល់តាមកាមេរ៉ា';
+                sBtn.innerHTML = '📷 ស្កេន';
+                sBtn.onclick = () => window.openMsBarcodeScanner('pos');
+                posSearch.after(sBtn);
+            }
+            sBtn.style.display = 'inline-flex';
+        }
+
+        // B. POS Advanced Bar shortcuts (Compact Grid, Rapid Photo, Reports)
+        const advBar = document.getElementById('skmPosAdvancedBar');
+        if (advBar) {
+            let wrap = document.getElementById('skmMsPosBarBtns');
+            if (!wrap) {
+                wrap = document.createElement('span');
+                wrap.id = 'skmMsPosBarBtns';
+                wrap.style.cssText = 'display:inline-flex; gap:6px; flex-wrap:wrap;';
+                wrap.innerHTML = `
+                    <button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#0ea5e9; color:#0ea5e9;" onclick="window.toggleMsCompactPosGrid()" title="ប្តូរម៉ូដកាតតូច ៤-៥ ជួរលើ iPad/ទូរស័ព្ទ">⊞ កាតតូច</button>
+                    ${isMgrOrAdmin() ? `<button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#10b981; color:#10b981;" onclick="window.openMsPhotoCamera('batch')">📸 ថតរូបជាប់ៗគ្នា</button>` : ''}
+                    ${isMgrOrAdmin() ? `<button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#8b5cf6; color:#8b5cf6;" onclick="window.openMsBackOfficeReports('valuation')">📊 របាយការណ៍លម្អិត</button>` : ''}`;
+                advBar.appendChild(wrap);
+            }
+            wrap.style.display = 'inline-flex';
+            advBar.style.display = 'flex';
+        }
+
+        // C. Inventory Action Bar (Rapid Batch Photo + Loyverse CSV Import)
+        const invGrp = document.getElementById('inventoryActionButtonsGroup');
+        if (invGrp && isMgrOrAdmin()) {
+            let iWrap = document.getElementById('skmMsInvBtns');
+            if (!iWrap) {
+                iWrap = document.createElement('span');
+                iWrap.id = 'skmMsInvBtns';
+                iWrap.style.cssText = 'display:inline-flex; gap:6px; flex-wrap:wrap;';
+                iWrap.innerHTML = `
+                    <button type="button" class="btn btn-outline" style="border-color:#10b981; color:#10b981;" onclick="window.openMsPhotoCamera('batch')">📸 ថតរូបជាប់ៗគ្នា (12KB)</button>
+                    <button type="button" class="btn btn-outline" style="border-color:#8b5cf6; color:#8b5cf6;" onclick="window.openMsBackOfficeReports('loyverse')">📥 Import ពី Loyverse</button>`;
+                invGrp.prepend(iWrap);
+            }
+            iWrap.style.display = 'inline-flex';
+        }
+
+        // D. Dashboard Toolbar (Back Office Reports button)
+        const dashBar = document.querySelector('#tab-dashboard .toolbar');
+        if (dashBar && isMgrOrAdmin()) {
+            let dBtn = document.getElementById('skmMsDashReportBtn');
+            if (!dBtn) {
+                dBtn = document.createElement('button');
+                dBtn.id = 'skmMsDashReportBtn';
+                dBtn.type = 'button';
+                dBtn.className = 'btn btn-outline';
+                dBtn.style.cssText = 'padding:8px 13px; font-size:12px; border-color:#10b981; color:#10b981;';
+                dBtn.innerHTML = '📊 តម្លៃស្តុក & របាយការណ៍លម្អិត';
+                dBtn.onclick = () => window.openMsBackOfficeReports('valuation');
+                dashBar.appendChild(dBtn);
+            }
+            dBtn.style.display = 'inline-flex';
+        }
+
+        // E. Product Modal buttons (Scan Barcode + Instant 1:1 Live Camera Photo)
+        const pCustom = document.getElementById('pCustomId');
+        if (pCustom && pCustom.parentElement) {
+            let pScan = document.getElementById('skmMsProdScanBtn');
+            if (!pScan) {
+                pScan = document.createElement('button');
+                pScan.id = 'skmMsProdScanBtn';
+                pScan.type = 'button';
+                pScan.className = 'btn btn-outline';
+                pScan.style.cssText = 'padding:3px 9px; font-size:11px; margin-top:5px; border-color:#10b981; color:#10b981;';
+                pScan.innerHTML = '📷 ស្កេនបាកូដតាមកាមេរ៉ា';
+                pScan.onclick = () => window.openMsBarcodeScanner('product_modal');
+                pCustom.after(pScan);
+            }
+            pScan.style.display = 'inline-flex';
+        }
+        const pImgInp = document.getElementById('pImage');
+        if (pImgInp && pImgInp.parentElement) {
+            let pSnap = document.getElementById('skmMsProdSnapBtn');
+            if (!pSnap) {
+                pSnap = document.createElement('button');
+                pSnap.id = 'skmMsProdSnapBtn';
+                pSnap.type = 'button';
+                pSnap.className = 'btn btn-success';
+                pSnap.style.cssText = 'padding:8px 11px; font-size:12px; white-space:nowrap;';
+                pSnap.innerHTML = '📷 ថតភ្លាម';
+                pSnap.title = 'បើកកាមេរ៉ាថតរូប 1:1 (~12KB WebP)';
+                pSnap.onclick = () => window.openMsPhotoCamera('single');
+                pImgInp.parentElement.appendChild(pSnap);
+            }
+            pSnap.style.display = 'inline-flex';
+        }
+    }
+
+    function attachMobileSpeedHooks() {
+        if (typeof window.syncAdvancedPosButtons === 'function' && !window.syncAdvancedPosButtons.__skmMsHooked) {
+            const _orig = window.syncAdvancedPosButtons;
+            window.syncAdvancedPosButtons = function () {
+                const r = _orig.apply(this, arguments);
+                syncMobileSpeedButtons();
+                return r;
+            };
+            window.syncAdvancedPosButtons.__skmMsHooked = true;
+        }
+
+        if (typeof window.openCheckoutModal === 'function' && !window.openCheckoutModal.__skmMsHooked) {
+            const _origOpenChk = window.openCheckoutModal;
+            window.openCheckoutModal = function () {
+                const r = _origOpenChk.apply(this, arguments);
+                renderSmartCheckoutUI();
+                return r;
+            };
+            window.openCheckoutModal.__skmMsHooked = true;
+        }
+
+        if (typeof window.processCheckoutPaid === 'function' && !window.processCheckoutPaid.__skmMsHooked) {
+            const _origProc = window.processCheckoutPaid;
+            window.processCheckoutPaid = function () {
+                if (window.isMobileSpeedEnabled()) {
+                    const tot = Math.max(0, parseFloat(window.cartFinalUsd) || 0);
+                    if (activePayMethod === 'split') {
+                        const cUsd = Math.max(0, parseFloat(document.getElementById('skmMsSplitCash')?.value) || 0);
+                        const bUsd = Math.max(0, parseFloat(document.getElementById('skmMsSplitBank')?.value) || 0);
+                        const bName = document.getElementById('skmMsSplitBankName')?.value || 'ABA';
+                        window.__skmPendingPaymentMeta = {
+                            method: 'split',
+                            label: `Split (Cash $${cUsd.toFixed(2)} + ${bName} $${bUsd.toFixed(2)})`,
+                            breakdown: { cashUsd: cUsd, bankUsd: bUsd, bankName: bName, cardUsd: 0 }
+                        };
+                    } else if (activePayMethod !== 'cash') {
+                        const mapLbl = { aba: 'ABA/KHQR', acleda: 'ACLEDA', card: 'Card' };
+                        window.__skmPendingPaymentMeta = {
+                            method: activePayMethod,
+                            label: mapLbl[activePayMethod] || activePayMethod,
+                            breakdown: {
+                                cashUsd: 0,
+                                bankUsd: (activePayMethod === 'aba' || activePayMethod === 'acleda') ? tot : 0,
+                                bankName: activePayMethod === 'acleda' ? 'ACLEDA' : 'ABA',
+                                cardUsd: activePayMethod === 'card' ? tot : 0
+                            }
+                        };
+                    } else {
+                        window.__skmPendingPaymentMeta = {
+                            method: 'cash',
+                            label: 'Cash',
+                            breakdown: { cashUsd: tot, bankUsd: 0, bankName: '', cardUsd: 0 }
+                        };
+                    }
+                }
+                return _origProc.apply(this, arguments);
+            };
+            window.processCheckoutPaid.__skmMsHooked = true;
+        }
+    }
+
+    function bootMobileSpeed() {
+        attachMobileSpeedHooks();
+        syncMobileSpeedButtons();
+        setTimeout(() => { attachMobileSpeedHooks(); syncMobileSpeedButtons(); }, 1000);
+        setTimeout(() => { attachMobileSpeedHooks(); syncMobileSpeedButtons(); }, 2600);
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootMobileSpeed);
+    else bootMobileSpeed();
+})();

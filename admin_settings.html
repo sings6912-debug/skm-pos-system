@@ -1177,6 +1177,7 @@
                             <option value="desktop_silent">🖥️ PC Desktop App Silent (USB/Windows — ខ្មែរ/Logo/QR អូតូ)</option>
                             <option value="bridge">⚡ PC Local Print Bridge (Silent LAN IP:9100)</option>
                             <option value="rawbt">📱 Android App / RawBT (ទូរស័ព្ទ/Tablet)</option>
+                            <option value="web_bluetooth">🔵 Web Bluetooth ESC/POS (ព្រីនត្រង់ពី Chrome Android 58mm/80mm)</option>
                         </select>
                     </div>
                     <div class="form-group" style="margin-bottom: 0;">
@@ -1289,7 +1290,7 @@
             <div class="t9-top-bar">
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <span class="t9-stat-pill"><i class="fa-solid fa-store" style="color:#7c3aed;"></i> សាខា៖ <b id="t9BranchLabel">---</b></span>
-                    <span class="t9-stat-pill active-cnt" id="t9TotalOnBadge">🟢 កំពុងបើក៖ 0 / 41 មុខងារ</span>
+                    <span class="t9-stat-pill active-cnt" id="t9TotalOnBadge">🟢 កំពុងបើក៖ 0 / 44 មុខងារ</span>
                 </div>
                 <div style="font-size:11.5px; color:var(--text-muted); font-weight:700;">
                     🔒 គ្រប់មុខងារថ្មីគឺ <b>Default OFF ១០០%</b> — បើកសាខាណា ដើរតែសាខានោះ (មិនប៉ះពាល់សាខាផ្សេងឡើយ)
@@ -1299,7 +1300,7 @@
             <!-- ⚡ UNIFIED 1-CLICK BUSINESS PRESETS (Controls ALL 41 switches in 1 click — zero leftover flags!) -->
             <div style="background: rgba(124, 58, 237, 0.06); border: 1px solid rgba(124, 58, 237, 0.28); padding: 14px; border-radius: 14px; margin-bottom: 16px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
-                    <span style="font-size: 13px; font-weight: 900; color: #6d28d9;"><i class="fa-solid fa-wand-magic-sparkles"></i> រៀបចំកញ្ចប់ ១ ចុចតាមប្រភេទអាជីវកម្ម (គ្រប់គ្រងទាំង ៤១ មុខងារក្នុងពេលតែមួយ)</span>
+                    <span style="font-size: 13px; font-weight: 900; color: #6d28d9;"><i class="fa-solid fa-wand-magic-sparkles"></i> រៀបចំកញ្ចប់ ១ ចុចតាមប្រភេទអាជីវកម្ម (គ្រប់គ្រងទាំង ៤៤ មុខងារក្នុងពេលតែមួយ)</span>
                     <span style="font-size: 11px; color: var(--text-muted); font-weight: 700;">ចុច ១ ដង = បើកតែមុខងារត្រូវហាង & បិទមុខងារមិនពាក់ព័ន្ធស្វ័យប្រវត្តិ</span>
                 </div>
                 <div class="t9-preset-grid">
@@ -1354,7 +1355,7 @@
                     <button type="button" class="t9-mini-btn" style="padding:8px 12px;" onclick="expandCollapseAllTab9(false)">🔼 បង្រួមទាំងអស់</button>
                 </div>
                 <div class="t9-cat-pills" id="t9CatPills">
-                    <button type="button" class="t9-cat-pill active" data-cat="all" onclick="setTab9CatFilter('all')">✨ ទាំងអស់ (41)</button>
+                    <button type="button" class="t9-cat-pill active" data-cat="all" onclick="setTab9CatFilter('all')">✨ ទាំងអស់ (44)</button>
                     <button type="button" class="t9-cat-pill on-only" data-cat="on_only" onclick="setTab9CatFilter('on_only')">🟢 មើលតែកំពុងបើក (ON)</button>
                     <button type="button" class="t9-cat-pill" data-cat="general" onclick="setTab9CatFilter('general')">🌐 ទូទៅ</button>
                     <button type="button" class="t9-cat-pill" data-cat="security" onclick="setTab9CatFilter('security')">🛡️ សុវត្ថិភាព</button>
@@ -1375,12 +1376,26 @@
                         <i class="fa-solid fa-globe"></i> 9.1 ទូទៅ — ប្រើបានគ្រប់អាជីវកម្ម (General Core & Staff)
                     </div>
                     <div class="t9-group-meta" onclick="event.stopPropagation()">
-                        <span class="t9-group-count" data-group-badge="general">0 / 11 ON</span>
+                        <span class="t9-group-count" data-group-badge="general">0 / 13 ON</span>
                         <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('general', true)">បើក</button>
                         <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('general', false)">បិទ</button>
                     </div>
                 </div>
                 <div class="t9-group-body">
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>📱 ម៉ូដកាមេរ៉ាស្កេនបាកូដ, ថតរូប 12KB, Checkout ឆ្លាតវៃ & របាយការណ៍ (Mobile Speed Suite) <span class="t9-badge-new">ថ្មី</span><span class="t9-badge-off">Default OFF</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ស្កេនបាកូដផ្ទាល់តាមកាមេរ៉ាទូរស័ព្ទ/iPad (ស្កេនជាប់ៗគ្នា), ថតរូបទំនិញភ្លាមៗ 1:1 (~12KB WebP) + ថតជាប់ៗគ្នា, Smart Tender + បង់លាយគ្នា (សាច់ប្រាក់/ABA/ACLEDA), តម្លៃស្តុកសរុប & Import ពី Loyverse CSV</div>
+                        </div>
+                        <input type="checkbox" id="pfMobileSpeedSuite" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>🔵 ម៉ាស៊ីនព្រីន Bluetooth ESC/POS ត្រង់ពី Chrome Android (58mm / 80mm) <span class="t9-badge-new">ថ្មី</span><span class="t9-badge-off">Default OFF</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ភ្ជាប់ម៉ាស៊ីនព្រីន BLE 58mm/80mm ផ្ទាល់ពី Chrome Android មិនបាច់តំឡើង App ក្រៅ — ព្រីនអក្សរខ្មែរច្បាស់, Logo, Bakong KHQR, កាត់ក្រដាស &amp; បើកកេសលុយអូតូ</div>
+                        </div>
+                        <input type="checkbox" id="pfWebBtPrinter" style="width:20px; height:20px; accent-color:#3b82f6; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
                     <div class="toggle-row" data-t9-item>
                         <div>
                             <div>🖥️ អេក្រង់ទី ២ សម្រាប់ភ្ញៀវមើល (Customer Display — <code>display.html</code>)</div>
@@ -1664,12 +1679,19 @@
                         <i class="fa-solid fa-pills"></i> 9.4 ឱសថស្ថាន, ម៉ាត, លក់ដុំ & នាំចូល (Pharmacy, Wholesale & Inventory Pro)
                     </div>
                     <div class="t9-group-meta" onclick="event.stopPropagation()">
-                        <span class="t9-group-count" data-group-badge="pharmacy">0 / 8 ON</span>
+                        <span class="t9-group-count" data-group-badge="pharmacy">0 / 9 ON</span>
                         <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('pharmacy', true)">បើក</button>
                         <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('pharmacy', false)">បិទ</button>
                     </div>
                 </div>
                 <div class="t9-group-body">
+                    <div class="toggle-row" data-t9-item>
+                        <div>
+                            <div>💊 ម៉ូដឱសថស្ថានពេញលេញ (Pharmacy Pro — FEFO, ហាមលក់ផុតកំណត់, ស្លាកលេបថ្នាំ, ផ្សំថ្នាំ, តម្លៃដុំ+FOC & បំណុល) <span class="t9-badge-new">ថ្មី</span><span class="t9-badge-off">Default OFF</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចាក់សោហាមលក់ថ្នាំផុតកំណត់ + កាត់ស្តុកឡូតិ៍ FEFO, ស្វែងរក Generic & ថ្នាំជំនួស, ព្រីនស្លាករបៀបលេប, ផ្សំកញ្ចប់ថ្នាំ, តម្លៃ រាយ/ដុំ/គ្លីនិក + FOC & តារាងទារបំណុល KHQR</div>
+                        </div>
+                        <input type="checkbox" id="pfPharmacyPro" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
                     <div class="toggle-row" data-t9-item>
                         <div>
                             <div>📅 ផ្ទាំងដាស់តឿនទំនិញផុតកំណត់ & លេខឡូត៍ (Expiry Alert Dashboard & Lot/Batch)</div>
@@ -2677,6 +2699,9 @@
         setPfChk('pfRestaurantPro', pf.restaurantPro === true);
         setPfChk('pfDeletePinGuard', pf.deletePinGuard === true);
         setPfChk('pfKitchenAutoPrint', pf.kitchenAutoPrint === true);
+        setPfChk('pfPharmacyPro', pf.pharmacyPro === true);
+        setPfChk('pfMobileSpeedSuite', pf.mobileSpeedSuite === true);
+        setPfChk('pfWebBtPrinter', pf.webBtPrinter === true);
         if (document.getElementById('setDeleteActionPassword')) document.getElementById('setDeleteActionPassword').value = sys.deleteActionPassword || '';
         if (document.getElementById('toggleStrictDeletePinOnly')) document.getElementById('toggleStrictDeletePinOnly').checked = sys.strictDeletePinOnly === true;
         const p2Cfg = (sys && sys.pos2Enabled && typeof sys.pos2Enabled === 'object') ? sys.pos2Enabled : {};
@@ -2900,7 +2925,10 @@
             installAppBtn: document.getElementById('pfInstallAppBtn')?.checked !== false,
             restaurantPro: document.getElementById('pfRestaurantPro')?.checked === true,
             deletePinGuard: document.getElementById('pfDeletePinGuard')?.checked === true,
-            kitchenAutoPrint: document.getElementById('pfKitchenAutoPrint')?.checked === true
+            kitchenAutoPrint: document.getElementById('pfKitchenAutoPrint')?.checked === true,
+            pharmacyPro: document.getElementById('pfPharmacyPro')?.checked === true,
+            mobileSpeedSuite: document.getElementById('pfMobileSpeedSuite')?.checked === true,
+            webBtPrinter: document.getElementById('pfWebBtPrinter')?.checked === true
         };
         if (document.getElementById('setDeleteActionPassword')) {
             sys.deleteActionPassword = (document.getElementById('setDeleteActionPassword').value || '').trim();
@@ -4283,8 +4311,8 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
     }
 
     const ALL_PRO_CHECKBOX_IDS = [
-        // 9.1 General (11)
-        'pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport',
+        // 9.1 General (13)
+        'pfMobileSpeedSuite','pfWebBtPrinter','pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport',
         'p2AttendancePro','p3PayrollPro','p2AutoLowStockAlert','p2OfflineSyncQueue',
         'p2DualReceiptBarcode','pfMultiBranch','pfInstallAppBtn',
         // 9.2 Security (4)
@@ -4292,8 +4320,8 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         // 9.3 Restaurant & Cafe (8)
         'pfRestaurantPro','pfFloorPlan','pfKds','pfKitchenAutoPrint',
         'pfSplitBill','pfOrderModes','pfPosModifiers','pfComboSets',
-        // 9.4 Pharmacy, Mart, Wholesale & Importer (8)
-        'pfExpiryAlerts','p2MultiUnitWholesale','pfMultiWarehouse','pfSuppliers',
+        // 9.4 Pharmacy, Mart, Wholesale & Importer (9)
+        'pfPharmacyPro','pfExpiryAlerts','p2MultiUnitWholesale','pfMultiWarehouse','pfSuppliers',
         'pfStockAudit','p2StockHealthAnalytics','p3LandedAvgCost','p3ConsignmentPro',
         // 9.5 Retail & Online Menu (6)
         'p2StickerPro','p2PowerShareHub','pfPaymentSlip','pfGpsLocation','pfDigitalReceipt','pfProductTags',
@@ -4322,7 +4350,7 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         },
         pharmacy_ws: {
             label: '💊 ឱសថស្ថាន (រាយ + បោះដុំ)',
-            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AttendancePro','p3PayrollPro','p2AutoLowStockAlert','p2DualReceiptBarcode','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfExpiryAlerts','p2MultiUnitWholesale','pfMultiWarehouse','pfSuppliers','pfStockAudit','p2StockHealthAnalytics','p3LandedAvgCost','pfComboSets','p2StickerPro','pfDigitalReceipt','pfProductTags']
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfMobileSpeedSuite','pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AttendancePro','p3PayrollPro','p2AutoLowStockAlert','p2DualReceiptBarcode','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfPharmacyPro','pfExpiryAlerts','p2MultiUnitWholesale','pfMultiWarehouse','pfSuppliers','pfStockAudit','p2StockHealthAnalytics','p3LandedAvgCost','pfComboSets','p2StickerPro','pfDigitalReceipt','pfProductTags']
         },
         mart_wholesale: {
             label: '🛒 ម៉ាត / ស្គីនខែ / លក់ដុំ',
@@ -4393,6 +4421,13 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
             if (fpEl && !fpEl.checked) {
                 fpEl.checked = true;
                 showToast('💡 បានបើក «ប្លង់តុ 2D» ភ្ជាប់មកជាមួយដោយស្វ័យប្រវត្តិសម្រាប់ម៉ូដអាហារដ្ឋាន!');
+            }
+        }
+        if (chkEl && chkEl.id === 'pfPharmacyPro' && chkEl.checked) {
+            const expEl = document.getElementById('pfExpiryAlerts');
+            if (expEl && !expEl.checked) {
+                expEl.checked = true;
+                showToast('💡 បានបើក «ដាស់តឿនថ្ងៃផុតកំណត់» ភ្ជាប់មកជាមួយសម្រាប់ឱសថស្ថាន!');
             }
         }
         refreshTab9UIState();
