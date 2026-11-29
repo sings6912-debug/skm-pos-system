@@ -18,6 +18,10 @@
 
     const getBranch = () => window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
     const getPF = () => (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
+    const isAdminOnly = () => {
+        const r = String(window.currentRole || window.activeUser?.role || '').toLowerCase();
+        return r === 'admin';
+    };
     const isManagerOrAdmin = () => {
         const r = String(window.currentRole || window.activeUser?.role || '').toLowerCase();
         return r === 'admin' || r === 'manager';
@@ -2132,6 +2136,9 @@
             if (pf.floorPlan) h += `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:12px; border-color:#10b981; color:#10b981;" onclick="window.openFloorPlanModal()">🗺️ ប្លង់តុ 2D</button>`;
             if (pf.comboSets) h += `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:12px; border-color:#f59e0b; color:#f59e0b;" onclick="window.openComboSetsModal()">🍱 ឈុត Combo</button>`;
             if (pf.shiftManagement) h += `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:12px; border-color:${shiftActive ? '#22c55e' : '#38bdf8'}; color:${shiftActive ? '#22c55e' : '#38bdf8'};" onclick="window.openShiftManagementModal()">${shiftActive ? '🟢 វេនកំពុងបើក' : '⏱️ បើក/បិទវេន'}</button>`;
+            if (isAdminOnly() && (pf.floorPlan || pf.strictAdminAuth || String(window.sysSettings?.deleteActionPassword || '').trim())) {
+                h += `<button type="button" class="btn btn-outline" style="padding:6px 10px; font-size:12px; border-color:#f59e0b; color:#f59e0b;" onclick="window.openDeleteCodeSettingsModal()" title="កំណត់ ឬប្តូរលេខកូដលុប/បោះបង់ (សម្រាប់តែ Admin)">🔑 កូដលុប</button>`;
+            }
             advBar.innerHTML = h;
             advBar.style.display = h ? 'flex' : 'none';
         }
@@ -2167,6 +2174,9 @@
             let h = '';
             if (pf.shiftManagement) h += `<button type="button" class="btn btn-outline" style="border-color:#22c55e; color:#22c55e; font-size:12px;" onclick="window.openShiftManagementModal()">⏱️ វេនលក់ & ទូរប្រាក់</button>`;
             if (pf.multiWarehouse && isManagerOrAdmin()) h += `<button type="button" class="btn btn-outline" style="border-color:#38bdf8; color:#38bdf8; font-size:12px;" onclick="window.openMultiWarehouseModal()">🏭 ឃ្លាំងស្តុក</button>`;
+            if (isAdminOnly() && (pf.floorPlan || pf.strictAdminAuth || String(window.sysSettings?.deleteActionPassword || '').trim())) {
+                h += `<button type="button" class="btn btn-outline" style="border-color:#f59e0b; color:#f59e0b; font-size:12px;" onclick="window.openDeleteCodeSettingsModal()">🔑 កូដលុប/បោះបង់</button>`;
+            }
             advDash.innerHTML = h;
             advDash.style.display = h ? 'flex' : 'none';
         }
@@ -2424,27 +2434,124 @@
         return true;
     };
 
-    function verifyDeletePassword(inputPw) {
+    async function verifyDeletePassword(inputPw) {
         const clean = String(inputPw || '').trim();
         if (!clean) return false;
         const sys = window.sysSettings || {};
         const customDelPw = String(sys.deleteActionPassword || '').trim();
         if (customDelPw && clean === customDelPw) return true;
-        if (sys.storePin && clean === String(sys.storePin).trim()) return true;
+        // If Admin enabled Strict PIN Only and a custom code is set, reject all other passwords
+        if (customDelPw && sys.strictDeletePinOnly === true) return false;
 
-        // Strictly allow ONLY Admin or Manager passwords (regular staff cannot self-approve voids/deletes!)
-        const accs = Array.isArray(window.userAccounts) ? window.userAccounts : [];
+        const pinVal = String(sys.storePin || sys.pin || '').trim();
+        if (pinVal && clean === pinVal) return true;
+
+        // Load user accounts from memory OR localStorage fallback
+        let accs = Array.isArray(window.userAccounts) && window.userAccounts.length > 0 ? window.userAccounts : [];
+        if (accs.length === 0) {
+            try {
+                const k = typeof window.getBranchKey === 'function' ? window.getBranchKey('auth_users_pro') : `ks2_${getBranch()}_auth_users_pro`;
+                const parsed = JSON.parse(localStorage.getItem(k) || '[]');
+                if (Array.isArray(parsed)) accs = parsed;
+            } catch (e) {}
+        }
+
+        // Strictly allow ONLY Admin or Manager passwords (regular staff can NEVER self-approve voids/deletes!)
         const privAccs = accs.filter(a => {
-            if (!a || !a.password) return false;
+            if (!a) return false;
+            const stored = a.password || a.pass || '';
+            if (!stored) return false;
             const r = String(a.role || '').toLowerCase();
             return r === 'admin' || r === 'manager';
         });
         for (const acc of privAccs) {
-            if (typeof window.verifyPassword === 'function' && window.verifyPassword(clean, acc.password)) return true;
-            if (String(acc.password) === clean) return true;
+            const stored = String(acc.password || acc.pass || '');
+            if (stored === clean) return true;
+            if (typeof window.verifyPassword === 'function') {
+                try {
+                    const matched = await Promise.resolve(window.verifyPassword(clean, stored));
+                    if (matched === true) return true;
+                } catch (e) {}
+            }
         }
         return false;
     }
+
+    // Dedicated Admin-Only Modal to Set / Change the Delete & Cancel PIN Code (100% Locked from Staff!)
+    window.openDeleteCodeSettingsModal = function() {
+        if (!isAdminOnly()) {
+            return toast('⛔ មានតែគណនី Admin ប៉ុណ្ណោះអាចកែ ឬមើលលេខកូដសម្ងាត់លុប/បោះបង់បាន!', true);
+        }
+        let modal = document.getElementById('skmAdminDeleteCodeModal');
+        if (!modal) {
+            modal = document.createElement('div');
+            modal.id = 'skmAdminDeleteCodeModal';
+            modal.className = 'modal-overlay';
+            modal.style.zIndex = '10047';
+            modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+            modal.innerHTML = `
+                <div class="modal" style="max-width:440px; width:95%;">
+                    <div class="modal-header">
+                        <h2 style="font-size:17px; color:#f59e0b;">🔑 កំណត់លេខកូដលុប / បោះបង់ (Admin Only)</h2>
+                        <button class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmAdminDeleteCodeModal').style.display='none'">✕</button>
+                    </div>
+                    <div class="modal-body" style="display:flex; flex-direction:column; gap:11px; font-size:12.5px;">
+                        <div id="skmDelCodeStatusBox" style="padding:10px; border-radius:10px; background:rgba(56,189,248,0.08); border:1px solid rgba(56,189,248,0.3); line-height:1.5;"></div>
+                        <div>
+                            <label style="font-weight:800; display:block; margin-bottom:4px;">លេខកូដសម្ងាត់ថ្មី (សម្រាប់បោះបង់កន្ត្រក, VOID ម្ហូប, លុបវិក្កយបត្រ, ថែមហ្វ្រី $0)៖</label>
+                            <div style="display:flex; gap:6px;">
+                                <input type="password" id="skmAdminDelCodeInp" class="form-control" placeholder="ឧ. 8899 ឬលេខកូដសម្ងាត់..." style="flex:1; font-size:16px; font-weight:900; letter-spacing:1px;">
+                                <button type="button" class="btn btn-outline" style="padding:0 12px;" onclick="const el=document.getElementById('skmAdminDelCodeInp'); el.type = el.type==='password'?'text':'password';" title="បង្ហាញ / លាក់លេខកូដ">👁️</button>
+                            </div>
+                        </div>
+                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; background:rgba(245,158,11,0.08); padding:8px 10px; border-radius:8px; border:1px dashed rgba(245,158,11,0.4);">
+                            <input type="checkbox" id="skmAdminStrictPinChk">
+                            <span>🔒 <b>ចាក់សោតឹងរ៉ឹង៖</b> ប្រើតែលេខកូដពិសេសនេះប៉ុណ្ណោះ (មិនឱ្យប្រើលេខកូដផ្សេងជំនួស)</span>
+                        </label>
+                        <div style="font-size:11.5px; color:var(--text-muted); line-height:1.5;">
+                            • បុគ្គលិកធម្មតា (Staff / Cashier / Waiter) <b>មិនអាចមើលឃើញ ឬកែលេខកូដនេះបានទេ</b>។<br>
+                            • ពេលបុគ្គលិកចុចបោះបង់ ឬលុប ត្រូវតែវាយលេខកូដនេះទើបអាចបន្តបាន។
+                        </div>
+                        <div style="display:flex; gap:8px; margin-top:4px;">
+                            <button type="button" class="btn btn-outline" style="flex:1;" onclick="document.getElementById('skmAdminDeleteCodeModal').style.display='none'">បិទ</button>
+                            <button type="button" class="btn btn-success" style="flex:1.6; font-weight:900;" onclick="window.saveAdminDeleteCodeSettings()">💾 រក្សាទុកលេខកូដ</button>
+                        </div>
+                    </div>
+                </div>`;
+            document.body.appendChild(modal);
+        }
+        const curCode = String(window.sysSettings?.deleteActionPassword || '').trim();
+        const strictOn = window.sysSettings?.strictDeletePinOnly === true;
+        const stBox = document.getElementById('skmDelCodeStatusBox');
+        if (stBox) {
+            stBox.innerHTML = curCode
+                ? `🟢 <b>ស្ថានភាព៖</b> បានកំណត់លេខកូដលុបពិសេសរួចហើយ (ចុច <b>👁️</b> ដើម្បីមើល ឬវាយលេខថ្មីដើម្បីប្តូរ)។`
+                : `🟡 <b>ស្ថានភាព៖</b> មិនទាន់កំណត់លេខកូដពិសេសទេ — បច្ចុប្បន្នប្រព័ន្ធទទួលយក <b>Password Login របស់ Admin / Manager</b> ឬ <b>Store PIN</b>។`;
+        }
+        const inp = document.getElementById('skmAdminDelCodeInp');
+        if (inp) { inp.type = 'password'; inp.value = curCode; }
+        const chk = document.getElementById('skmAdminStrictPinChk');
+        if (chk) chk.checked = strictOn;
+        modal.style.display = 'flex';
+        setTimeout(() => inp?.focus(), 60);
+    };
+
+    window.saveAdminDeleteCodeSettings = async function() {
+        if (!isAdminOnly()) {
+            return toast('⛔ មានតែគណនី Admin ប៉ុណ្ណោះអាចកែលេខកូដសម្ងាត់បាន!', true);
+        }
+        const newCode = (document.getElementById('skmAdminDelCodeInp')?.value || '').trim();
+        const strictOn = Boolean(document.getElementById('skmAdminStrictPinChk')?.checked);
+        if (!window.sysSettings) window.sysSettings = {};
+        window.sysSettings.deleteActionPassword = newCode;
+        window.sysSettings.strictDeletePinOnly = strictOn;
+        await persistSysSettings();
+        document.getElementById('skmAdminDeleteCodeModal').style.display = 'none';
+        if (typeof window.syncAdvancedPosButtons === 'function') window.syncAdvancedPosButtons();
+        toast(newCode
+            ? '✅ បានរក្សាទុកលេខកូដលុប/បោះបង់ថ្មី និង Sync ទៅគ្រប់ឧបករណ៍រួចរាល់!'
+            : '🟡 បានសម្អាតលេខកូដពិសេស (ត្រឡប់ទៅប្រើ Password Admin / Store PIN)');
+    };
 
     window.promptPasswordThenRun = function(titleText, descText, onVerifiedCallback) {
         let modal = document.getElementById('skmProtectedPwModal');
@@ -2462,7 +2569,7 @@
                     </div>
                     <div class="modal-body" style="display:flex; flex-direction:column; gap:10px;">
                         <p id="skmPwModalDesc" style="font-size:12.5px; color:var(--text-muted); margin:0;"></p>
-                        <input type="password" id="skmPwModalInput" class="form-control" placeholder="បញ្ចូលលេខកូដសម្ងាត់..." style="width:100%; font-size:15px; font-weight:800;" onkeydown="if(event.key==='Enter') window.confirmProtectedPwAction()">
+                        <input type="password" id="skmPwModalInput" class="form-control" placeholder="បញ្ចូលលេខកូដសម្ងាត់ Admin / កូដលុប..." style="width:100%; font-size:15px; font-weight:800;" onkeydown="if(event.key==='Enter') window.confirmProtectedPwAction()">
                         <div id="skmPwModalErr" style="display:none; color:var(--danger); font-size:12px; font-weight:800;"></div>
                         <div style="display:flex; gap:8px; margin-top:4px;">
                             <button type="button" class="btn btn-outline" style="flex:1;" onclick="document.getElementById('skmProtectedPwModal').style.display='none'">បោះបង់</button>
@@ -2488,7 +2595,7 @@
         const inp = document.getElementById('skmPwModalInput');
         const errEl = document.getElementById('skmPwModalErr');
         const pw = inp ? inp.value : '';
-        if (!verifyDeletePassword(pw)) {
+        if (!(await verifyDeletePassword(pw))) {
             if (errEl) {
                 errEl.innerText = '❌ លេខកូដសម្ងាត់មិនត្រឹមត្រូវទេ!';
                 errEl.style.display = 'block';
@@ -2601,6 +2708,10 @@
                     const body = document.querySelector('#userManageModal .modal-body');
                     if (!body) return;
                     let box = document.getElementById('skmStaffCustomPermBox');
+                    if (!isAdminOnly()) {
+                        if (box) box.style.display = 'none';
+                        return;
+                    }
                     if (!box) {
                         box = document.createElement('div');
                         box.id = 'skmStaffCustomPermBox';
@@ -2626,6 +2737,7 @@
                     const curOv = (k && map[k]) ? map[k] : {};
                     document.getElementById('skmPermCanDelInv').checked = curOv.canDeleteInvoice !== false;
                     document.getElementById('skmPermCanCancelOrd').checked = curOv.canCancelOrder !== false;
+                    box.style.display = 'block';
                     document.getElementById('skmCustomDeletePw').value = window.sysSettings?.deleteActionPassword || '';
                 }, 40);
             };
@@ -2648,7 +2760,9 @@
                     map[key] = { canDeleteInvoice: canDel, canCancelOrder: canCan };
                 }
                 if (!window.sysSettings) window.sysSettings = {};
-                window.sysSettings.deleteActionPassword = customPw;
+                if (isAdminOnly() && document.getElementById('skmCustomDeletePw')) {
+                    window.sysSettings.deleteActionPassword = customPw;
+                }
                 await persistSysSettings();
                 return res;
             };
@@ -4295,6 +4409,10 @@
                             <input type="checkbox" id="diCfgDrinkRetPw">
                             <span>🔐 ទាមទារលេខកូដសម្ងាត់ពេលចុច «🍺 សងភេសជ្ជៈមិនទាន់គាស់»</span>
                         </label>
+                        <div id="diCfgAdminPinRow" style="display:none; justify-content:space-between; align-items:center; gap:8px; padding:9px 10px; border-radius:10px; background:rgba(245,158,11,0.1); border:1px dashed rgba(245,158,11,0.45);">
+                            <div><b>🔑 លេខកូដសម្ងាត់លុប / បោះបង់ (Admin Only)</b><div style="font-size:11px; color:var(--text-muted);">បុគ្គលិកមិនអាចកែបានទេ — ត្រូវវាយកូដនេះទើបលុប ឬបោះបង់ចេញ</div></div>
+                            <button type="button" class="btn btn-warning" style="padding:6px 11px; font-size:12px; white-space:nowrap;" onclick="if(typeof window.openDeleteCodeSettingsModal==='function') window.openDeleteCodeSettingsModal()">🔑 កែលេខកូដ</button>
+                        </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
                             <button type="button" class="btn btn-success" style="flex:2; padding:10px;" onclick="window.saveRestaurantConfigForm()">💾 រក្សាទុកការកំណត់</button>
                             <button type="button" class="btn btn-outline" style="flex:1;" onclick="window.exportRestaurantConfigJson()">📥 Backup JSON</button>
@@ -4316,6 +4434,8 @@
         document.getElementById('diCfgServicePct').value = cfg.defaultServiceChargePct ?? 0;
         document.getElementById('diCfgVipKw').value = cfg.vipKeywords || 'VIP, KTV, បន្ទប់';
         document.getElementById('diCfgDrinkRetPw').checked = Boolean(cfg.requirePwForDrinkReturn);
+        const pinRow = document.getElementById('diCfgAdminPinRow');
+        if (pinRow) pinRow.style.display = (String(window.currentRole || window.activeUser?.role || '').toLowerCase() === 'admin' && typeof window.openDeleteCodeSettingsModal === 'function') ? 'flex' : 'none';
         modal.style.display = 'flex';
     };
 

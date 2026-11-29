@@ -1612,6 +1612,10 @@
                             <input type="checkbox" id="diCfgDrinkRetPw">
                             <span>🔐 ទាមទារលេខកូដសម្ងាត់ពេលចុច «🍺 សងភេសជ្ជៈមិនទាន់គាស់»</span>
                         </label>
+                        <div id="diCfgAdminPinRow" style="display:none; justify-content:space-between; align-items:center; gap:8px; padding:9px 10px; border-radius:10px; background:rgba(245,158,11,0.1); border:1px dashed rgba(245,158,11,0.45);">
+                            <div><b>🔑 លេខកូដសម្ងាត់លុប / បោះបង់ (Admin Only)</b><div style="font-size:11px; color:var(--text-muted);">បុគ្គលិកមិនអាចកែបានទេ — ត្រូវវាយកូដនេះទើបលុប ឬបោះបង់ចេញ</div></div>
+                            <button type="button" class="btn btn-warning" style="padding:6px 11px; font-size:12px; white-space:nowrap;" onclick="if(typeof window.openDeleteCodeSettingsModal==='function') window.openDeleteCodeSettingsModal()">🔑 កែលេខកូដ</button>
+                        </div>
                         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
                             <button type="button" class="btn btn-success" style="flex:2; padding:10px;" onclick="window.saveRestaurantConfigForm()">💾 រក្សាទុកការកំណត់</button>
                             <button type="button" class="btn btn-outline" style="flex:1;" onclick="window.exportRestaurantConfigJson()">📥 Backup JSON</button>
@@ -1633,6 +1637,8 @@
         document.getElementById('diCfgServicePct').value = cfg.defaultServiceChargePct ?? 0;
         document.getElementById('diCfgVipKw').value = cfg.vipKeywords || 'VIP, KTV, បន្ទប់';
         document.getElementById('diCfgDrinkRetPw').checked = Boolean(cfg.requirePwForDrinkReturn);
+        const pinRow = document.getElementById('diCfgAdminPinRow');
+        if (pinRow) pinRow.style.display = (String(window.currentRole || window.activeUser?.role || '').toLowerCase() === 'admin' && typeof window.openDeleteCodeSettingsModal === 'function') ? 'flex' : 'none';
         modal.style.display = 'flex';
     };
 
