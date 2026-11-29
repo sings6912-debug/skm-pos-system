@@ -4435,6 +4435,11 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
 
     function onTab9ToggleChange(chkEl) {
         if (chkEl && chkEl.id === 'pfSpicyNoodlePro' && chkEl.checked) {
+            const restEl = document.getElementById('pfRestaurantPro');
+            if (restEl && restEl.checked) {
+                restEl.checked = false;
+                showToast('🍜 បានបិទ «អាហារដ្ឋានធំ/គីឡូ» អូតូ ដើម្បីប្រើម៉ូដហាងមីហឹរស្អាត ១០០%!');
+            }
             const fpEl = document.getElementById('pfFloorPlan');
             if (fpEl && !fpEl.checked) {
                 fpEl.checked = true;
@@ -4442,6 +4447,10 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
             }
         }
         if (chkEl && chkEl.id === 'pfRestaurantPro' && chkEl.checked) {
+            const spEl = document.getElementById('pfSpicyNoodlePro');
+            if (spEl && spEl.checked) {
+                spEl.checked = false;
+            }
             const fpEl = document.getElementById('pfFloorPlan');
             if (fpEl && !fpEl.checked) {
                 fpEl.checked = true;

@@ -367,6 +367,87 @@ window.setCartQtyManually = function(id, val) {
     window.renderPOSProducts();
 };
 
+window.openQuickEditCartPriceModal = function(cartId) {
+    const item = (window.cart || []).find(c => c && String(c.id) === String(cartId));
+    if (!item) return;
+    const pr = window.getCartItemUnitPricing(item);
+    const curUsd = Number(pr.baseUsd || item.price || 0);
+
+    let modal = document.getElementById('skmQuickPriceModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'skmQuickPriceModal';
+        modal.className = 'modal-overlay';
+        modal.style.zIndex = '10049';
+        modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+        modal.innerHTML = `
+            <div class="modal" style="max-width:390px; width:94%;">
+                <div class="modal-header">
+                    <h2 id="skmQpTitle" style="font-size:16px; color:var(--success);">✏️ កែ ឬ ថែម/ថយតម្លៃ</h2>
+                    <button type="button" class="btn-outline" style="border:none; font-size:20px; padding:0;" onclick="document.getElementById('skmQuickPriceModal').style.display='none'">✕</button>
+                </div>
+                <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+                    <input type="hidden" id="skmQpCartId">
+                    <div>
+                        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:5px;">តម្លៃថ្មីក្នុង ១ ឯកតា ($ USD)៖</label>
+                        <input id="skmQpInp" type="number" step="0.05" min="0" class="form-control" style="width:100%; font-size:22px; font-weight:900; text-align:center;" onkeydown="if(event.key==='Enter') window.saveQuickEditCartPrice()">
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px;">
+                        <button type="button" class="btn btn-outline" style="padding:7px 4px; font-size:12px; color:#ef4444; border-color:rgba(239,68,68,0.45);" onclick="window.nudgeQuickCartPrice(-1.00)">- $1.00</button>
+                        <button type="button" class="btn btn-outline" style="padding:7px 4px; font-size:12px; color:#ef4444; border-color:rgba(239,68,68,0.45);" onclick="window.nudgeQuickCartPrice(-0.50)">- $0.50</button>
+                        <button type="button" class="btn btn-outline" style="padding:7px 4px; font-size:12px; color:#ef4444; border-color:rgba(239,68,68,0.45);" onclick="window.nudgeQuickCartPrice(-0.25)">- $0.25</button>
+                        <button type="button" class="btn btn-outline" style="padding:7px 4px; font-size:12px; color:#10b981; border-color:rgba(16,185,129,0.45);" onclick="window.nudgeQuickCartPrice(0.25)">+ $0.25</button>
+                        <button type="button" class="btn btn-outline" style="padding:7px 4px; font-size:12px; color:#10b981; border-color:rgba(16,185,129,0.45);" onclick="window.nudgeQuickCartPrice(0.50)">+ $0.50</button>
+                        <button type="button" class="btn btn-outline" style="padding:7px 4px; font-size:12px; color:#10b981; border-color:rgba(16,185,129,0.45);" onclick="window.nudgeQuickCartPrice(1.00)">+ $1.00</button>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn btn-outline" style="flex:1; font-size:12px;" onclick="window.resetQuickEditCartPrice()">↩️ តម្លៃដើម</button>
+                        <button type="button" class="btn btn-success" style="flex:1.6; padding:10px; font-size:14px; font-weight:900;" onclick="window.saveQuickEditCartPrice()">✅ រក្សាទុកតម្លៃ</button>
+                    </div>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+    document.getElementById('skmQpCartId').value = String(item.id);
+    document.getElementById('skmQpTitle').textContent = `✏️ តម្លៃ៖ ${String(item.baseName || item.name || '').slice(0, 26)}`;
+    document.getElementById('skmQpInp').value = curUsd.toFixed(2);
+    modal.style.display = 'flex';
+    setTimeout(() => { const inp = document.getElementById('skmQpInp'); if (inp) { inp.focus(); inp.select(); } }, 50);
+};
+
+window.nudgeQuickCartPrice = function(delta) {
+    const inp = document.getElementById('skmQpInp');
+    if (!inp) return;
+    const cur = parseFloat(inp.value) || 0;
+    inp.value = Math.max(0, Number((cur + delta).toFixed(2))).toFixed(2);
+};
+
+window.resetQuickEditCartPrice = function() {
+    const cid = document.getElementById('skmQpCartId')?.value;
+    const item = (window.cart || []).find(c => c && String(c.id) === String(cid));
+    if (!item) return;
+    delete item.phOverridePrice;
+    const baseId = (item.isSpicyBowl && item.baseProdId) ? item.baseProdId : item.id;
+    const orig = (window.inventory || []).find(p => p && String(p.id) === String(baseId));
+    if (orig) { item.price = parseFloat(orig.price) || 0; item.riel = parseFloat(orig.riel) || 0; }
+    document.getElementById('skmQuickPriceModal').style.display = 'none';
+    if (typeof window.renderCart === 'function') window.renderCart();
+    notifyPosUser('↩️ បានត្រឡប់ទៅតម្លៃដើមវិញ!');
+};
+
+window.saveQuickEditCartPrice = function() {
+    const cid = document.getElementById('skmQpCartId')?.value;
+    const item = (window.cart || []).find(c => c && String(c.id) === String(cid));
+    if (!item) return;
+    const nextVal = Math.max(0, Number((parseFloat(document.getElementById('skmQpInp')?.value) || 0).toFixed(2)));
+    item.phOverridePrice = nextVal;
+    item.price = nextVal;
+    item.riel = Math.round(nextVal * (window.cartRate || 4000));
+    document.getElementById('skmQuickPriceModal').style.display = 'none';
+    if (typeof window.renderCart === 'function') window.renderCart();
+    if (typeof window.showToast === 'function') window.showToast(`✅ កែតម្លៃ "${item.baseName || item.name}" ជា $${nextVal.toFixed(2)}!`);
+};
+
 window.toggleCartItemTakeaway = function(id) {
     const item = (window.cart || []).find(c => c && String(c.id) === String(id));
     if (!item) return;
@@ -444,7 +525,31 @@ window.renderCart = function() {
                 advItemBtns += `<button type="button" onclick="window.openPhDosageLabelModal && window.openPhDosageLabelModal('${window.escapeJsAttr(c.id)}')" title="ព្រីនស្លាករបៀបលេបថ្នាំ" style="border:1px solid rgba(56,189,248,0.45); background:rgba(56,189,248,0.12); color:#38bdf8; border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">🏷️លេប</button>`;
             }
 
-            finalCartHtml += `<div class="cart-item"><img src="${c.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width: 40px; height: 40px; border-radius: 6px; object-fit: cover; margin-right: 10px; border: 1px solid var(--border);"><div style="flex:1;"><div style="font-weight:bold; font-size:var(--fs-14); margin-bottom:2px; line-height: 1.2; color: var(--text-main);">${safeName}${c.kitchenNote ? `<div style="font-size:11px; color:#0284c7; font-weight:700; margin-top:2px;">📝 ${window.escapeHTML(c.kitchenNote)}</div>` : ''}</div><div style="color:var(--success); font-size:var(--fs-12); display:flex; align-items:center; flex-wrap:wrap; gap:2px;">${priceDisplay} <small style="color:var(--text-muted);">/ ${safeUnit}</small>${advItemBtns}</div></div><div style="display:flex; align-items:center; gap:4px; background:var(--bg-dark); padding:2px; border-radius:6px; border:1px solid var(--border);"><button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', -1)" style="width:20px; height:20px; font-size:var(--fs-14);"> - </button><input type="number" class="cart-qty-input" value="${c.cartQty}" onchange="window.setCartQtyManually('${window.escapeJsAttr(c.id)}', this.value)" style="width: 35px; height:22px; text-align: center; background: transparent; border: none; font-weight: bold; color: var(--text-main); outline:none; font-size: var(--fs-13);"><button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', 1)" style="width:20px; height:20px; font-size:var(--fs-14);"> + </button></div><div style="width:70px; text-align:right; font-weight:bold; font-size:var(--fs-14); margin-left: 10px; color: var(--text-main);">${totalDisplay}</div></div>`;
+            const editPriceBtn = (!c.isFoc && !c._isCompFree)
+                ? `<button type="button" onclick="window.openQuickEditCartPriceModal && window.openQuickEditCartPriceModal('${window.escapeJsAttr(c.id)}')" title="ចុចដើម្បីថែម/ថយតម្លៃមុខនេះ" style="border:none; background:rgba(16,185,129,0.12); color:var(--success); border-radius:5px; padding:1px 5px; font-size:11px; font-weight:800; cursor:pointer; white-space:nowrap;">${priceDisplay} ✏️</button>`
+                : `<span>${priceDisplay}</span>`;
+
+            finalCartHtml += `<div class="cart-item" style="align-items:flex-start; gap:8px;">
+                <img src="${c.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width: 38px; height: 38px; border-radius: 8px; object-fit: cover; flex-shrink:0; border: 1px solid var(--border);">
+                <div style="flex:1; min-width:0;">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:6px;">
+                        <div style="font-weight:bold; font-size:var(--fs-13); line-height:1.25; color:var(--text-main); word-break:break-word;">${safeName}${c.kitchenNote ? `<div style="font-size:11px; color:#0284c7; font-weight:700; margin-top:2px;">📝 ${window.escapeHTML(c.kitchenNote)}</div>` : ''}</div>
+                        <div style="font-weight:900; font-size:var(--fs-13); color:var(--text-main); white-space:nowrap; flex-shrink:0;">${totalDisplay}</div>
+                    </div>
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-top:5px; flex-wrap:wrap;">
+                        <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+                            ${editPriceBtn}
+                            <small style="color:var(--text-muted); font-size:10.5px;">/ ${safeUnit}</small>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:3px; background:var(--bg-dark); padding:1px 2px; border-radius:6px; border:1px solid var(--border); flex-shrink:0;">
+                            <button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', -1)" style="width:22px; height:22px; font-size:var(--fs-14);"> - </button>
+                            <input type="number" class="cart-qty-input" value="${c.cartQty}" onchange="window.setCartQtyManually('${window.escapeJsAttr(c.id)}', this.value)" style="width:32px; height:22px; text-align:center; background:transparent; border:none; font-weight:bold; color:var(--text-main); outline:none; font-size:var(--fs-13);">
+                            <button class="qty-btn" onclick="window.updateCartQty('${window.escapeJsAttr(c.id)}', 1)" style="width:22px; height:22px; font-size:var(--fs-14);"> + </button>
+                        </div>
+                    </div>
+                    ${advItemBtns ? `<div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px; margin-top:5px;">${advItemBtns.replace(/margin-left:\s*\d+px;?/g, 'white-space:nowrap;')}</div>` : ''}
+                </div>
+            </div>`;
         });
         cHTML.innerHTML = finalCartHtml;
     }

@@ -63,19 +63,20 @@
         st.id = 'skmDiThemeStyles';
         st.textContent = `
             #skmDineInTablePanel {
-                margin: 6px 8px 4px; border-radius: 12px; overflow: hidden;
+                margin: 5px 8px 4px; border-radius: 12px; overflow: hidden;
                 border: 1.5px solid rgba(16,185,129,0.45);
                 background: #111c30; color: #f8fafc; font-size: 12px;
                 flex: 0 0 auto !important; flex-shrink: 0 !important;
-                min-height: 36px; max-height: 52vh; display: flex; flex-direction: column;
+                min-height: 36px; max-height: 46vh; display: flex; flex-direction: column;
             }
             #skmDineInTablePanel .di-head {
                 display:flex; justify-content:space-between; align-items:center; gap:5px;
-                padding:7px 9px; min-height: 36px; flex-shrink: 0; cursor:pointer; user-select:none;
+                padding:6px 9px; min-height: 36px; flex-shrink: 0; cursor:pointer; user-select:none;
                 background: rgba(16,185,129,0.2); border-bottom:1px solid rgba(148,163,184,0.2);
             }
             #skmDineInTablePanel .di-body-scroll {
-                overflow-y: auto; flex: 1 1 auto; min-height: 0;
+                overflow-y: auto; flex: 1 1 auto; min-height: 0; max-height: calc(46vh - 38px);
+                -webkit-overflow-scrolling: touch;
             }
             #skmDineInTablePanel .di-head.has-open { background: rgba(245,158,11,0.2); }
             #skmDineInTablePanel .di-head.collapsed { border-bottom: none; }
@@ -1516,6 +1517,8 @@
             ex.cartQty = (parseInt(ex.cartQty) || 1) + 1;
             ex.qty = ex.cartQty;
         } else {
+            const firstTok = Array.from(String(extraName || '➕').trim())[0] || '➕';
+            const extraSvg = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="16" fill="#0ea5e9"/><text x="50%" y="55%" dominant-baseline="middle" text-anchor="middle" font-size="38">${firstTok.replace(/[<>&"]/g, '')}</text></svg>`);
             window.cart.push({
                 id: exId,
                 name: extraName,
@@ -1524,6 +1527,7 @@
                 riel: Math.round(price * rate),
                 unit: 'ឯកតា',
                 category: cat,
+                image: extraSvg,
                 cartQty: 1,
                 qty: 1,
                 _isQuickExtra: true
@@ -2921,6 +2925,17 @@
                 return r;
             };
             window.toggleCartSummary.__skmDiAccordionHooked = true;
+        }
+
+        // 8. Re-mount Restaurant/Spicy toolbar buttons after syncAdvancedPosButtons()
+        if (typeof window.syncAdvancedPosButtons === 'function' && !window.syncAdvancedPosButtons.__skmDiToolbarHooked) {
+            const _origSyncAdv = window.syncAdvancedPosButtons;
+            window.syncAdvancedPosButtons = function() {
+                const r = _origSyncAdv.apply(this, arguments);
+                setTimeout(window.renderDineInCartPanel, 20);
+                return r;
+            };
+            window.syncAdvancedPosButtons.__skmDiToolbarHooked = true;
         }
     }
 
