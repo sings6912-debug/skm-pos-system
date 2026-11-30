@@ -146,6 +146,8 @@
         </div>
     </div>
 
+    <div id="stVoidAlertsWrap" style="max-width:1440px; margin:10px auto 0; padding:0 14px; display:none; flex-direction:column; gap:8px;"></div>
+
     <main class="st-grid" id="stTicketsGrid">
         <div style="grid-column:1/-1; text-align:center; padding:50px; color:var(--muted);">⏳ កំពុងទាញកម្ម៉ង់ថ្មីៗពីប្រព័ន្ធ SKM POS...</div>
     </main>
@@ -191,6 +193,8 @@
         let paperMm = 80;
         let isFirstPoll = true;
         let knownTicketIds = new Set();
+        let prevTicketSnapshots = new Map();
+        let activeVoidAlerts = [];
         let doneTicketIds = new Set();
         let printedTicketIds = new Set();
         let lastBuiltTickets = [];
@@ -233,6 +237,52 @@
                 playTone(880, t, 0.24);
                 playTone(1174.66, t + 0.18, 0.38);
             } catch (e) {}
+        }
+
+        function playVoidAlertSound() {
+            if (!soundOn) return;
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AC();
+                const beep = (freq, start, dur) => {
+                    const o = ctx.createOscillator();
+                    const g = ctx.createGain();
+                    o.type = 'sawtooth'; o.frequency.value = freq;
+                    g.gain.setValueAtTime(0.001, start);
+                    g.gain.exponentialRampToValueAtTime(0.22, start + 0.02);
+                    g.gain.exponentialRampToValueAtTime(0.001, start + dur);
+                    o.connect(g); g.connect(ctx.destination);
+                    o.start(start); o.stop(start + dur);
+                };
+                const t = ctx.currentTime;
+                beep(660, t, 0.22);
+                beep(440, t + 0.24, 0.36);
+            } catch (e) {}
+        }
+
+        function renderVoidAlertsBanner() {
+            const wrap = document.getElementById('stVoidAlertsWrap');
+            if (!wrap) return;
+            if (!activeVoidAlerts.length) {
+                wrap.style.display = 'none';
+                wrap.innerHTML = '';
+                return;
+            }
+            wrap.style.display = 'flex';
+            wrap.innerHTML = activeVoidAlerts.map((al, idx) => `
+                <div style="background:rgba(239,68,68,0.18); border:2px solid #ef4444; border-radius:14px; padding:10px 14px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; box-shadow:0 6px 20px rgba(239,68,68,0.25);">
+                    <div>
+                        <div style="font-size:14.5px; font-weight:900; color:#f87171;">🚨 លុបមុខម្ហូប (VOID / ឈប់ធ្វើ) — 🪑 ${esc(al.table)} <span style="font-size:11px; color:var(--muted);">(${esc(al.time)})</span></div>
+                        <div style="font-size:13.5px; font-weight:800; color:var(--text); margin-top:2px;">${al.removed.map(r => `❌ -${r.qty}× ${esc(r.name)}`).join(' &nbsp;•&nbsp; ')}</div>
+                    </div>
+                    <button type="button" class="btn" style="background:#ef4444; color:#fff; border-color:#ef4444; padding:7px 14px;" onclick="dismissVoidAlert(${idx})">✅ ដឹងហើយ</button>
+                </div>
+            `).join('');
+        }
+
+        function dismissVoidAlert(idx) {
+            activeVoidAlerts.splice(idx, 1);
+            renderVoidAlertsBanner();
         }
 
         function loadPrefs() {
@@ -346,6 +396,7 @@
             history.replaceState(null, '', u.toString());
             loadPrefs();
             isFirstPoll = true;
+            prevTicketSnapshots = new Map();
             pollStationOrders(true);
         }
 
@@ -445,20 +496,72 @@
                 tickets.sort((a, b) => a.timestamp - b.timestamp);
                 lastBuiltTickets = tickets;
 
-                // Detect brand new tickets arriving AFTER initial load
+                const paidOrderIds = new Set((paidRes.data || []).map(o => String(o.id)));
+                const curTicketsById = new Map();
+                const buildItemCounts = (itemsArr) => {
+                    const m = new Map();
+                    (itemsArr || []).forEach(it => {
+                        const k = `${String(it.baseName || it.name || '').trim()}|${String(it.spicyLevel ?? '')}|${String(it.kitchenNote || '')}`;
+                        const q = Math.max(1, parseInt(it.cartQty || it.qty || 1) || 1);
+                        const prev = m.get(k);
+                        if (prev) prev.qty += q;
+                        else m.set(k, { name: String(it.name || it.baseName || 'Item'), qty: q });
+                    });
+                    return m;
+                };
+
+                // Detect brand new tickets AND VOID/removed items on active cooking tickets!
                 const newArrivals = [];
+                const detectedVoids = [];
                 tickets.forEach(t => {
+                    const countsMap = buildItemCounts(t.items);
+                    curTicketsById.set(t.tid, { table: t.customerName, orderId: String(t.orderId), items: countsMap });
+
                     if (!knownTicketIds.has(t.tid)) {
                         knownTicketIds.add(t.tid);
                         if (!isFirstPoll && !doneTicketIds.has(t.tid)) {
                             newArrivals.push(t);
                         }
+                    } else if (!isFirstPoll && !doneTicketIds.has(t.tid) && prevTicketSnapshots.has(t.tid)) {
+                        const prevSnap = prevTicketSnapshots.get(t.tid);
+                        const removed = [];
+                        prevSnap.items.forEach((pInfo, key) => {
+                            const curInfo = countsMap.get(key);
+                            const curQ = curInfo ? curInfo.qty : 0;
+                            if (curQ < pInfo.qty) {
+                                removed.push({ name: pInfo.name, qty: pInfo.qty - curQ });
+                            }
+                        });
+                        if (removed.length > 0) {
+                            detectedVoids.push({ table: t.customerName, removed, time: new Date().toLocaleTimeString('km-KH') });
+                        }
                     }
                 });
+
+                // Detect entire active ticket cancelled/deleted (not moved to paid)
+                if (!isFirstPoll) {
+                    prevTicketSnapshots.forEach((prevSnap, oldTid) => {
+                        if (!curTicketsById.has(oldTid) && !doneTicketIds.has(oldTid) && !paidOrderIds.has(prevSnap.orderId)) {
+                            const removed = Array.from(prevSnap.items.values());
+                            if (removed.length > 0) {
+                                detectedVoids.push({ table: prevSnap.table, removed, time: new Date().toLocaleTimeString('km-KH') });
+                            }
+                        }
+                    });
+                }
+
+                prevTicketSnapshots = curTicketsById;
                 isFirstPoll = false;
 
                 renderTickets(tickets);
                 document.getElementById('stSubStatus').textContent = `🟢 Live Sync • ${new Date().toLocaleTimeString('en-GB')}`;
+
+                if (detectedVoids.length > 0) {
+                    activeVoidAlerts = [...detectedVoids, ...activeVoidAlerts].slice(0, 12);
+                    renderVoidAlertsBanner();
+                    playVoidAlertSound();
+                    toast(`🚨 មានការលុបមុខម្ហូប (VOID) លើ ${detectedVoids[0].table}!`, true);
+                }
 
                 if (newArrivals.length > 0) {
                     playChime();
@@ -688,12 +791,13 @@
             document.getElementById('stCatModal').classList.add('open');
         }
         function closeCatModal() { document.getElementById('stCatModal').classList.remove('open'); }
-        function clearCustomCats() { customCats = []; saveStationPrefs(); closeCatModal(); isFirstPoll = true; pollStationOrders(true); }
+        function clearCustomCats() { customCats = []; saveStationPrefs(); closeCatModal(); isFirstPoll = true; prevTicketSnapshots = new Map(); pollStationOrders(true); }
         function saveCustomCats() {
             customCats = Array.from(document.querySelectorAll('.st-cat-chk:checked')).map(el => el.value);
             saveStationPrefs();
             closeCatModal();
             isFirstPoll = true;
+            prevTicketSnapshots = new Map();
             pollStationOrders(true);
         }
 

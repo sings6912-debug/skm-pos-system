@@ -1107,8 +1107,9 @@
         const newItemsToAppend = draftCart.map((c, idx) => {
             const q = Math.max(1, parseInt(c.cartQty ?? c.qty ?? 1) || 1);
             const isFreeItem = Boolean(c._isCompFree === true || c.isFoc === true || (String(c.name || '').startsWith('🆓') && String(c.name || '').includes('[FREE:')));
-            const unitP = isFreeItem ? 0 : (Number(c.price || 0) || 0);
-            const modEx = isFreeItem ? 0 : (Number(c.modifierExtra || 0) || 0);
+            const _pr = (!isFreeItem && typeof window.getCartItemUnitPricing === 'function') ? window.getCartItemUnitPricing(c) : null;
+            const unitP = isFreeItem ? 0 : (_pr ? Number(_pr.baseUsd || 0) : (Number(c.price || 0) || 0));
+            const modEx = isFreeItem ? 0 : (_pr ? Number(_pr.modExtra || 0) : (Number(c.modifierExtra || 0) || 0));
             const isUnl = window.isRestaurantUnlimitedItem(c);
             const itemMode = (c.isTakeaway === true || activeGlobalMode === 'takeaway')
                 ? 'takeaway'
@@ -1632,7 +1633,7 @@
         const listBox = document.getElementById('diSmItemsList');
         listBox.innerHTML = inv.items.map((it, idx) => {
             const q = Math.max(1, parseInt(it.cartQty ?? it.qty ?? 1) || 1);
-            const unitP = (Number(it.price || 0) || 0) + (Number(it.modifierExtra || 0) || 0);
+            const unitP = Number((diCalcItemLineTotal(it) / q).toFixed(4));
             return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; background:var(--bg-dark); border:1px solid var(--border); border-radius:10px; font-size:12.5px;">
                 <label style="display:flex; align-items:center; gap:8px; flex:1; cursor:pointer;">
                     <input type="checkbox" class="di-sm-chk" data-idx="${idx}" data-unit="${unitP.toFixed(2)}" onchange="window.recalcDiSmSubtotal()">
@@ -2907,6 +2908,7 @@
                         if (window.diActiveTableName && !window._diUserPinnedPanel) window.diTablePanelCollapsed = true;
                         if (typeof window.playBeep === 'function') window.playBeep();
                         if (typeof window.renderCart === 'function') window.renderCart();
+                        if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
                         return;
                     }
                 }

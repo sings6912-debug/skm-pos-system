@@ -163,9 +163,10 @@ window.renderPOSProducts = function() {
         });
         if (posCat !== 'all') availableItems = availableItems.filter(p => p && p.category === posCat);
 
+        const _isUnlFood = (item) => typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(item);
         availableItems.sort((a, b) => {
-            let outA = (parseFloat(a.qty)||0) <= 0 ? 1 : 0; 
-            let outB = (parseFloat(b.qty)||0) <= 0 ? 1 : 0;
+            let outA = (!_isUnlFood(a) && (parseFloat(a.qty)||0) <= 0) ? 1 : 0; 
+            let outB = (!_isUnlFood(b) && (parseFloat(b.qty)||0) <= 0) ? 1 : 0;
             if (outA !== outB) return outA - outB; 
             return String(b.id || '').localeCompare(String(a.id || '')); 
         });
@@ -180,8 +181,10 @@ window.renderPOSProducts = function() {
             availableItems.forEach(p => { 
                 if(!p) return;
                 let pQty = parseFloat(p.qty) || 0; 
+                let isUnlP = _isUnlFood(p);
                 let stockBadge = '';
-                if (pQty <= 0) stockBadge = `<div class="badge-cat" style="background: var(--danger); color: #fff; top: 8px; right: auto; left: 8px; padding: 3px 6px; font-size: 11px; border-radius: 4px;">${d.lblOutStock || '❌ អស់ស្តុក'}</div>`;
+                if (isUnlP) stockBadge = '';
+                else if (pQty <= 0) stockBadge = `<div class="badge-cat" style="background: var(--danger); color: #fff; top: 8px; right: auto; left: 8px; padding: 3px 6px; font-size: 11px; border-radius: 4px;">${d.lblOutStock || '❌ អស់ស្តុក'}</div>`;
                 else stockBadge = `<div class="badge-cat" style="background: ${pQty<=5?'var(--warning)':'var(--primary)'}; color: ${pQty<=5?'#000':'#fff'}; top: 8px; right: auto; left: 8px; padding: 3px 6px; font-size: 11px; border-radius: 4px;">${d.lblStockLeft || '📦 សល់:'} ${pQty}</div>`;
 
                 let safeCondition = window.escapeHTML(p.condition);
@@ -196,7 +199,7 @@ window.renderPOSProducts = function() {
                 }, 0);
                 let btnHtml = qtyInCart > 0 ? `<div class="pos-add-btn added">${qtyInCart}</div>` : `<div class="pos-add-btn empty">+</div>`;
                 let rielHtml = (parseFloat(p.riel)||0) > 0 ? `<span style="font-size:var(--fs-11); color:var(--text-muted); font-weight:normal;">| ${parseFloat(p.riel).toLocaleString()} ៛</span>` : '';
-                let itemOpacity = pQty <= 0 ? 'opacity: 0.6; filter: grayscale(50%);' : '';
+                let itemOpacity = (!isUnlP && pQty <= 0) ? 'opacity: 0.6; filter: grayscale(50%);' : '';
                 
                 let safeName = window.escapeHTML(p.name);
                 finalHtml += `<div class="pos-item" style="${itemOpacity}" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')"><div class="pos-item-img-container">${stockBadge}${conditionBadge}<img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img'}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img';">${btnHtml}</div><div class="pos-item-details"><div class="pos-item-price">${window.fMoney(p.price)} ${rielHtml}</div><div class="pos-item-name" title="${safeName}">${safeName}</div>${expiryBadge}</div></div>`; 
@@ -208,9 +211,10 @@ window.renderPOSProducts = function() {
             availableItems.forEach(p => {
                 if(!p) return;
                 let pQty = parseFloat(p.qty) || 0;
-                let stockText = pQty <= 0 ? `<span style="color:var(--danger); font-weight:bold;">អស់ស្តុក</span>` : `<span style="color:${pQty<=5?'var(--warning)':'var(--success)'}">${pQty}</span> ${window.escapeHTML(p.unit)||''}`;
+                let isUnlP = _isUnlFood(p);
+                let stockText = isUnlP ? `<span style="color:var(--success); font-weight:bold;">🍳 ∞ ម្ហូប</span>` : (pQty <= 0 ? `<span style="color:var(--danger); font-weight:bold;">អស់ស្តុក</span>` : `<span style="color:${pQty<=5?'var(--warning)':'var(--success)'}">${pQty}</span> ${window.escapeHTML(p.unit)||''}`);
                 let rielHtml = (parseFloat(p.riel)||0) > 0 ? `<br><span style="font-size:var(--fs-11); color:var(--text-muted);">${parseFloat(p.riel).toLocaleString()} ៛</span>` : '';
-                let itemOpacity = pQty <= 0 ? 'opacity: 0.6;' : '';
+                let itemOpacity = (!isUnlP && pQty <= 0) ? 'opacity: 0.6;' : '';
                 let safeCondition = window.escapeHTML(p.condition);
                 let conditionBadge = (window.sysSettings && window.sysSettings.condition && p.condition) ? `<span style="font-size:10px; background:#38bdf8; color:#fff; padding:2px 4px; border-radius:4px; margin-left:4px;">${safeCondition}</span>` : '';
                 let expiryDisplay = (window.sysSettings && window.sysSettings.expiry && p.expiry) ? `<br><span style="color:var(--warning); font-size:10px;">📅 ផុតកំណត់: ${new Date(p.expiry).toLocaleDateString('km-KH')}</span>` : '';
@@ -280,14 +284,20 @@ window.getCartItemUnitPricing = function(c) {
         return { origUsd: 0, pRiel: 0, baseUsd: 0, modExtra: 0, beforeDiscUsd: 0, discUsd: 0, finalUnitUsd: 0 };
     }
     const rate = window.cartRate || 4000;
-    const isCustomPriced = Boolean(c.isCombo || c.isDosePack || c.skmMultiUnit || (c.phOverridePrice != null && !isNaN(parseFloat(c.phOverridePrice))));
+    const isCustomPriced = Boolean(c.isCombo || c.isDosePack || c.skmMultiUnit || c._isMarketPrice || c._isQuickExtra || (c.phOverridePrice != null && !isNaN(parseFloat(c.phOverridePrice))));
     const baseLookupId = c.isSpicyBowl && c.baseProdId ? c.baseProdId : c.id;
     const origProd = isCustomPriced ? null : (window.inventory || []).find(i => i && String(i.id) === String(baseLookupId));
+
+    // Cache immutable base price for non-inventory items (Combo / Market / Quick Extra) so repeated renderCart() NEVER compounds discounts or modifiers!
+    if (!origProd && c.phOverridePrice == null && (c._baseUnitUsd == null || isNaN(parseFloat(c._baseUnitUsd)))) {
+        c._baseUnitUsd = parseFloat(c.price) || 0;
+    }
+
     const origUsd = (c.phOverridePrice != null && !isNaN(parseFloat(c.phOverridePrice)))
         ? parseFloat(c.phOverridePrice)
-        : (origProd ? (parseFloat(origProd.price) || 0) : (parseFloat(c.price) || 0));
+        : (origProd ? (parseFloat(origProd.price) || 0) : (c._baseUnitUsd != null ? parseFloat(c._baseUnitUsd) : (parseFloat(c.price) || 0)));
     const pRiel = parseFloat(c.riel) || 0;
-    const baseUsd = origUsd > 0 ? origUsd : (pRiel > 0 ? (pRiel / rate) : (parseFloat(c.price) || 0));
+    const baseUsd = origUsd > 0 ? origUsd : (pRiel > 0 ? (pRiel / rate) : (c._baseUnitUsd != null ? parseFloat(c._baseUnitUsd) : (parseFloat(c.price) || 0)));
     const modExtra = parseFloat(c.modifierExtra) || 0;
     const beforeDiscUsd = baseUsd + modExtra;
     const discVal = parseFloat(c.itemDiscVal) || 0;

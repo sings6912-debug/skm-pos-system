@@ -757,11 +757,24 @@ body.skm-compact-pos-grid .pos-item-name {
         background: var(--border);
         opacity: 0.85;
     }
+    .pos-cart:not(.open) #skmDineInTablePanel,
+    .pos-cart:not(.open) #skmOrderModeBar,
+    .pos-cart:not(.open) #skmDineInSendBar {
+        display: none !important;
+    }
+    .pos-cart.open {
+        max-height: 88dvh;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+    .pos-cart.open #skmDineInTablePanel {
+        max-height: 30dvh !important;
+    }
     .pos-cart.open .cart-items {
-        max-height: 35dvh;
+        max-height: 28dvh;
     }
     .pos-cart.open #cartSummaryBody {
-        max-height: 44dvh;
+        max-height: 42dvh;
         padding: 12px 14px calc(18px + env(safe-area-inset-bottom, 0px));
     }
 
