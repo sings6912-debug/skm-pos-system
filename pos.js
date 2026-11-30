@@ -328,19 +328,20 @@ window.updateCartQty = function(id, change) {
     if(change > 0 && typeof window.playBeep === 'function') window.playBeep(); 
     const cItem = (window.cart || []).find(c => c && String(c.id) === String(id)); 
     if (!cItem) return;
-    const isSpecialPack = Boolean(cItem.isCombo || cItem.isDosePack || cItem.skmMultiUnit);
+    const isAdHocItem = Boolean(cItem._isMarketPrice || cItem._isQuickExtra || cItem._isVipRoomFee || String(cItem.id || '').startsWith('INV_ITEM_'));
+    const isSpecialPack = Boolean(cItem.isCombo || cItem.isDosePack || cItem.skmMultiUnit || isAdHocItem);
     const lookupId = (cItem.isFoc && cItem.focBaseId) ? cItem.focBaseId : ((cItem.isSpicyBowl && cItem.baseProdId) ? cItem.baseProdId : id);
     const p = isSpecialPack ? null : (window.inventory || []).find(i => i && String(i.id) === String(lookupId)); 
-    if (!isSpecialPack && !p) return;
-    const isUnlimited = !isSpecialPack && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
+    if (!isSpecialPack && !p && change > 0) return;
+    const isUnlimited = isAdHocItem || (!isSpecialPack && p && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p));
     let stockQty = cItem.isCombo
         ? getComboMaxAvailableSets(cItem)
-        : (cItem.isDosePack ? 9999 : (cItem.skmMultiUnit ? Math.max(1, parseInt(cItem.qty) || 999) : (isUnlimited ? 999999 : (parseInt(p.qty) || 0)))); 
+        : ((cItem.isDosePack || isAdHocItem) ? 9999 : (cItem.skmMultiUnit ? Math.max(1, parseInt(cItem.qty) || 999) : (isUnlimited ? 999999 : (p ? (parseInt(p.qty) || 0) : 9999)))); 
     cItem.cartQty += change; 
     
-    if(!isUnlimited && cItem.cartQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
+    if(!isUnlimited && change > 0 && cItem.cartQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
         cItem.cartQty = stockQty; 
-        notifyPosUser(`ស្តុកមានត្រឹមតែ ${stockQty} ${window.escapeHTML(cItem.isCombo ? 'ឈុត' : (p.unit||'ឯកតា'))} ប៉ុណ្ណោះ!`); 
+        notifyPosUser(`ស្តុកមានត្រឹមតែ ${stockQty} ${window.escapeHTML(cItem.isCombo ? 'ឈុត' : ((p && p.unit) || cItem.unit || 'ឯកតា'))} ប៉ុណ្ណោះ!`); 
     } 
     
     cItem.qty = cItem.cartQty;
@@ -360,18 +361,19 @@ window.setCartQtyManually = function(id, val) {
     } else {
         const cItem = (window.cart || []).find(c => c && String(c.id) === String(id)); 
         if (!cItem) return;
-        const isSpecialPack = Boolean(cItem.isCombo || cItem.isDosePack || cItem.skmMultiUnit);
+        const isAdHocItem = Boolean(cItem._isMarketPrice || cItem._isQuickExtra || cItem._isVipRoomFee || String(cItem.id || '').startsWith('INV_ITEM_'));
+        const isSpecialPack = Boolean(cItem.isCombo || cItem.isDosePack || cItem.skmMultiUnit || isAdHocItem);
         const lookupId = (cItem.isFoc && cItem.focBaseId) ? cItem.focBaseId : ((cItem.isSpicyBowl && cItem.baseProdId) ? cItem.baseProdId : id);
         const p = isSpecialPack ? null : (window.inventory || []).find(i => i && String(i.id) === String(lookupId)); 
         if(!isSpecialPack && !p) return;
-        const isUnlimited = !isSpecialPack && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
+        const isUnlimited = isAdHocItem || (!isSpecialPack && p && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p));
         let stockQty = cItem.isCombo
             ? getComboMaxAvailableSets(cItem)
-            : (cItem.isDosePack ? 9999 : (cItem.skmMultiUnit ? Math.max(1, parseInt(cItem.qty) || 999) : (isUnlimited ? 999999 : (parseInt(p.qty) || 0))));
+            : ((cItem.isDosePack || isAdHocItem) ? 9999 : (cItem.skmMultiUnit ? Math.max(1, parseInt(cItem.qty) || 999) : (isUnlimited ? 999999 : (p ? (parseInt(p.qty) || 0) : 9999))));
         
         if(!isUnlimited && newQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
             cItem.cartQty = stockQty; 
-            notifyPosUser(`ស្តុកមានត្រឹមតែ ${stockQty} ${window.escapeHTML(cItem.isCombo ? 'ឈុត' : (p.unit||'ឯកតា'))} ប៉ុណ្ណោះ!`); 
+            notifyPosUser(`ស្តុកមានត្រឹមតែ ${stockQty} ${window.escapeHTML(cItem.isCombo ? 'ឈុត' : ((p && p.unit) || cItem.unit || 'ឯកតា'))} ប៉ុណ្ណោះ!`); 
         } else {
             cItem.cartQty = newQty;
         }
@@ -444,6 +446,7 @@ window.resetQuickEditCartPrice = function() {
     const baseId = (item.isSpicyBowl && item.baseProdId) ? item.baseProdId : item.id;
     const orig = (window.inventory || []).find(p => p && String(p.id) === String(baseId));
     if (orig) { item.price = parseFloat(orig.price) || 0; item.riel = parseFloat(orig.riel) || 0; }
+    else if (item._baseUnitUsd != null) { item.price = Number(item._baseUnitUsd) || 0; item.riel = Math.round(item.price * (window.cartRate || 4000)); }
     document.getElementById('skmQuickPriceModal').style.display = 'none';
     if (typeof window.renderCart === 'function') window.renderCart();
     notifyPosUser('↩️ បានត្រឡប់ទៅតម្លៃដើមវិញ!');

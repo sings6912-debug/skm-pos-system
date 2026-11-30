@@ -1835,6 +1835,8 @@
                 const modal = document.getElementById('expenseModal');
                 if (modal) {
                     document.getElementById('expId').value = '';
+                    const catInp = document.getElementById('expCategory');
+                    if (catInp) catInp.value = '';
                     document.getElementById('expAmount').value = '';
                     document.getElementById('expNote').value = '';
                     const now = new Date();

@@ -982,7 +982,7 @@
         const groups = diGroupItemsByDepartment(itemsList);
         const sys = window.sysSettings || {};
         const bridgeUrl = String(sys.printBridgeUrl || 'http://127.0.0.1:9191').trim().replace(/\/+$/, '');
-        const paperMm = parseFloat(sys.customReceiptConfig?.paperMm) || 80;
+        const paperMm = (typeof window.getActiveReceiptConfig === 'function' ? Number(window.getActiveReceiptConfig().paperMm) : 0) || parseFloat(sys.customReceiptConfig?.paperMm) || (sys.receiptSize === '58mm' ? 57 : 80);
 
         const rawJobs = [];
         const silentHtmlJobs = [];
@@ -2153,7 +2153,7 @@
         const addr = localStorage.getItem(`ks2_${br}_shop_address`) || window.shopAddress || '';
         const logo = localStorage.getItem(`ks2_${br}_shop_logo`) || sys.shopLogo || '';
         const rate = window.cartRate || parseFloat(document.getElementById('globalExchangeRate')?.value) || 4000;
-        const paperMm = parseFloat(sys.customReceiptConfig?.paperMm) || 80;
+        const paperMm = (typeof window.getActiveReceiptConfig === 'function' ? Number(window.getActiveReceiptConfig().paperMm) : 0) || parseFloat(sys.customReceiptConfig?.paperMm) || (sys.receiptSize === '58mm' ? 57 : 80);
 
         const subtotal = (inv.items || []).reduce((s, it) => s + diCalcItemLineTotal(it), 0);
         const discUsd = Number(payMeta.discUsd ?? inv.discountUsd ?? 0) || 0;
@@ -2163,7 +2163,7 @@
         const finalKhr = Math.round(finalUsd * rate);
 
         let qrSrc = '';
-        if (sys.bakongId && typeof window.getBakongQrImageUrl === 'function') {
+        if (sys.bakongId && navigator.onLine && typeof window.getBakongQrImageUrl === 'function') {
             qrSrc = window.getBakongQrImageUrl(sys.bakongId, sys.bakongName || shop, finalUsd, 'USD');
         } else {
             qrSrc = sys.menuQR || localStorage.getItem(`ks2_${br}_shop_qr`) || window.shopQR || '';
@@ -2301,7 +2301,7 @@
                         <div id="diSettleSplitBox" style="display:none; grid-template-columns:1fr 1fr 0.9fr; gap:6px; background:rgba(56,189,248,0.08); border:1px dashed rgba(56,189,248,0.45); border-radius:10px; padding:8px;">
                             <div><label style="font-size:11px; font-weight:800; display:block;">💵 សាច់ប្រាក់ ($):</label><input type="number" id="diSplitCashUsd" class="form-control" step="0.01" min="0" style="width:100%; text-align:center; font-weight:800;" oninput="window.syncDiSplitInputs('cash')"></div>
                             <div><label style="font-size:11px; font-weight:800; display:block;">📱 ធនាគារ ($):</label><input type="number" id="diSplitBankUsd" class="form-control" step="0.01" min="0" style="width:100%; text-align:center; font-weight:800;" oninput="window.syncDiSplitInputs('bank')"></div>
-                            <div><label style="font-size:11px; font-weight:800; display:block;">ធនាគារ:</label><select id="diSplitBankName" class="form-control" style="width:100%; font-size:12px;"><option value="ABA">ABA</option><option value="ACLEDA">ACLEDA</option><option value="Wing">Wing</option><option value="Card">Card</option></select></div>
+                            <div><label style="font-size:11px; font-weight:800; display:block;">ធនាគារ:</label><select id="diSplitBankName" class="form-control" style="width:100%; font-size:12px;" onchange="window.recalcDineInSettle()"><option value="ABA">ABA</option><option value="ACLEDA">ACLEDA</option><option value="Wing">Wing</option><option value="Card">Card</option></select></div>
                         </div>
                         <div id="diSettleQrWrap" style="text-align:center; display:none;">
                             <img id="diSettleQrImg" src="" style="width:136px; height:136px; object-fit:contain; background:#fff; padding:4px; border-radius:10px; border:2px solid var(--success);">
@@ -2407,7 +2407,7 @@
         const qrWrap = document.getElementById('diSettleQrWrap');
         const qrImg = document.getElementById('diSettleQrImg');
         let qrSrc = '';
-        if (sys.bakongId && typeof window.getBakongQrImageUrl === 'function') {
+        if (sys.bakongId && navigator.onLine && typeof window.getBakongQrImageUrl === 'function') {
             qrSrc = window.getBakongQrImageUrl(sys.bakongId, sys.bakongName || window.shopName || 'SKM', finalUsd, 'USD');
         } else {
             qrSrc = sys.menuQR || localStorage.getItem(`ks2_${br}_shop_qr`) || window.shopQR || '';
@@ -2513,15 +2513,26 @@
 
         const tbName = inv.customerName || inv.customer || window.diActiveTableName || '';
 
+        const recUInput = pm === 'cash' ? (parseFloat(document.getElementById('diSettleRecUsd')?.value) || 0) : 0;
+        const recKInput = pm === 'cash' ? (parseFloat(document.getElementById('diSettleRecKhr')?.value) || 0) : 0;
+        inv.invoiceNo = inv.invoiceNo || inv.id;
         inv.status = 'paid';
         inv.paymentMethod = pm;
         inv.paymentBreakdown = payBreakdown;
         inv.note = diBuildTableInvoiceNote(inv, tbName) + (pm !== 'cash' ? ` [${payLabel}]` : '');
+        inv.rate = rate;
+        inv.discount = dv;
+        inv.discountType = dt;
         inv.discountUsd = discUsd;
         inv.serviceChargePct = svcPct;
         inv.serviceChargeUsd = svcUsd;
         inv.totalAmount = finalUsd;
         inv.total = finalUsd;
+        inv.totalRiel = Math.round(finalUsd * rate);
+        inv.receivedUsd = (pm === 'cash' && (recUInput > 0 || recKInput > 0)) ? recUInput : totalRecUsd;
+        inv.receivedRiel = (pm === 'cash' && recKInput > 0) ? recKInput : 0;
+        inv.changeUsd = changeUsd;
+        inv.changeRiel = Math.round(changeUsd * rate);
         inv.paidUsd = finalUsd;
         inv.paidAmount = finalUsd;
         inv.paidAt = Date.now();
@@ -3007,6 +3018,48 @@
                 return r;
             };
             window.executeMoveTable.__skmDiHooked = true;
+        }
+
+        // 4.5 Hook executeMergeTable so active table & unsent drafts follow merged target cleanly
+        if (typeof window.executeMergeTable === 'function' && !window.executeMergeTable.__skmDiHooked) {
+            const _origMerge = window.executeMergeTable;
+            window.executeMergeTable = async function() {
+                const invId = document.getElementById('skmMmSourceInv')?.value;
+                const dstTbl = document.getElementById('skmMmTargetTable')?.value;
+                const inv = (window.invoices || []).find(i => i && String(i.id || i.invoiceNo) === String(invId));
+                const oldTbl = inv ? (inv.customerName || inv.customer || '') : '';
+                const r = await _origMerge.apply(this, arguments);
+                if (window.isDineInOpenBillEnabled() && oldTbl && dstTbl && oldTbl !== dstTbl) {
+                    if (window.diActiveTableName === oldTbl) {
+                        window.diActiveTableName = dstTbl;
+                        const cName = document.getElementById('posCustomerName');
+                        if (cName) cName.value = dstTbl;
+                        const tSel = document.getElementById('posTableSelect');
+                        if (tSel) tSel.value = dstTbl;
+                    }
+                    diClearSavedDraftForTable(oldTbl);
+                    window.renderDineInCartPanel();
+                }
+                return r;
+            };
+            window.executeMergeTable.__skmDiHooked = true;
+        }
+
+        // 4.6 Auto-sync open tables silently from Cloud when opening 2D Floor Plan (10s throttle)
+        if (typeof window.openFloorPlanModal === 'function' && !window.openFloorPlanModal.__skmDiSyncHooked) {
+            const _origOpenFp = window.openFloorPlanModal;
+            window.openFloorPlanModal = function() {
+                const r = _origOpenFp.apply(this, arguments);
+                if (window.isDineInOpenBillEnabled() && navigator.onLine) {
+                    const now = Date.now();
+                    if (!window._diLastAutoFpSyncTs || (now - window._diLastAutoFpSyncTs) > 10000) {
+                        window._diLastAutoFpSyncTs = now;
+                        setTimeout(() => window.syncOpenTablesFromCloud(true), 120);
+                    }
+                }
+                return r;
+            };
+            window.openFloorPlanModal.__skmDiSyncHooked = true;
         }
 
         // 5. Hook renderCart, renderPOSProducts, renderDashboard

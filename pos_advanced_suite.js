@@ -2466,7 +2466,7 @@
                     const r2 = await window.SKMDesktopBridge.printSilentHtml({
                         html: htmlDoc,
                         deviceName: winTarget,
-                        paperMm: parseFloat(sys.customReceiptConfig?.paperMm) || 80,
+                        paperMm: (typeof window.getActiveReceiptConfig === 'function' ? Number(window.getActiveReceiptConfig().paperMm) : 0) || parseFloat(sys.customReceiptConfig?.paperMm) || (sys.receiptSize === '58mm' ? 57 : 80),
                         title
                     });
                     if (r2 && r2.ok) dispatched = true;

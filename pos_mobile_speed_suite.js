@@ -792,6 +792,17 @@
         }
         const pm = String(inv.paymentMethod || '').toLowerCase();
         const nt = String(inv.note || '').toLowerCase();
+        const splitMatch = String(inv.note || '').match(/split\s*\(\s*cash\s*\$([0-9.]+)\s*\+\s*([a-z0-9_\- ]+?)\s*\$([0-9.]+)\s*\)/i);
+        if (splitMatch) {
+            const sc = Math.max(0, parseFloat(splitMatch[1]) || 0);
+            const bankNm = String(splitMatch[2] || 'aba').trim().toLowerCase();
+            const sb = Math.max(0, parseFloat(splitMatch[3]) || 0);
+            out.cash += sc;
+            if (bankNm.includes('acleda')) out.acleda += sb;
+            else if (bankNm.includes('card')) out.card += sb;
+            else out.aba += sb;
+            return out;
+        }
         if (pm === 'aba' || nt.includes('[aba') || nt.includes('khqr')) out.aba += paid;
         else if (pm === 'acleda' || nt.includes('[acleda')) out.acleda += paid;
         else if (pm === 'card' || nt.includes('[card')) out.card += paid;
