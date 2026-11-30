@@ -24,6 +24,12 @@
         if (typeof window.showToast === 'function') window.showToast(msg, err);
         else if (typeof window.ksMsg === 'function') window.ksMsg(msg, err ? 'បរាជ័យ' : 'ជូនដំណឹង');
     };
+    const diPrompt = (opts) => (typeof window.skmUiPrompt === 'function')
+        ? window.skmUiPrompt(opts)
+        : Promise.resolve(window.prompt(typeof opts === 'string' ? opts : (opts.message || ''), typeof opts === 'object' ? (opts.defaultValue || '') : ''));
+    const diConfirm = (opts) => (typeof window.skmUiConfirm === 'function')
+        ? window.skmUiConfirm(opts)
+        : Promise.resolve(window.confirm(typeof opts === 'string' ? opts : (opts.message || '')));
     const diIsMgrOrAdmin = () => {
         const r = String(window.currentRole || window.activeUser?.role || '').toLowerCase();
         return r === 'admin' || r === 'manager';
@@ -363,6 +369,7 @@
     window.diActiveRoundTags = [];
     window.diDraftRoundNote = '';
     window.diShowExtrasStrip = false;
+    window.diShowMoreTools = false;
     window.diTablePanelCollapsed = false;
     window._diUserPinnedPanel = false;
     window._diPendingPaxByTable = {};
@@ -592,7 +599,7 @@
         if (!tbName) return;
         const openInv = diGetPrimaryOpenInvoice(tbName);
         const curPax = (openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName] || 2;
-        const val = prompt(`👥 កំណត់ចំនួនភ្ញៀវនៅ "${tbName}" (នាក់)៖`, String(curPax));
+        const val = await diPrompt({ title: "👥 កំណត់ចំនួនភ្ញៀវ (Pax)", message: `ចំនួនភ្ញៀវនៅ "${tbName}" (នាក់)៖`, defaultValue: String(curPax), inputType: "number" });
         if (val === null) return;
         const num = Math.max(1, Math.min(99, parseInt(val) || 1));
         window._diPendingPaxByTable[tbName] = num;
@@ -614,7 +621,7 @@
         if (!openInv || !Array.isArray(openInv.items) || openInv.items.length === 0) {
             return diToast('⚠️ តុនេះមិនទាន់មានមុខម្ហូបដែលបានបញ្ជូនទេ!', true);
         }
-        const reason = prompt(`🔔 រំលឹកផ្ទះបាយសម្រាប់ "${tbName}" (ឧ. ភ្ញៀវប្រញាប់, សូមលើកមុខម្ហូបមុន)៖`, 'ភ្ញៀវរង់ចាំយូរ — សូមជួយធ្វើមុន!');
+        const reason = await diPrompt({ title: "🔔 រំលឹកផ្ទះបាយ (Rush Order)", message: `ផ្ញើសាររំលឹកផ្ទះបាយសម្រាប់ "${tbName}"៖`, defaultValue: "ភ្ញៀវរង់ចាំយូរ — សូមជួយធ្វើមុន!" });
         if (reason === null) return;
         const rushItems = openInv.items.filter(x => !x._isVipRoomFee).slice(-5);
         await diDispatchDepartmentTickets('rush', `🔔 RUSH • ${tbName}`, rushItems.length ? rushItems : [{ name: `រំលឹកតុ ${tbName}`, cartQty: 1 }], {
@@ -625,7 +632,7 @@
     };
 
     // 🆓 Free / Comp Item ($0) with Password Gate & Activity Log
-    window.compLastDraftCartItem = function() {
+    window.compLastDraftCartItem = async function() {
         const cart = Array.isArray(window.cart) ? window.cart : [];
         if (cart.length === 0) return diToast('⚠️ សូមចុចរើសមុខម្ហូប ឬភេសជ្ជៈចូលកន្ត្រកសិន ទើបអាចដាក់ «ថែមហ្វ្រី $0» បាន!', true);
         const item = cart[cart.length - 1];
@@ -636,8 +643,7 @@
 
         // If already marked FREE, let user cancel free status or change reason cleanly (no duplicate tags!)
         if (item._isCompFree === true) {
-            if (confirm(`មុខទំនិញ "${cleanBase}" ត្រូវបានដាក់ជា 🆓 ហ្វ្រី $0 រួចហើយ!
-ចុច OK ដើម្បីដកស្លាកហ្វ្រីចេញ (គិតតម្លៃដើមវិញ)?`)) {
+            if (await diConfirm({ title: '↩️ ដកស្លាកថែមហ្វ្រី $0', message: `មុខទំនិញ "${cleanBase}" ត្រូវបានដាក់ជា 🆓 ហ្វ្រី $0 រួចហើយ!\nតើចង់ដូរមកគិតតម្លៃដើមវិញទេ?`, okText: '↩️ គិតតម្លៃដើមវិញ' })) {
                 item._isCompFree = false;
                 delete item.phOverridePrice;
                 if (item._origPrice != null) item.price = item._origPrice;
@@ -650,8 +656,8 @@
             return;
         }
 
-        const applyComp = () => {
-            const reason = prompt(`🆓 មូលហេតុថែមហ្វ្រី "${cleanBase}" ($0.00)៖`, 'ថែមជូនភ្ញៀវ VIP');
+        const applyComp = async () => {
+            const reason = await diPrompt({ title: '🆓 ថែមហ្វ្រី $0 (Comp)', message: `មូលហេតុថែមហ្វ្រី "${cleanBase}" ($0.00)៖`, defaultValue: 'ថែមជូនភ្ញៀវ VIP' });
             if (reason === null) return;
             item.baseName = cleanBase;
             item._origPrice = item.price;
@@ -861,6 +867,9 @@
                 console.warn('[SKM DineIn Cloud Sync]', e);
             }
         }
+        if (typeof window.touchCloudSync === 'function') {
+            try { window.touchCloudSync(); } catch (_) {}
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -929,7 +938,8 @@
                 ? `<span style="display:inline-block;border:2px solid #000;background:#000;color:#fff;padding:1px 6px;font-size:12.5px;font-weight:900;margin-left:4px;">🌶️ កម្រិត ${diEsc(it.spicyLevel)}</span>`
                 : '';
             const cleanDispName = String(it.baseName || it.name || it.itemName || 'Item').replace(/\s*\[🌶️[^\]]*\]/g, '');
-            const sub = [it.kitchenNote ? `${diEsc(it.kitchenNote)}` : '', it.note ? `${diEsc(it.note)}` : ''].filter(Boolean).join(' • ');
+            const modLbl = (it.modifierLabel && !String(it.kitchenNote || '').includes(it.modifierLabel) && !cleanDispName.includes(it.modifierLabel)) ? diEsc(it.modifierLabel) : '';
+            const sub = [modLbl, it.kitchenNote ? `${diEsc(it.kitchenNote)}` : '', it.note ? `${diEsc(it.note)}` : ''].filter(Boolean).join(' • ');
             return `<tr>
                 <td style="padding:5px 0;font-weight:900;font-size:15px;width:44px;color:${color};vertical-align:top;">${isVoid ? '-' : ''}${q}x</td>
                 <td style="padding:5px 0;font-weight:800;font-size:13.5px;color:${color};">${diEsc(cleanDispName)}${spBadge}${itemModeBadge}${sub ? `<div style="font-size:12px;font-weight:900;color:#000;margin-top:2px;">📝 ${sub}</div>` : ''}</td>
@@ -1232,7 +1242,7 @@
         const runReturn = async () => {
             let retQty = 1;
             if (curQty > 1) {
-                const asked = prompt(`🍺 សងភេសជ្ជៈ/ទំនិញមិនទាន់គាស់ — "${targetItem.name}" (មាន ${curQty})\nចង់សងវិញប៉ុន្មាន? (វាយ 1 ដល់ ${curQty})`, '1');
+                const asked = await diPrompt({ title: '🍺 សងភេសជ្ជៈមិនទាន់គាស់', message: `"${targetItem.name}" (មាន ${curQty})\nចង់សងវិញប៉ុន្មាន? (វាយ 1 ដល់ ${curQty})`, defaultValue: '1', inputType: 'number' });
                 if (asked === null) return;
                 const parsedRet = parseInt(String(asked).trim(), 10);
                 if (!Number.isFinite(parsedRet) || parsedRet <= 0 || parsedRet > curQty) {
@@ -1240,7 +1250,7 @@
                 }
                 retQty = parsedRet;
             } else {
-                if (!confirm(`🍺 បញ្ជាក់សង "${targetItem.name}" (×1) មិនទាន់គាស់វិញ (បូកស្តុកត្រឡប់មកវិញ មិនរំខានចុងភៅ)?`)) return;
+                if (!(await diConfirm({ title: '🍺 សងភេសជ្ជៈមិនទាន់គាស់', message: `បញ្ជាក់សង "${targetItem.name}" (×1) មិនទាន់គាស់វិញ?\n(បូកស្តុកត្រឡប់មកវិញ — មិនរំខានចុងភៅ)`, okText: '🍺 បញ្ជាក់សងវិញ' }))) return;
             }
 
             if (retQty >= curQty) inv.items.splice(idx, 1);
@@ -1299,7 +1309,7 @@
         const doVoidAfterAuth = async () => {
             let voidQty = curQty;
             if (curQty > 1) {
-                const asked = prompt(`តុ "${tbName}" — "${targetItem.name}" មានចំនួន ${curQty}។ ចង់ដក/លុបប៉ុន្មាន? (វាយ 1 ដល់ ${curQty})`, '1');
+                const asked = await diPrompt({ title: '❌ លុបមុខម្ហូបចាស់ (VOID)', message: `តុ "${tbName}" — "${targetItem.name}" មាន ${curQty}។\nចង់ដក/លុបប៉ុន្មាន? (1 ដល់ ${curQty})`, defaultValue: '1', inputType: 'number' });
                 if (asked === null) return;
                 const parsedVoid = parseInt(String(asked).trim(), 10);
                 if (!Number.isFinite(parsedVoid) || parsedVoid <= 0 || parsedVoid > curQty) {
@@ -1339,7 +1349,7 @@
                 doVoidAfterAuth
             );
         } else {
-            const pw = prompt(`🔐 បញ្ចូលលេខកូដ Admin/Manager ឬ Store PIN ដើម្បីលុប "${targetItem.name}"៖`);
+            diPrompt({ title: '🔐 ទាមទារលេខកូដសម្ងាត់', message: `បញ្ចូលលេខកូដ Admin/Manager ដើម្បីលុប "${targetItem.name}"៖`, inputType: 'password' }).then(pw => {
             const sys = window.sysSettings || {};
             const privAccs = (Array.isArray(window.userAccounts) ? window.userAccounts : []).filter(a => a && a.password && /^(admin|manager)$/i.test(String(a.role || '')));
             const ok = Boolean(pw && (
@@ -1349,6 +1359,7 @@
             ));
             if (!ok) return diToast('❌ លេខកូដសម្ងាត់មិនត្រឹមត្រូវទេ!', true);
             doVoidAfterAuth();
+            });
         }
     };
 
@@ -2161,10 +2172,11 @@
             const q = it.cartQty || it.qty || 1;
             const lt = diCalcItemLineTotal(it);
             const mTag = (it.isTakeaway || it.orderMode === 'takeaway') ? ' <b>[🛍️ ខ្ចប់]</b>' : (it.orderMode === 'delivery' ? ' <b>[🛵 ដឹក]</b>' : '');
+            const noteLine = it.kitchenNote ? `<div style="font-size:10.5px; color:#333; margin-top:1px;">📝 ${diEsc(it.kitchenNote)}</div>` : '';
             return `<tr>
-                <td style="padding:4px 0;">${diEsc(it.name)}${mTag}</td>
-                <td style="text-align:center;padding:4px 4px;">${q}</td>
-                <td style="text-align:right;padding:4px 0;font-weight:700;">$${lt.toFixed(2)}</td>
+                <td style="padding:4px 0;">${diEsc(it.name)}${mTag}${noteLine}</td>
+                <td style="text-align:center;padding:4px 4px;vertical-align:top;">${q}</td>
+                <td style="text-align:right;padding:4px 0;font-weight:700;vertical-align:top;">$${lt.toFixed(2)}</td>
             </tr>`;
         }).join('');
 
@@ -2198,8 +2210,10 @@
                 <div style="display:flex;justify-content:space-between;font-size:12px;color:#333;">
                     <span>គិតជារៀល (${rate} ៛/$):</span><b>${finalKhr.toLocaleString()} ៛</b>
                 </div>
+                ${!isPreBill && (payMeta.payLabel || inv.paymentMethod) ? `
+                <div style="display:flex;justify-content:space-between;margin-top:4px;border-top:1px dashed #000;padding-top:4px;"><span>វិធីទូទាត់:</span><b>${diEsc(payMeta.payLabel || inv.paymentMethod)}</b></div>` : ''}
                 ${!isPreBill && payMeta.receivedUsd != null ? `
-                <div style="display:flex;justify-content:space-between;margin-top:4px;border-top:1px dashed #000;padding-top:4px;"><span>ប្រាក់ទទួល:</span><span>$${Number(payMeta.receivedUsd).toFixed(2)}</span></div>
+                <div style="display:flex;justify-content:space-between;margin-top:2px;"><span>ប្រាក់ទទួល:</span><span>$${Number(payMeta.receivedUsd).toFixed(2)}</span></div>
                 <div style="display:flex;justify-content:space-between;"><span>ប្រាក់អាប់:</span><b>$${Number(payMeta.changeUsd || 0).toFixed(2)} (${Math.round(Number(payMeta.changeUsd || 0) * rate).toLocaleString()} ៛)</b></div>` : ''}
             </div>
             ${qrSrc && isPreBill ? `<div style="text-align:center;margin-top:10px;"><div style="font-size:11px;font-weight:700;margin-bottom:3px;">📱 ស្កេន KHQR ដើម្បីទូទាត់</div><img src="${qrSrc}" style="width:140px;height:140px;object-fit:contain;"></div>` : ''}
@@ -2225,7 +2239,7 @@
         if (!tbName) return diToast('⚠️ សូមជ្រើសរើសតុជាមុនសិន!', true);
 
         if (Array.isArray(window.cart) && window.cart.length > 0) {
-            if (confirm(`កន្ត្រកនៅមានមុខទំនិញថ្មី ${window.cart.length} មុខដែលមិនទាន់បញ្ជូនទៅផ្ទះបាយ។\nចុច OK ដើម្បីបូកបញ្ចូល & បញ្ជូនទៅផ្ទះបាយសិន រួចបន្តគិតលុយ?`)) {
+            if (await diConfirm({ title: '👨‍🍳 មានមុខថ្មីមិនទាន់បញ្ជូន', message: `កន្ត្រកនៅមានមុខទំនិញថ្មី ${window.cart.length} មុខដែលមិនទាន់បញ្ជូន។\nតើចង់បូកបញ្ចូល & បញ្ជូនទៅផ្ទះបាយសិន រួចបន្តគិតលុយទេ?`, okText: '👨‍🍳 បញ្ជូន & បន្តគិតលុយ' })) {
                 await window.sendNewItemsToKitchenForActiveTable();
             }
         }
@@ -2238,7 +2252,7 @@
         // Offer to auto-include VIP room fee if VIP table hasn't added it yet
         const vipInfo = diCalcVipTimerInfo(inv, tbName);
         if (vipInfo && !inv.items.some(x => x && x._isVipRoomFee)) {
-            if (confirm(`⏱️ បន្ទប់ ${tbName} បានប្រើអស់ ${vipInfo.label} (ថ្លៃបន្ទប់ $${vipInfo.feeUsd.toFixed(2)})។\nចុច OK ដើម្បីបូកថ្លៃបន្ទប់ចូលវិក្កយបត្រឥឡូវនេះ?`)) {
+            if (await diConfirm({ title: '⏱️ គិតថ្លៃបន្ទប់ VIP', message: `បន្ទប់ ${tbName} បានប្រើអស់ ${vipInfo.label} (ថ្លៃបន្ទប់ $${vipInfo.feeUsd.toFixed(2)})។\nតើចង់បូកថ្លៃបន្ទប់ចូលវិក្កយបត្រឥឡូវនេះទេ?`, okText: '⏱️ បូកថ្លៃបន្ទប់' })) {
                 await window.addVipHourlyFeeToOpenBill();
             }
         }
@@ -2273,10 +2287,25 @@
                                 <input type="number" id="diSettleSvcPct" class="form-control" min="0" max="50" step="1" value="0" style="flex:1; text-align:center; font-weight:800;" oninput="window.recalcDineInSettle()">
                             </div>
                         </div>
+                        <div>
+                            <div style="font-size:11.5px; font-weight:800; color:var(--text-muted); margin-bottom:5px;">💳 វិធីទូទាត់ប្រាក់ (Payment Method):</div>
+                            <div id="diSettlePayBar" style="display:grid; grid-template-columns:repeat(5,1fr); gap:5px;">
+                                <button type="button" class="btn btn-primary di-pm-btn" data-pm="cash" style="padding:6px 2px; font-size:11px; justify-content:center;" onclick="window.selectDiSettlePayMethod('cash')">💵 សាច់ប្រាក់</button>
+                                <button type="button" class="btn btn-outline di-pm-btn" data-pm="aba" style="padding:6px 2px; font-size:11px; justify-content:center;" onclick="window.selectDiSettlePayMethod('aba')">📱 ABA</button>
+                                <button type="button" class="btn btn-outline di-pm-btn" data-pm="acleda" style="padding:6px 2px; font-size:11px; justify-content:center;" onclick="window.selectDiSettlePayMethod('acleda')">🏦 ACLEDA</button>
+                                <button type="button" class="btn btn-outline di-pm-btn" data-pm="card" style="padding:6px 2px; font-size:11px; justify-content:center;" onclick="window.selectDiSettlePayMethod('card')">💳 Card</button>
+                                <button type="button" class="btn btn-outline di-pm-btn" data-pm="split" style="padding:6px 2px; font-size:11px; justify-content:center;" onclick="window.selectDiSettlePayMethod('split')">⚖️ បំបែក</button>
+                            </div>
+                        </div>
+                        <div id="diSettleSplitBox" style="display:none; grid-template-columns:1fr 1fr 0.9fr; gap:6px; background:rgba(56,189,248,0.08); border:1px dashed rgba(56,189,248,0.45); border-radius:10px; padding:8px;">
+                            <div><label style="font-size:11px; font-weight:800; display:block;">💵 សាច់ប្រាក់ ($):</label><input type="number" id="diSplitCashUsd" class="form-control" step="0.01" min="0" style="width:100%; text-align:center; font-weight:800;" oninput="window.syncDiSplitInputs('cash')"></div>
+                            <div><label style="font-size:11px; font-weight:800; display:block;">📱 ធនាគារ ($):</label><input type="number" id="diSplitBankUsd" class="form-control" step="0.01" min="0" style="width:100%; text-align:center; font-weight:800;" oninput="window.syncDiSplitInputs('bank')"></div>
+                            <div><label style="font-size:11px; font-weight:800; display:block;">ធនាគារ:</label><select id="diSplitBankName" class="form-control" style="width:100%; font-size:12px;"><option value="ABA">ABA</option><option value="ACLEDA">ACLEDA</option><option value="Wing">Wing</option><option value="Card">Card</option></select></div>
+                        </div>
                         <div id="diSettleQrWrap" style="text-align:center; display:none;">
                             <img id="diSettleQrImg" src="" style="width:136px; height:136px; object-fit:contain; background:#fff; padding:4px; border-radius:10px; border:2px solid var(--success);">
                         </div>
-                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                        <div id="diSettleCashInputsRow" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
                             <div>
                                 <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">ប្រាក់ទទួល ($):</label>
                                 <input type="number" id="diSettleRecUsd" class="form-control" step="0.01" placeholder="0.00" style="width:100%; font-size:18px; font-weight:900; text-align:center;" oninput="window.recalcDineInSettle()" onkeydown="if(event.key==='Enter') window.confirmDineInTablePayment()">
@@ -2303,9 +2332,50 @@
         document.getElementById('diSettleSvcPct').value = String(cfg.defaultServiceChargePct || 0);
         document.getElementById('diSettleRecUsd').value = '';
         document.getElementById('diSettleRecKhr').value = '';
+        window._diSettlePayMethod = 'cash';
+        window.selectDiSettlePayMethod('cash', true);
         window.recalcDineInSettle();
         modal.style.display = 'flex';
         setTimeout(() => document.getElementById('diSettleRecUsd')?.focus(), 70);
+    };
+
+    window._diSettlePayMethod = 'cash';
+    window._diSettleLastFinalUsd = 0;
+
+    window.selectDiSettlePayMethod = function(pm, silent = false) {
+        window._diSettlePayMethod = pm || 'cash';
+        document.querySelectorAll('#diSettlePayBar .di-pm-btn').forEach(b => {
+            const active = b.getAttribute('data-pm') === window._diSettlePayMethod;
+            b.className = active ? 'btn btn-primary di-pm-btn' : 'btn btn-outline di-pm-btn';
+        });
+        const splitBox = document.getElementById('diSettleSplitBox');
+        const cashRow = document.getElementById('diSettleCashInputsRow');
+        if (splitBox) splitBox.style.display = pm === 'split' ? 'grid' : 'none';
+        if (cashRow) cashRow.style.display = pm === 'cash' ? 'grid' : 'none';
+        if (pm === 'split') {
+            const tot = Number(window._diSettleLastFinalUsd || 0);
+            const half = Number((tot / 2).toFixed(2));
+            const cEl = document.getElementById('diSplitCashUsd');
+            const bEl = document.getElementById('diSplitBankUsd');
+            if (cEl) cEl.value = half.toFixed(2);
+            if (bEl) bEl.value = Math.max(0, tot - half).toFixed(2);
+        }
+        if (!silent) window.recalcDineInSettle();
+    };
+
+    window.syncDiSplitInputs = function(changedSide) {
+        const tot = Number(window._diSettleLastFinalUsd || 0);
+        const cEl = document.getElementById('diSplitCashUsd');
+        const bEl = document.getElementById('diSplitBankUsd');
+        if (!cEl || !bEl) return;
+        if (changedSide === 'cash') {
+            const cVal = Math.max(0, parseFloat(cEl.value) || 0);
+            bEl.value = Math.max(0, Number((tot - cVal).toFixed(2))).toFixed(2);
+        } else {
+            const bVal = Math.max(0, parseFloat(bEl.value) || 0);
+            cEl.value = Math.max(0, Number((tot - bVal).toFixed(2))).toFixed(2);
+        }
+        window.recalcDineInSettle();
     };
 
     window.recalcDineInSettle = function() {
@@ -2322,6 +2392,7 @@
         const svcUsd = Number((afterDisc * svcPct / 100).toFixed(2));
         const finalUsd = Math.max(0, Number((afterDisc + svcUsd).toFixed(2)));
         const finalKhr = Math.round(finalUsd * rate);
+        window._diSettleLastFinalUsd = finalUsd;
 
         const sumEl = document.getElementById('diSettleSummary');
         if (sumEl) {
@@ -2345,22 +2416,41 @@
             else qrWrap.style.display = 'none';
         }
 
-        const recU = parseFloat(document.getElementById('diSettleRecUsd')?.value) || 0;
-        const recK = parseFloat(document.getElementById('diSettleRecKhr')?.value) || 0;
-        const totalRecUsd = recU + (recK / rate);
+        const pm = window._diSettlePayMethod || 'cash';
         const changeEl = document.getElementById('diSettleChangeBox');
         if (changeEl) {
-            if (recU === 0 && recK === 0) {
-                changeEl.style.color = '#f59e0b';
-                changeEl.innerText = 'ប្រាក់អាប់: $0.00 | 0 ៛ (ទុកទទេ = បង់គ្រប់/KHQR)';
-            } else if (totalRecUsd + 0.005 < finalUsd) {
-                const shortUsd = finalUsd - totalRecUsd;
-                changeEl.style.color = '#ef4444';
-                changeEl.innerText = `⚠️ នៅខ្វះប្រាក់: $${shortUsd.toFixed(2)} (${Math.round(shortUsd * rate).toLocaleString()} ៛)`;
-            } else {
-                const chgUsd = Math.max(0, totalRecUsd - finalUsd);
+            if (pm === 'split') {
+                const sc = Math.max(0, parseFloat(document.getElementById('diSplitCashUsd')?.value) || 0);
+                const sb = Math.max(0, parseFloat(document.getElementById('diSplitBankUsd')?.value) || 0);
+                const sBank = document.getElementById('diSplitBankName')?.value || 'ABA';
+                const sumSplit = sc + sb;
+                if (sumSplit + 0.005 < finalUsd) {
+                    changeEl.style.color = '#ef4444';
+                    changeEl.innerText = `⚠️ បំបែកលុយនៅខ្វះ: $${(finalUsd - sumSplit).toFixed(2)}`;
+                } else {
+                    changeEl.style.color = '#10b981';
+                    changeEl.innerText = `⚖️ សាច់ប្រាក់ $${sc.toFixed(2)} + ${sBank} $${sb.toFixed(2)} (គ្រប់ $${finalUsd.toFixed(2)})`;
+                }
+            } else if (pm !== 'cash') {
+                const lbls = { aba: 'ABA / KHQR', acleda: 'ACLEDA', card: 'Card / POS' };
                 changeEl.style.color = '#10b981';
-                changeEl.innerText = `✅ ប្រាក់អាប់: $${chgUsd.toFixed(2)} | ${Math.round(chgUsd * rate).toLocaleString()} ៛`;
+                changeEl.innerText = `✅ ទូទាត់តាម ${lbls[pm] || pm} ពេញចំនួន $${finalUsd.toFixed(2)}`;
+            } else {
+                const recU = parseFloat(document.getElementById('diSettleRecUsd')?.value) || 0;
+                const recK = parseFloat(document.getElementById('diSettleRecKhr')?.value) || 0;
+                const totalRecUsd = recU + (recK / rate);
+                if (recU === 0 && recK === 0) {
+                    changeEl.style.color = '#f59e0b';
+                    changeEl.innerText = 'ប្រាក់អាប់: $0.00 | 0 ៛ (ទុកទទេ = បង់គ្រប់)';
+                } else if (totalRecUsd + 0.005 < finalUsd) {
+                    const shortUsd = finalUsd - totalRecUsd;
+                    changeEl.style.color = '#ef4444';
+                    changeEl.innerText = `⚠️ នៅខ្វះប្រាក់: $${shortUsd.toFixed(2)} (${Math.round(shortUsd * rate).toLocaleString()} ៛)`;
+                } else {
+                    const chgUsd = Math.max(0, totalRecUsd - finalUsd);
+                    changeEl.style.color = '#10b981';
+                    changeEl.innerText = `✅ ប្រាក់អាប់: $${chgUsd.toFixed(2)} | ${Math.round(chgUsd * rate).toLocaleString()} ៛`;
+                }
             }
         }
     };
@@ -2380,20 +2470,52 @@
         const svcUsd = Number((afterDisc * svcPct / 100).toFixed(2));
         const finalUsd = Math.max(0, Number((afterDisc + svcUsd).toFixed(2)));
 
-        const recUVal = document.getElementById('diSettleRecUsd')?.value;
-        const recKVal = document.getElementById('diSettleRecKhr')?.value;
-        const hasCashInput = (recUVal !== '' && recUVal != null) || (recKVal !== '' && recKVal != null);
-        const totalRecUsd = hasCashInput ? ((parseFloat(recUVal) || 0) + ((parseFloat(recKVal) || 0) / rate)) : finalUsd;
+        const pm = window._diSettlePayMethod || 'cash';
+        let totalRecUsd = finalUsd;
+        let changeUsd = 0;
+        let payLabel = 'សាច់ប្រាក់ (Cash)';
+        let payBreakdown = { cashUsd: finalUsd, bankUsd: 0, bankName: '', cardUsd: 0 };
+        let shouldOpenDrawer = false;
 
-        if (hasCashInput && totalRecUsd + 0.005 < finalUsd) {
-            return diToast(`⚠️ ប្រាក់ទទួលមិនទាន់គ្រប់ទេ! ត្រូវបង់ $${finalUsd.toFixed(2)}`, true);
+        if (pm === 'split') {
+            const sc = Math.max(0, parseFloat(document.getElementById('diSplitCashUsd')?.value) || 0);
+            const sb = Math.max(0, parseFloat(document.getElementById('diSplitBankUsd')?.value) || 0);
+            const sBank = document.getElementById('diSplitBankName')?.value || 'ABA';
+            if (sc + sb + 0.005 < finalUsd) {
+                return diToast(`⚠️ បំបែកលុយមិនទាន់គ្រប់ទេ! ត្រូវបង់ $${finalUsd.toFixed(2)}`, true);
+            }
+            totalRecUsd = Number((sc + sb).toFixed(2));
+            changeUsd = Math.max(0, Number((totalRecUsd - finalUsd).toFixed(2)));
+            payLabel = `Split (Cash $${sc.toFixed(2)} + ${sBank} $${sb.toFixed(2)})`;
+            payBreakdown = { cashUsd: sc, bankUsd: sBank === 'Card' ? 0 : sb, bankName: sBank, cardUsd: sBank === 'Card' ? sb : 0 };
+            shouldOpenDrawer = sc > 0;
+        } else if (pm !== 'cash') {
+            const mapLbl = { aba: 'ABA/KHQR', acleda: 'ACLEDA', card: 'Card' };
+            payLabel = mapLbl[pm] || pm;
+            payBreakdown = {
+                cashUsd: 0,
+                bankUsd: (pm === 'aba' || pm === 'acleda') ? finalUsd : 0,
+                bankName: pm === 'acleda' ? 'ACLEDA' : (pm === 'aba' ? 'ABA' : ''),
+                cardUsd: pm === 'card' ? finalUsd : 0
+            };
+        } else {
+            const recUVal = document.getElementById('diSettleRecUsd')?.value;
+            const recKVal = document.getElementById('diSettleRecKhr')?.value;
+            const hasCashInput = (recUVal !== '' && recUVal != null) || (recKVal !== '' && recKVal != null);
+            totalRecUsd = hasCashInput ? ((parseFloat(recUVal) || 0) + ((parseFloat(recKVal) || 0) / rate)) : finalUsd;
+            if (hasCashInput && totalRecUsd + 0.005 < finalUsd) {
+                return diToast(`⚠️ ប្រាក់ទទួលមិនទាន់គ្រប់ទេ! ត្រូវបង់ $${finalUsd.toFixed(2)}`, true);
+            }
+            changeUsd = Math.max(0, Number((totalRecUsd - finalUsd).toFixed(2)));
+            shouldOpenDrawer = true;
         }
 
-        const changeUsd = Math.max(0, Number((totalRecUsd - finalUsd).toFixed(2)));
         const tbName = inv.customerName || inv.customer || window.diActiveTableName || '';
 
         inv.status = 'paid';
-        inv.note = diBuildTableInvoiceNote(inv, tbName);
+        inv.paymentMethod = pm;
+        inv.paymentBreakdown = payBreakdown;
+        inv.note = diBuildTableInvoiceNote(inv, tbName) + (pm !== 'cash' ? ` [${payLabel}]` : '');
         inv.discountUsd = discUsd;
         inv.serviceChargePct = svcPct;
         inv.serviceChargeUsd = svcUsd;
@@ -2407,9 +2529,22 @@
         await diPersistInvoices(inv);
         document.getElementById('skmDineInSettleModal').style.display = 'none';
 
-        window.skmLogRestaurantAction('💰 គិតលុយបិទតុ', tbName || inv.id, (inv.items || []).length || 1, `សរុប $${finalUsd.toFixed(2)}`);
-        if (hasCashInput) diKickCashDrawer();
-        diPrintCustomerTableReceipt(inv, false, { discUsd, svcPct, svcUsd, finalUsd, receivedUsd: totalRecUsd, changeUsd });
+        if (typeof window.broadcastToCustomerDisplay === 'function') {
+            try {
+                window.broadcastToCustomerDisplay('checkout_done', {
+                    items: [],
+                    totalUsd: finalUsd,
+                    totalRiel: Math.round(finalUsd * rate),
+                    rate,
+                    changeUsd,
+                    changeRiel: Math.round(changeUsd * rate)
+                });
+            } catch (_) {}
+        }
+
+        window.skmLogRestaurantAction('💰 គិតលុយបិទតុ', tbName || inv.id, (inv.items || []).length || 1, `សរុប $${finalUsd.toFixed(2)} (${payLabel})`);
+        if (shouldOpenDrawer) diKickCashDrawer();
+        diPrintCustomerTableReceipt(inv, false, { discUsd, svcPct, svcUsd, finalUsd, receivedUsd: totalRecUsd, changeUsd, payLabel });
 
         diClearSavedDraftForTable(tbName);
         delete window._diPendingPaxByTable[tbName];
@@ -2484,6 +2619,12 @@
 
     window.toggleDiExtrasStrip = function() {
         window.diShowExtrasStrip = !window.diShowExtrasStrip;
+        if (window.diShowExtrasStrip) window.diShowMoreTools = false;
+        window.renderDineInCartPanel();
+    };
+    window.toggleDiMoreTools = function() {
+        window.diShowMoreTools = !window.diShowMoreTools;
+        if (window.diShowMoreTools) window.diShowExtrasStrip = false;
         window.renderDineInCartPanel();
     };
 
@@ -2599,16 +2740,20 @@
         ).join('') + (diIsMgrOrAdmin() ? `<button type="button" title="កែ ឬថែមបញ្ជីនេះ" onclick="window.openRestaurantConfigModal()" style="padding:3px 7px; border-radius:8px; font-size:10.5px; font-weight:800; cursor:pointer; border:1px dashed var(--primary); background:transparent; color:var(--primary);">✏️ កែ</button>` : '');
 
         const leftTools = [
-            cfg.showBtnPax !== false ? `<button type="button" onclick="window.setActiveTableGuestCount()" title="កំណត់ចំនួនភ្ញៀវតាមតុ" style="font-size:10px; padding:2px 6px; border-radius:999px; font-weight:800; background:rgba(56,189,248,0.18); color:#0284c7; border:1px solid rgba(56,189,248,0.45); cursor:pointer;">${((openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName]) ? `👥 ${(openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName]}នាក់` : '👥 +ភ្ញៀវ'}</button>` : '',
-            (openInv && cfg.showBtnRush !== false) ? `<button type="button" onclick="window.sendRushKitchenAlert()" title="ចុចរំលឹកផ្ទះបាយឱ្យជួយធ្វើមុន (Rush Order)" style="font-size:10px; padding:2px 6px; border-radius:999px; font-weight:800; background:rgba(239,68,68,0.16); color:#dc2626; border:1px solid rgba(239,68,68,0.45); cursor:pointer;">🔔 រំលឹក</button>` : '',
+            cfg.showBtnPax !== false ? `<button type="button" onclick="window.setActiveTableGuestCount()" title="កំណត់ចំនួនភ្ញៀវតាមតុ" style="font-size:10.5px; padding:2px 7px; border-radius:999px; font-weight:800; background:rgba(56,189,248,0.18); color:#0284c7; border:1px solid rgba(56,189,248,0.45); cursor:pointer;">${((openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName]) ? `👥 ${(openInv && openInv.guestCount) || window._diPendingPaxByTable[tbName]}នាក់` : '👥 +ភ្ញៀវ'}</button>` : '',
             vipInfo ? `<button type="button" onclick="window.addVipHourlyFeeToOpenBill()" title="ចុចដើម្បីគិតថ្លៃបន្ទប់ VIP ចូលវិក្កយបត្រ" style="font-size:10px; padding:2px 7px; border-radius:999px; font-weight:800; background:rgba(168,85,247,0.2); color:#7e22ce; border:1px solid rgba(168,85,247,0.45); cursor:pointer;">⏱️ ${vipInfo.label} (+$${vipInfo.feeUsd.toFixed(2)})</button>` : ''
         ].filter(Boolean).join('');
 
+        const secondaryTools = [
+            (openInv && cfg.showBtnRush !== false) ? `<button type="button" onclick="window.sendRushKitchenAlert()" style="font-size:11px; padding:3px 8px; border-radius:8px; font-weight:800; background:rgba(239,68,68,0.14); color:#dc2626; border:1px solid rgba(239,68,68,0.4); cursor:pointer;">🔔 រំលឹកផ្ទះបាយ</button>` : '',
+            (openInv && cfg.showBtnSplit !== false) ? `<button type="button" onclick="window.openSplitOrMoveItemModal('split')" style="font-size:11px; padding:3px 8px; border-radius:8px; font-weight:800; background:rgba(168,85,247,0.14); color:#7e22ce; border:1px solid rgba(168,85,247,0.4); cursor:pointer;">✂️ បំបែក/ផ្ទេរមុខ</button>` : '',
+            cfg.showBtnLog !== false ? `<button type="button" onclick="window.openKitchenTicketLogModal()" style="font-size:11px; padding:3px 8px; border-radius:8px; font-weight:800; background:rgba(56,189,248,0.14); color:#0284c7; border:1px solid rgba(56,189,248,0.4); cursor:pointer;">📜 ប្រវត្តិសំបុត្រ</button>` : '',
+            cfg.showBtnMarket !== false ? `<button type="button" onclick="window.openMarketWeightPriceModal()" style="font-size:11px; padding:3px 8px; border-radius:8px; font-weight:800; background:rgba(245,158,11,0.14); color:#d97706; border:1px solid rgba(245,158,11,0.4); cursor:pointer;">🦀 គីឡូ/ទីផ្សារ</button>` : ''
+        ].filter(Boolean).join('');
+
         const rightTools = [
-            cfg.showBtnExtras !== false ? `<button type="button" title="ទឹកកក / កន្សែង / គ្រឿងបន្ថែម ១ ចុច" onclick="window.toggleDiExtrasStrip()" style="background:rgba(56,189,248,0.18); color:#0284c7; border:1px solid rgba(56,189,248,0.45); border-radius:6px; padding:2px 6px; font-size:10.5px; font-weight:800; cursor:pointer;">🧊 +ថែម</button>` : '',
-            cfg.showBtnMarket !== false ? `<button type="button" title="គិតតាមទម្ងន់ / តម្លៃទីផ្សារ" onclick="window.openMarketWeightPriceModal()" style="background:rgba(245,158,11,0.18); color:#d97706; border:1px solid rgba(245,158,11,0.45); border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">🦀</button>` : '',
-            (openInv && cfg.showBtnSplit !== false) ? `<button type="button" title="បំបែកវិក្កយបត្រ / ផ្ទេរ ១-២ មុខ" onclick="window.openSplitOrMoveItemModal('split')" style="background:rgba(168,85,247,0.18); color:#7e22ce; border:1px solid rgba(168,85,247,0.45); border-radius:6px; padding:2px 6px; font-size:10.5px; cursor:pointer;">✂️</button>` : '',
-            cfg.showBtnLog !== false ? `<button type="button" title="ប្រវត្តិសំបុត្រផ្ទះបាយ" onclick="window.openKitchenTicketLogModal()" style="background:rgba(56,189,248,0.15); color:#0284c7; border:1px solid rgba(56,189,248,0.3); border-radius:6px; padding:2px 5px; font-size:10.5px; cursor:pointer;">📜</button>` : ''
+            cfg.showBtnExtras !== false ? `<button type="button" title="គ្រឿងបន្ថែម ១ ចុច" onclick="window.toggleDiExtrasStrip()" style="background:${window.diShowExtrasStrip ? '#0284c7' : 'rgba(56,189,248,0.18)'}; color:${window.diShowExtrasStrip ? '#fff' : '#0284c7'}; border:1px solid rgba(56,189,248,0.45); border-radius:7px; padding:2px 8px; font-size:10.5px; font-weight:800; cursor:pointer;">🧊 +ថែម</button>` : '',
+            secondaryTools ? `<button type="button" title="ឧបករណ៍បន្ថែម (រំលឹក / បំបែក / ប្រវត្តិ)" onclick="window.toggleDiMoreTools()" style="background:${window.diShowMoreTools ? '#64748b' : 'rgba(148,163,184,0.18)'}; color:${window.diShowMoreTools ? '#fff' : 'var(--text-main)'}; border:1px solid rgba(148,163,184,0.45); border-radius:7px; padding:2px 8px; font-size:10.5px; font-weight:800; cursor:pointer;">⋮ ផ្សេងៗ</button>` : ''
         ].filter(Boolean).join('');
 
         const hasToolsRow = Boolean(leftTools || rightTools);
@@ -2632,6 +2777,7 @@
             <div class="di-body-scroll">
                 ${hasToolsRow ? `<div class="di-tools-row"><div style="display:flex; gap:4px; flex-wrap:wrap;">${leftTools}</div><div style="display:flex; gap:3px;">${rightTools}</div></div>` : ''}
                 ${(cfg.showBtnExtras !== false && window.diShowExtrasStrip && extrasHtml) ? `<div class="di-extras-row">${extrasHtml}</div>` : ''}
+                ${(window.diShowMoreTools && secondaryTools) ? `<div class="di-extras-row">${secondaryTools}</div>` : ''}
                 <div class="di-sent-box">
                     ${openInv ? `<div style="font-size:10.5px; font-weight:800; color:#d97706; margin-bottom:3px;">🔒 មុខចាស់បានបញ្ជូនទៅផ្ទះបាយរួច (${sentItems.length} មុខ)៖</div>` : ''}
                     ${sentRowsHtml}
@@ -2892,8 +3038,8 @@
             window.renderDashboard.__skmDiHooked = true;
         }
 
-        // 6. Clear draft cart freely without password when in Open Table Bill mode
-        if (typeof window.clearCart === 'function' && !window.clearCart.__skmDiDraftHooked) {
+        // 6. Clear draft cart cleanly (skip double-wrap if pos_advanced_suite.js already hooked clearCart!)
+        if (typeof window.clearCart === 'function' && !window.clearCart.__skmDiDraftHooked && !window.clearCart.__skmGuardHooked) {
             const _origClr = window.clearCart;
             window.clearCart = function() {
                 if (window.isDineInOpenBillEnabled() && window.diActiveTableName) {
@@ -2940,10 +3086,17 @@
         }
     }
 
-    function bootDineInTabs() {
+    function runDiSyncPass() {
         attachDineInHooks();
-        setTimeout(() => { attachDineInHooks(); window.renderDineInCartPanel(); diDecoratePosProductCards(); diFilterUnlimitedFromLowStockTable(); }, 900);
-        setTimeout(() => { attachDineInHooks(); window.renderDineInCartPanel(); diDecoratePosProductCards(); diFilterUnlimitedFromLowStockTable(); }, 2300);
+        window.renderDineInCartPanel();
+        diDecoratePosProductCards();
+        diFilterUnlimitedFromLowStockTable();
+    }
+    function bootDineInTabs() {
+        runDiSyncPass();
+        window.addEventListener('skm:pos-advanced-ready', runDiSyncPass);
+        if (window.__SKM_ADV_BOOTED__) runDiSyncPass();
+        setTimeout(runDiSyncPass, 1200);
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bootDineInTabs);

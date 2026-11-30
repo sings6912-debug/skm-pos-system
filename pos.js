@@ -188,8 +188,12 @@ window.renderPOSProducts = function() {
                 let conditionBadge = (window.sysSettings && window.sysSettings.condition && p.condition) ? `<div class="badge-cat" style="background: #38bdf8; color: #fff; top: 8px; right: 8px; padding: 3px 6px; font-size: 10px; border-radius: 4px;">${safeCondition}</div>` : '';
                 let expiryBadge = (window.sysSettings && window.sysSettings.expiry && p.expiry) ? `<div style="font-size:10px; color:var(--warning); margin-top:2px;">📅 ផុតកំណត់: ${new Date(p.expiry).toLocaleDateString('km-KH')}</div>` : '';
 
-                let cItem = (window.cart || []).find(c => c && String(c.id) === String(p.id)); 
-                let qtyInCart = cItem ? cItem.cartQty : 0;
+                let qtyInCart = (window.cart || []).reduce((sum, c) => {
+                    if (!c) return sum;
+                    const matchDirect = String(c.id) === String(p.id);
+                    const matchSplit = Boolean(c.isSpicyBowl && c.baseProdId && String(c.baseProdId) === String(p.id));
+                    return (matchDirect || matchSplit) ? (sum + (parseInt(c.cartQty) || 0)) : sum;
+                }, 0);
                 let btnHtml = qtyInCart > 0 ? `<div class="pos-add-btn added">${qtyInCart}</div>` : `<div class="pos-add-btn empty">+</div>`;
                 let rielHtml = (parseFloat(p.riel)||0) > 0 ? `<span style="font-size:var(--fs-11); color:var(--text-muted); font-weight:normal;">| ${parseFloat(p.riel).toLocaleString()} ៛</span>` : '';
                 let itemOpacity = pQty <= 0 ? 'opacity: 0.6; filter: grayscale(50%);' : '';
@@ -440,12 +444,80 @@ window.saveQuickEditCartPrice = function() {
     const item = (window.cart || []).find(c => c && String(c.id) === String(cid));
     if (!item) return;
     const nextVal = Math.max(0, Number((parseFloat(document.getElementById('skmQpInp')?.value) || 0).toFixed(2)));
-    item.phOverridePrice = nextVal;
-    item.price = nextVal;
-    item.riel = Math.round(nextVal * (window.cartRate || 4000));
-    document.getElementById('skmQuickPriceModal').style.display = 'none';
-    if (typeof window.renderCart === 'function') window.renderCart();
-    if (typeof window.showToast === 'function') window.showToast(`✅ កែតម្លៃ "${item.baseName || item.name}" ជា $${nextVal.toFixed(2)}!`);
+    const baseId = (item.isSpicyBowl && item.baseProdId) ? item.baseProdId : item.id;
+    const origProd = (window.inventory || []).find(p => p && String(p.id) === String(baseId));
+    const origUsd = origProd ? (parseFloat(origProd.price) || 0) : (parseFloat(item._origPrice ?? item.price) || 0);
+    const prevUsd = Number(window.getCartItemUnitPricing(item).baseUsd || item.price || 0);
+
+    const applyPriceEdit = () => {
+        item._origPrice = item._origPrice != null ? item._origPrice : origUsd;
+        item.phOverridePrice = nextVal;
+        item.price = nextVal;
+        item.riel = Math.round(nextVal * (window.cartRate || 4000));
+        const qm = document.getElementById('skmQuickPriceModal');
+        if (qm) qm.style.display = 'none';
+        if (typeof window.renderCart === 'function') window.renderCart();
+
+        const actor = window.activeUser ? (window.activeUser.fullName || window.activeUser.username) : 'POS';
+        const nm = item.baseName || item.name || 'Item';
+        const diffNote = `កែតម្លៃ $${prevUsd.toFixed(2)} ➔ $${nextVal.toFixed(2)} (ដើម $${origUsd.toFixed(2)})`;
+        if (typeof window.skmLogRestaurantAction === 'function') {
+            window.skmLogRestaurantAction('✏️ កែតម្លៃក្នុងកន្ត្រក', nm, item.cartQty || 1, diffNote);
+        } else if (typeof window.logAction === 'function') {
+            window.logAction('price_override', nm, item.cartQty || 1, diffNote, window.activeUser);
+        }
+
+        // Anti-Fraud Audit + Telegram Alert when price is reduced below original price!
+        const sys = window.sysSettings || {};
+        const pf = sys.proFeatures || {};
+        if (nextVal < origUsd - 0.005) {
+            if (pf.antiFraudAudit === true) {
+                try {
+                    const br = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+                    const aKey = `ks2_${br}_anti_fraud_logs`;
+                    const logs = JSON.parse(localStorage.getItem(aKey) || '[]');
+                    logs.unshift({
+                        id: 'AF_' + Date.now(),
+                        timestamp: Date.now(),
+                        date: new Date().toLocaleString('km-KH'),
+                        action: 'PRICE_OVERRIDE_DOWN',
+                        staff: actor,
+                        detail: `${nm}: $${origUsd.toFixed(2)} ➔ $${nextVal.toFixed(2)} (×${item.cartQty || 1})`
+                    });
+                    localStorage.setItem(aKey, JSON.stringify(logs.slice(0, 300)));
+                } catch (e) {}
+            }
+            if (pf.antiFraudTelegram === true && navigator.onLine) {
+                const tok = (sys.orderTelegramBotToken || sys.telegramBotToken || window.telegramBotToken || '').trim();
+                const cidTg = (sys.antiFraudTelegramChatId || sys.orderTelegramChatId || sys.telegramChatId || window.telegramChatId || '').trim();
+                if (tok && cidTg) {
+                    const msg = `🚨 <b>⚠️ បុគ្គលិកបន្ថយតម្លៃទំនិញក្នុងកន្ត្រក (Price Override)</b>\n🏪 ហាង: <b>${window.escapeHTML(window.shopName || 'SKM POS')}</b>\n👤 អ្នកកែ: ${window.escapeHTML(actor)}\n🍜 មុខទំនិញ: <b>${window.escapeHTML(nm)}</b> (×${item.cartQty || 1})\n💵 តម្លៃដើម: $${origUsd.toFixed(2)} ➔ កែជា: <b>$${nextVal.toFixed(2)}</b>`;
+                    fetch(`https://api.telegram.org/bot${tok}/sendMessage`, {
+                        method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ chat_id: cidTg, text: msg, parse_mode: 'HTML' })
+                    }).catch(() => {});
+                }
+            }
+        }
+        if (typeof window.showToast === 'function') window.showToast(`✅ កែតម្លៃ "${nm}" ជា $${nextVal.toFixed(2)}!`);
+    };
+
+    const role = String(window.currentRole || window.activeUser?.role || '').toLowerCase();
+    const isMgr = role === 'admin' || role === 'manager';
+    const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
+    const needPin = !isMgr && (pf.deletePinGuard === true || pf.strictAdminAuth === true) && (nextVal < origUsd - 0.005);
+
+    if (needPin && typeof window.promptPasswordThenRun === 'function') {
+        const qm = document.getElementById('skmQuickPriceModal');
+        if (qm) qm.style.display = 'none';
+        window.promptPasswordThenRun(
+            '🔐 បញ្ជាក់លេខកូដដើម្បីបន្ថយតម្លៃ',
+            `បន្ថយតម្លៃ "${item.baseName || item.name}" ពី $${origUsd.toFixed(2)} មក $${nextVal.toFixed(2)}៖`,
+            applyPriceEdit
+        );
+    } else {
+        applyPriceEdit();
+    }
 };
 
 window.toggleCartItemTakeaway = function(id) {
@@ -1012,7 +1084,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
             const isUnlItem = typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(window.inventory[idx]);
             if (status !== 'preorder' && !isUnlItem) {
                 window.inventory[idx].qty = Math.max(0, (parseFloat(window.inventory[idx].qty) || 0) - c.cartQty);
-                stockDeductionsList.push({ id: c.id, qty: parseInt(c.cartQty) || 1 });
+                stockDeductionsList.push({ id: window.inventory[idx].id, qty: parseInt(c.cartQty) || 1 });
             }
             if (typeof window.logAction === 'function') window.logAction('sale', c.name, c.cartQty, status === 'paid' ? 'លក់ចេញ (ទូទាត់រួច)' : (status === 'preorder' ? `កក់ប្រាក់ (Pre-order ដោយ ${custNameInput})` : `លក់ចេញ (រង់ចាំទូទាត់ ដោយ ${custNameInput})`), window.activeUser);
         }
