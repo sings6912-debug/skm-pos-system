@@ -1277,7 +1277,7 @@
         diDispatchDepartmentTickets('order', tbName, kitchenPrintable, {
             roundNo,
             noteText: combinedRoundNote,
-            orderModeLabel
+            orderModeLabel: roundModeLabel
         }).catch(e => console.warn('[DI Kitchen Print]', e));
     };
 
