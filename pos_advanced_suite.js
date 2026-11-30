@@ -2369,7 +2369,9 @@
         (itemsList || []).forEach(it => {
             const q = it.cartQty || it.qty || 1;
             lines.push(`${q}x  ${it.name || it.itemName || 'Item'}`);
-            if (it.modifierLabel) lines.push(`    -> ${it.modifierLabel}`);
+            if (it.isTakeaway) lines.push('    [TAKEAWAY / ខ្ចប់]');
+            if (it.modifierLabel && !String(it.kitchenNote || '').includes(it.modifierLabel)) lines.push(`    -> ${it.modifierLabel}`);
+            if (it.kitchenNote) lines.push(`    * ${it.kitchenNote}`);
             if (it.note) lines.push(`    * ${it.note}`);
         });
         if (noteText) {
@@ -2382,10 +2384,12 @@
     function buildKitchenTicketHtml(title, tableLabel, modeLabel, itemsList, noteText) {
         const rowsHtml = (itemsList || []).map(it => {
             const q = it.cartQty || it.qty || 1;
-            const sub = [it.modifierLabel ? `(${esc(it.modifierLabel)})` : '', it.note ? `[${esc(it.note)}]` : ''].filter(Boolean).join(' ');
+            const tkTag = it.isTakeaway ? ' <span style="border:1.5px solid #000;padding:0 4px;font-size:11px;font-weight:900;">🛍️ ខ្ចប់</span>' : '';
+            const modPart = (it.modifierLabel && !String(it.kitchenNote || '').includes(it.modifierLabel)) ? `(${esc(it.modifierLabel)})` : '';
+            const sub = [modPart, it.kitchenNote ? esc(it.kitchenNote) : '', it.note ? `[${esc(it.note)}]` : ''].filter(Boolean).join(' • ');
             return `<tr>
                 <td style="padding:4px 0;font-weight:900;font-size:14px;width:44px;">${q}x</td>
-                <td style="padding:4px 0;font-weight:700;font-size:13px;">${esc(it.name || it.itemName || 'Item')}${sub ? `<div style="font-size:11px;font-weight:400;">${sub}</div>` : ''}</td>
+                <td style="padding:4px 0;font-weight:700;font-size:13px;">${esc(it.name || it.itemName || 'Item')}${tkTag}${sub ? `<div style="font-size:11.5px;font-weight:800;margin-top:2px;">📝 ${sub}</div>` : ''}</td>
             </tr>`;
         }).join('');
 
@@ -2507,8 +2511,9 @@
                 const snapCart = Array.isArray(window.cart) ? window.cart.map(c => Object.assign({}, c)) : [];
                 const tblVal = document.getElementById('posTableSelect')?.value || document.getElementById('posCustomerName')?.value || '';
                 const res = await _origPay.apply(this, arguments);
+                const checkoutSucceeded = !Array.isArray(window.cart) || window.cart.length === 0;
                 const alreadyPrintedByPos = window.__skmLastPosMultiPrintTs && (Date.now() - window.__skmLastPosMultiPrintTs < 3000);
-                if (!alreadyPrintedByPos && snapCart.length > 0 && !(window.isDineInOpenBillEnabled && window.isDineInOpenBillEnabled() && window.diActiveTableName)) {
+                if (checkoutSucceeded && !alreadyPrintedByPos && snapCart.length > 0 && !(window.isDineInOpenBillEnabled && window.isDineInOpenBillEnabled() && window.diActiveTableName)) {
                     setTimeout(() => window.dispatchToKitchenPrinters('order', snapCart, { tableLabel: tblVal }), 220);
                 }
                 return res;

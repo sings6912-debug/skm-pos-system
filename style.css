@@ -447,35 +447,62 @@ body { overflow: hidden; } .main-content { overflow: hidden; }
     position: sticky; top: 0; 
 }
 
-.toolbar { flex-direction: column; align-items: stretch; padding: 10px; gap: 8px; } 
-.toolbar > input, 
-.toolbar > select, 
-.toolbar > .btn, 
-.toolbar > button { 
-    width: 100% !important; 
-    margin-bottom: 0px !important; 
+.toolbar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+    padding: 12px !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+}
+.toolbar > input,
+.toolbar > select,
+.toolbar > .btn,
+.toolbar > button {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-bottom: 0px !important;
+    white-space: normal !important;
+    height: auto !important;
+    min-height: 40px !important;
+    max-height: none !important;
 }
 .toolbar-date-range,
-#tab-unpaid .toolbar > div,
-#tab-expenses .toolbar > div,
-#tab-history .toolbar > div {
+#tab-unpaid .toolbar > .toolbar-date-range,
+#tab-expenses .toolbar > .toolbar-date-range,
+#tab-history .toolbar > .toolbar-date-range {
     width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
     display: flex !important;
-    flex-direction: row !important;
+    flex-direction: column !important;
     flex-wrap: nowrap !important;
-    justify-content: space-between !important;
-    align-items: center !important;
+    justify-content: center !important;
+    align-items: stretch !important;
+    padding: 8px 10px !important;
+    gap: 4px !important;
+}
+.toolbar-date-range > span {
+    text-align: center !important;
+    font-size: 11px !important;
+    line-height: 1 !important;
 }
 .toolbar-date-range input[type="date"],
 .toolbar-date-range input[type="datetime-local"],
-#tab-unpaid .toolbar > div input[type="datetime-local"],
-#tab-expenses .toolbar > div input[type="datetime-local"],
-#tab-history .toolbar > div input[type="datetime-local"] {
-    flex: 1 1 0 !important;
-    width: calc(50% - 10px) !important;
+#tab-unpaid .toolbar > .toolbar-date-range input[type="datetime-local"],
+#tab-expenses .toolbar > .toolbar-date-range input[type="datetime-local"],
+#tab-history .toolbar > .toolbar-date-range input[type="datetime-local"] {
+    flex: none !important;
+    width: 100% !important;
+    max-width: 100% !important;
     min-width: 0 !important;
-    font-size: 12px !important;
-    padding: 0 4px !important;
+    font-size: 13px !important;
+    padding: 4px 6px !important;
+    text-align: center !important;
 }
 #inventoryActionButtonsGroup { display: flex; width: 100%; gap: 5px; align-items: center; justify-content: space-between; margin-top: 2px; }
 #inventoryActionButtonsGroup > * { margin-bottom: 0 !important; }

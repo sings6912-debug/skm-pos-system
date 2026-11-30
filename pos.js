@@ -961,7 +961,9 @@ window.buildKitchenTicketsHTML = function(order, printerJobs) {
         if(order.note) allTickets += `<p style="font-size:12px; font-style:italic;">ចំណាំ: ${window.escapeHTML(order.note)}</p>`;
         allTickets += `<hr style="border-top:1px dashed #000;"><table style="width:100%; text-align:left; font-size:14px; font-weight:bold; margin-top: 10px;">`;
         items.forEach(item => {
-            allTickets += `<tr><td style="padding:6px 0; border-bottom: 1px solid #ccc;"><span style="font-size: 16px;">[ ${item.cartQty} ]</span> x ${window.escapeHTML(item.name)}</td></tr>`;
+            const tkTag = item.isTakeaway ? ' <span style="border:1.5px solid #000;padding:0 4px;font-size:11px;">🛍️ ខ្ចប់</span>' : '';
+            const kNote = item.kitchenNote ? `<div style="font-size:12px;font-weight:800;margin-top:2px;">📝 ${window.escapeHTML(item.kitchenNote)}</div>` : '';
+            allTickets += `<tr><td style="padding:6px 0; border-bottom: 1px solid #ccc;"><span style="font-size: 16px;">[ ${item.cartQty} ]</span> x ${window.escapeHTML(item.name)}${tkTag}${kNote}</td></tr>`;
         });
         allTickets += `</table><hr style="border-top:1px dashed #000; margin-top:10px;"><p style="font-size: 10px;">បោះពុម្ពម៉ោង: ${new Date().toLocaleTimeString('km-KH')}</p></div>`;
     }
@@ -1436,7 +1438,8 @@ window.buildPlainReceiptText = function(order, titleHeader = '') {
     (order.items || []).forEach((it, idx) => {
         const qty = it.cartQty || it.qty || 1;
         const price = Number(it.price || 0);
-        out.push(`${idx + 1}. ${it.name}`);
+        out.push(`${idx + 1}. ${it.name}${it.isTakeaway ? ' [TAKEAWAY]' : ''}`);
+        if (it.kitchenNote) out.push(`   Note: ${it.kitchenNote}`);
         if (it.serialNo) out.push(`   S/N: ${it.serialNo}`);
         out.push(`   ${qty} x $${price.toFixed(2)} = $${(qty * price).toFixed(2)}`);
     });
