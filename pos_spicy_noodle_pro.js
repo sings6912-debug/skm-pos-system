@@ -272,9 +272,11 @@
 
     function applyMetaToBowlItem(targetItem, baseProd, spiceVal, qNotes, customNote, addons, isTk) {
         const cleanBase = String(targetItem.baseName || baseProd?.name || targetItem.name || '').replace(/\s*\[🌶️[^\]]*\]/g, '').trim();
-        const extraSum = Number((addons || []).reduce((s, a) => s + (Number(a.price) || 0), 0).toFixed(2));
-        const addonText = (addons || []).map(a => `+${a.name}`).join(', ');
-        const fullNoteParts = [...(qNotes || []), addonText, String(customNote || '').trim()].filter(Boolean);
+        const validAddons = (addons || []).filter(a => a && String(a.name || '').trim() !== '');
+        const extraSum = Number(validAddons.reduce((s, a) => s + (Number(a.price) || 0), 0).toFixed(2));
+        const addonText = validAddons.map(a => `+${String(a.name).trim()}`).join(', ');
+        const cleanQNotes = (qNotes || []).map(x => String(x || '').trim()).filter(Boolean);
+        const fullNoteParts = [...cleanQNotes, addonText, String(customNote || '').trim()].filter(Boolean);
         const combinedNote = fullNoteParts.join(' • ');
 
         targetItem.baseName = cleanBase;
@@ -283,7 +285,7 @@
         targetItem.spicyLevel = spiceVal;
         targetItem.spicyQuickNotes = [...(qNotes || [])];
         targetItem.spicyCustomNote = String(customNote || '').trim();
-        targetItem.spicyAddons = (addons || []).map(x => Object.assign({}, x));
+        targetItem.spicyAddons = validAddons.map(x => Object.assign({}, x));
         targetItem.modifierExtra = extraSum;
         targetItem.modifierLabel = addonText;
         targetItem.kitchenNote = combinedNote;

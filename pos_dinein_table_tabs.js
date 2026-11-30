@@ -124,8 +124,53 @@
                 border-radius:7px; padding:2px 7px; font-size:10.5px; font-weight:800; cursor:pointer;
             }
             #skmDineInSendBar {
-                display:none; gap:6px; padding:7px 10px 6px; flex-wrap:wrap; flex-shrink:0;
-                border-top:1px solid var(--border); background:var(--bg-card);
+                display:none; gap:5px; padding:6px 8px 4px; flex-wrap:nowrap; flex-shrink:0;
+                border-top:1px solid var(--border); background:var(--bg-card); align-items:stretch;
+            }
+            #skmDineInSendBar .di-act-send {
+                background: linear-gradient(135deg, #0284c7, #0369a1) !important;
+                color: #ffffff !important; border: none !important; box-shadow: 0 3px 10px rgba(2,132,199,0.28) !important;
+            }
+            #skmDineInSendBar .di-act-settle {
+                background: linear-gradient(135deg, #10b981, #059669) !important;
+                color: #ffffff !important; border: none !important; box-shadow: 0 3px 10px rgba(16,185,129,0.28) !important;
+            }
+            #skmDineInSendBar .di-act-prebill {
+                background: rgba(148,163,184,0.14) !important;
+                color: var(--text-main) !important; border: 1px solid var(--border) !important;
+                box-shadow: none !important;
+            }
+            .pos-cart.skm-di-open-table-active .cart-summary-toggle {
+                background: rgba(148,163,184,0.14) !important;
+                color: var(--text-main) !important;
+                border: 1px solid var(--border) !important;
+                box-shadow: none !important;
+                padding: 6px 10px !important;
+                margin: 4px 8px 6px !important;
+                width: calc(100% - 16px) !important;
+                border-radius: 10px !important;
+                font-size: 11.5px !important;
+                font-weight: 800 !important;
+                position: static !important;
+            }
+            @media (max-width: 768px) {
+                .pos-cart.skm-di-open-table-active:not(.open) .cart-summary-toggle {
+                    background: var(--primary) !important;
+                    color: #fff !important;
+                    border: none !important;
+                    margin: 0 !important;
+                    width: 100% !important;
+                    border-radius: 0 !important;
+                    padding: 11px 12px !important;
+                    font-size: 13px !important;
+                }
+                .pos-cart.skm-di-open-table-active.open #cartSummaryBody {
+                    display: none !important;
+                }
+                .pos-cart.skm-di-open-table-active.open #cartSummaryBody.di-mob-expanded {
+                    display: block !important;
+                    max-height: 36dvh !important;
+                }
             }
 
             /* ☀️ CRISP LIGHT THEME OVERRIDES (100% legible on white POS!) */
@@ -2691,16 +2736,22 @@
             toggleCartBtn.before(actionBar);
         }
 
+        const cartContainer = document.getElementById('mobileCartContainer');
         const cartSummaryBody = document.getElementById('cartSummaryBody');
         if (!window.isDineInOpenBillEnabled() || !window.diActiveTableName) {
+            if (cartContainer) cartContainer.classList.remove('skm-di-open-table-active');
             panel.style.display = 'none';
             if (actionBar) actionBar.style.display = 'none';
             if (checkoutBtns) checkoutBtns.style.display = '';
             if (toggleCartBtn) toggleCartBtn.style.display = '';
-            if (cartSummaryBody) cartSummaryBody.style.display = cartSummaryBody.classList.contains('collapsed') ? 'none' : '';
+            if (cartSummaryBody) {
+                cartSummaryBody.classList.remove('di-mob-expanded');
+                cartSummaryBody.style.display = cartSummaryBody.classList.contains('collapsed') ? 'none' : '';
+            }
             return;
         }
-        // Keep red toggle bar & #cartSummaryBody 100% intact (only hide retail checkout buttons while on open table)
+        if (cartContainer) cartContainer.classList.add('skm-di-open-table-active');
+        // Keep toggle bar & #cartSummaryBody cleanly collapsible (hide redundant retail checkout buttons while on open table)
         if (checkoutBtns) checkoutBtns.style.display = 'none';
         if (toggleCartBtn) toggleCartBtn.style.display = '';
         if (cartSummaryBody) cartSummaryBody.style.display = cartSummaryBody.classList.contains('collapsed') ? 'none' : '';
@@ -2717,9 +2768,15 @@
         const mobileInfo = document.getElementById('mobileCartTotalInfo');
         if (mobileInfo) {
             const combined = sentTotal + draftUsd;
-            const sumCollapsed = cartSummaryBody ? cartSummaryBody.classList.contains('collapsed') : true;
-            const arrow = sumCollapsed ? '▲' : '▼';
-            mobileInfo.innerText = `${arrow} ${tbName} • សរុប $${combined.toFixed(2)} (ថ្មី ${draftCount} មុខ) ${arrow}`;
+            const isMob = window.innerWidth <= 768;
+            const isOpen = isMob
+                ? Boolean(cartContainer && cartContainer.classList.contains('open'))
+                : Boolean(cartSummaryBody && !cartSummaryBody.classList.contains('collapsed'));
+            const arrow = isOpen ? '▼' : '▲';
+            const suffix = isMob
+                ? (isOpen ? 'បង្រួមកន្ត្រក' : `បើកកន្ត្រក • ថ្មី ${draftCount}`)
+                : (isOpen ? 'លាក់អត្រា/ព័ត៌មាន' : `សរុប $${combined.toFixed(2)} • បន្ថែម`);
+            mobileInfo.innerText = `${arrow} ${tbName} • ${suffix} ${arrow}`;
         }
 
         const sentRowsHtml = sentItems.length > 0 ? sentItems.map((it, idx) => {
@@ -2807,11 +2864,11 @@
 
         if (actionBar) {
             actionBar.innerHTML = `
-                <button type="button" class="btn btn-primary" style="flex:1.35; padding:8px 6px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.sendNewItemsToKitchenForActiveTable()">
-                    👨‍🍳 ${openInv ? 'បញ្ជូនមុខថ្មី' : 'បញ្ជូនផ្ទះបាយ'}${draftCount > 0 ? ` (${draftCount})` : ''}
+                <button type="button" class="btn di-act-send" style="flex:1.15; min-width:0; padding:8px 6px; font-size:12px; font-weight:900; justify-content:center; border-radius:10px;" onclick="window.sendNewItemsToKitchenForActiveTable()">
+                    👨‍🍳 ${openInv ? 'បញ្ជូន' : 'បញ្ជូនផ្ទះបាយ'}${draftCount > 0 ? ` (${draftCount})` : ''}
                 </button>
-                ${openInv ? `<button type="button" class="btn btn-outline" style="padding:8px 7px; font-size:11.5px; border-color:#0284c7; color:#0284c7;" onclick="window.printOpenTablePreBill()" title="ព្រីនវិក្កយបត្រឱ្យភ្ញៀវពិនិត្យ">🧾 Pre-Bill</button>
-                <button type="button" class="btn btn-success" style="flex:1.15; padding:8px 6px; font-size:12px; font-weight:900; justify-content:center;" onclick="window.openDineInTableSettlementModal()">💰 បិទតុ ($${sentTotal.toFixed(2)})</button>` : ''}`;
+                ${openInv ? `<button type="button" class="btn di-act-settle" style="flex:1.25; min-width:0; padding:8px 6px; font-size:12px; font-weight:900; justify-content:center; border-radius:10px;" onclick="window.openDineInTableSettlementModal()">💰 បិទតុ $${sentTotal.toFixed(2)}</button>
+                <button type="button" class="btn di-act-prebill" style="flex:0 0 auto; padding:8px 9px; font-size:12px; font-weight:800; justify-content:center; border-radius:10px;" onclick="window.printOpenTablePreBill()" title="ព្រីន Pre-Bill ឱ្យភ្ញៀវពិនិត្យ">🧾</button>` : ''}`;
             actionBar.style.display = 'flex';
         }
     };

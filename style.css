@@ -795,10 +795,10 @@ body.skm-compact-pos-grid .pos-item-name {
         -webkit-overflow-scrolling: touch;
     }
     .pos-cart.open #skmDineInTablePanel {
-        max-height: 30dvh !important;
+        max-height: 28dvh !important;
     }
     .pos-cart.open .cart-items {
-        max-height: 28dvh;
+        max-height: 36dvh;
     }
     .pos-cart.open #cartSummaryBody {
         max-height: 42dvh;
