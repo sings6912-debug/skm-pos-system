@@ -1,15 +1,86 @@
-// ⚡ BAKONG DYNAMIC KHQR GENERATOR (EMVCo Standard + CRC16-CCITT)
+// ⚡ BAKONG / ABA / ACLEDA DYNAMIC KHQR GENERATOR (Supports BOTH Bakong ID & Full Static KHQR String + CRC16-CCITT)
 window.generateBakongKHQR = function(bakongId, merchantName, amount, currency = 'USD') {
     const cleanId = String(bakongId || '').trim();
     if (!cleanId) return '';
+
     const tlv = (tag, val) => {
         const s = String(val);
         return tag + String(s.length).padStart(2, '0') + s;
     };
-    const isKhr = String(currency).toUpperCase() === 'KHR';
-    const currCode = isKhr ? '116' : '840';
+
+    const calcCrc16 = (str) => {
+        let crc = 0xFFFF;
+        for (let i = 0; i < str.length; i++) {
+            crc ^= (str.charCodeAt(i) << 8);
+            for (let j = 0; j < 8; j++) {
+                crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+                crc &= 0xFFFF;
+            }
+        }
+        return crc.toString(16).toUpperCase().padStart(4, '0');
+    };
+
     const numAmt = parseFloat(amount) || 0;
-    const amtStr = numAmt > 0 ? (isKhr ? String(Math.round(numAmt)) : numAmt.toFixed(2)) : '';
+    const reqIsKhr = String(currency).toUpperCase() === 'KHR';
+
+    // ✅ CASE 1: User pasted a FULL Static KHQR string (e.g. ABA / ACLEDA / Wing / Bakong starting with "000201")
+    if (cleanId.startsWith('000201') && cleanId.length >= 40) {
+        const tags = [];
+        let pos = 0;
+        let parseOk = true;
+        while (pos + 4 <= cleanId.length) {
+            const tag = cleanId.slice(pos, pos + 2);
+            const lenStr = cleanId.slice(pos + 2, pos + 4);
+            if (!/^\d{2}$/.test(lenStr)) { parseOk = false; break; }
+            const len = parseInt(lenStr, 10);
+            if (pos + 4 + len > cleanId.length) { parseOk = false; break; }
+            const val = cleanId.slice(pos + 4, pos + 4 + len);
+            if (tag !== '63') tags.push({ tag, val });
+            pos += 4 + len;
+        }
+        if (parseOk && tags.some(t => t.tag === '29' || t.tag === '30')) {
+            // Respect the currency baked into the bank's static KHQR (840=USD, 116=KHR)
+            const origCurrTag = tags.find(t => t.tag === '53');
+            const targetCurr = origCurrTag ? origCurrTag.val : (reqIsKhr ? '116' : '840');
+            const targetIsKhr = targetCurr === '116';
+            const rate = parseFloat(window.cartRate) || 4000;
+            const convertedAmt = (targetIsKhr && !reqIsKhr)
+                ? Math.round(numAmt * rate)
+                : ((!targetIsKhr && reqIsKhr) ? (numAmt / rate) : numAmt);
+            const amtStr = convertedAmt > 0 ? (targetIsKhr ? String(Math.round(convertedAmt)) : Number(convertedAmt).toFixed(2)) : '';
+
+            // Remove old Tag 54 (amount) so we inject fresh amount right after Tag 53
+            const filtered = tags.filter(t => t.tag !== '54');
+            let has01 = false;
+            let has53 = false;
+            let payload = '';
+
+            filtered.forEach(t => {
+                if (t.tag === '01') {
+                    has01 = true;
+                    payload += tlv('01', amtStr ? '12' : '11');
+                } else if (t.tag === '53') {
+                    has53 = true;
+                    payload += tlv('53', targetCurr);
+                    if (amtStr) payload += tlv('54', amtStr);
+                } else {
+                    payload += tlv(t.tag, t.val);
+                }
+            });
+
+            if (!has01) payload = tlv('00', '01') + tlv('01', amtStr ? '12' : '11') + payload.replace(/^000201/, '');
+            if (!has53) {
+                payload += tlv('53', targetCurr);
+                if (amtStr) payload += tlv('54', amtStr);
+            }
+            payload += '6304';
+            return payload + calcCrc16(payload);
+        }
+    }
+
+    // ✅ CASE 2: Standard Short Bakong Account ID (e.g. username@aba, username@aclb)
+    const currCode = reqIsKhr ? '116' : '840';
+    const amtStr = numAmt > 0 ? (reqIsKhr ? String(Math.round(numAmt)) : numAmt.toFixed(2)) : '';
     const safeName = String(merchantName || 'SKM SHOP').replace(/[^\x20-\x7E]/g, '').trim().slice(0, 25) || 'SKM SHOP';
 
     let payload = '';
@@ -23,16 +94,7 @@ window.generateBakongKHQR = function(bakongId, merchantName, amount, currency = 
     payload += tlv('59', safeName);
     payload += tlv('60', 'Phnom Penh');
     payload += '6304';
-
-    let crc = 0xFFFF;
-    for (let i = 0; i < payload.length; i++) {
-        crc ^= (payload.charCodeAt(i) << 8);
-        for (let j = 0; j < 8; j++) {
-            crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
-            crc &= 0xFFFF;
-        }
-    }
-    return payload + crc.toString(16).toUpperCase().padStart(4, '0');
+    return payload + calcCrc16(payload);
 };
 window.getBakongQrImageUrl = function(bakongId, merchantName, amount, currency = 'USD') {
     const khqr = window.generateBakongKHQR(bakongId, merchantName, amount, currency);
