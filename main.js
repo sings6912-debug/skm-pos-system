@@ -29,8 +29,41 @@ window.saveLocalPosTheme = function(themePatch) {
 
 window.stripLocalThemeForCloud = function(settingsObj) {
     const clean = Object.assign({}, settingsObj || {});
+    if (clean.syncBranchTheme === true) {
+        const localT = typeof window.getLocalPosTheme === 'function' ? window.getLocalPosTheme() : {};
+        LOCAL_POS_THEME_KEYS.forEach(k => {
+            if (clean[k] === undefined && localT[k] !== undefined) clean[k] = localT[k];
+        });
+        return clean;
+    }
     LOCAL_POS_THEME_KEYS.forEach(k => delete clean[k]);
     return clean;
+};
+
+window.toggleBranchThemeSync = async function(enabled) {
+    if (window.currentRole !== 'admin') {
+        const chk = document.getElementById('setSyncBranchTheme');
+        if (chk) chk.checked = Boolean(window.sysSettings?.syncBranchTheme === true);
+        if (typeof window.showToast === 'function') window.showToast('⛔ មានតែ Admin ប៉ុណ្ណោះអាចកំណត់ Theme ទូទាំងសាខាបាន!', true);
+        return;
+    }
+    if (!window.sysSettings) window.sysSettings = {};
+    const isOn = Boolean(enabled);
+    window.sysSettings.syncBranchTheme = isOn;
+    if (isOn) {
+        const localT = typeof window.getLocalPosTheme === 'function' ? window.getLocalPosTheme() : {};
+        LOCAL_POS_THEME_KEYS.forEach(k => {
+            if (localT[k] !== undefined) window.sysSettings[k] = localT[k];
+        });
+    } else {
+        LOCAL_POS_THEME_KEYS.forEach(k => delete window.sysSettings[k]);
+    }
+    if (typeof window.saveData === 'function') await window.saveData(window.userAccounts);
+    if (typeof window.showToast === 'function') {
+        window.showToast(isOn
+            ? '☁️ បានបើក Sync Theme ទូទាំងសាខានេះ! គ្រប់ម៉ាស៊ីនក្នុងសាខានេះនឹងប្រើ Theme ដូចគ្នា។'
+            : '📱 បានបិទ Sync Theme — ឥឡូវ Theme ប្តូរតែលើម៉ាស៊ីននេះប៉ុណ្ណោះ (Local)។');
+    }
 };
 
 try {
@@ -1934,10 +1967,21 @@ window.manualCloudSync = async function(isAuto = false) {
                 window.shopTelegram = sInfo.shopTelegram || window.shopTelegram || '';
                 
                 const localPosTheme = typeof window.getLocalPosTheme === 'function' ? window.getLocalPosTheme() : {};
-                const cloudSysClean = typeof window.stripLocalThemeForCloud === 'function'
-                    ? window.stripLocalThemeForCloud(Object.assign({}, dJson.sysSettings || {}, storeData.sys_settings || {}))
-                    : Object.assign({}, dJson.sysSettings || {}, storeData.sys_settings || {});
-                window.sysSettings = Object.assign({}, cloudSysClean, localPosTheme);
+                const rawCloudSys = Object.assign({}, dJson.sysSettings || {}, storeData.sys_settings || {});
+                if (rawCloudSys.syncBranchTheme === true) {
+                    window.sysSettings = Object.assign({}, localPosTheme, rawCloudSys);
+                    if (typeof window.saveLocalPosTheme === 'function') {
+                        const patch = {};
+                        LOCAL_POS_THEME_KEYS.forEach(k => { if (rawCloudSys[k] !== undefined) patch[k] = rawCloudSys[k]; });
+                        if (Object.keys(patch).length > 0) window.saveLocalPosTheme(patch);
+                    }
+                    if (typeof window.applyPosLuxuryTheme === 'function') window.applyPosLuxuryTheme(rawCloudSys.posLuxuryTheme || 'default');
+                } else {
+                    const cloudSysClean = typeof window.stripLocalThemeForCloud === 'function'
+                        ? window.stripLocalThemeForCloud(rawCloudSys)
+                        : rawCloudSys;
+                    window.sysSettings = Object.assign({}, cloudSysClean, localPosTheme);
+                }
                 if (storeData.active_plugins && (Array.isArray(storeData.active_plugins.pos) || Array.isArray(storeData.active_plugins.menu))) {
                     window.sysSettings.activePlugins = storeData.active_plugins;
                 }
@@ -2222,10 +2266,21 @@ window.loadDataFromSupabase = async function(userAccountsRef) {
             window.shopTelegram = sInfo.shopTelegram || window.shopTelegram || '';
 
             const localPosTheme = typeof window.getLocalPosTheme === 'function' ? window.getLocalPosTheme() : {};
-            const cloudSysClean = typeof window.stripLocalThemeForCloud === 'function'
-                ? window.stripLocalThemeForCloud(Object.assign({}, dJson.sysSettings || {}, data.sys_settings || {}))
-                : Object.assign({}, dJson.sysSettings || {}, data.sys_settings || {});
-            window.sysSettings = Object.assign({}, cloudSysClean, localPosTheme);
+            const rawCloudSys = Object.assign({}, dJson.sysSettings || {}, data.sys_settings || {});
+            if (rawCloudSys.syncBranchTheme === true) {
+                window.sysSettings = Object.assign({}, localPosTheme, rawCloudSys);
+                if (typeof window.saveLocalPosTheme === 'function') {
+                    const patch = {};
+                    LOCAL_POS_THEME_KEYS.forEach(k => { if (rawCloudSys[k] !== undefined) patch[k] = rawCloudSys[k]; });
+                    if (Object.keys(patch).length > 0) window.saveLocalPosTheme(patch);
+                }
+                if (typeof window.applyPosLuxuryTheme === 'function') window.applyPosLuxuryTheme(rawCloudSys.posLuxuryTheme || 'default');
+            } else {
+                const cloudSysClean = typeof window.stripLocalThemeForCloud === 'function'
+                    ? window.stripLocalThemeForCloud(rawCloudSys)
+                    : rawCloudSys;
+                window.sysSettings = Object.assign({}, cloudSysClean, localPosTheme);
+            }
             if (data.user_accounts && Array.isArray(data.user_accounts) && data.user_accounts.length > 0) {
                 window.userAccounts = data.user_accounts;
             } else if (dJson.userAccounts && Array.isArray(dJson.userAccounts)) {
@@ -2395,6 +2450,7 @@ window.applyPermissions = function() {
     setBlock('btnAddNewProduct', isAdmin || isManager);
     setFlex('inventoryExcelAction', isAdmin || isManager);
     setBlock('adminUserManagementBlock', isAdmin);
+    setBlock('branchThemeSyncBox', isAdmin);
 
     setFlex('posDiscountContainer', window.sysSettings?.discount !== false);
     if (document.getElementById('posTaxContainer')) {
@@ -2445,6 +2501,7 @@ window.loadSettingsToUI = function() {
     const rateEl = document.getElementById('globalExchangeRate');
     if (rateEl) rateEl.value = savedRate;
     window.cartRate = savedRate;
+    if(document.getElementById('setSyncBranchTheme')) document.getElementById('setSyncBranchTheme').checked = Boolean(window.sysSettings.syncBranchTheme === true);
     if(document.getElementById('setCust')) document.getElementById('setCust').checked = window.sysSettings.cust; 
     if(document.getElementById('setUnpaid')) document.getElementById('setUnpaid').checked = window.sysSettings.unpaid; 
     if(document.getElementById('setLogs')) document.getElementById('setLogs').checked = window.sysSettings.logs; 

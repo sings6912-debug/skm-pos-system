@@ -806,6 +806,17 @@
                                 </div>
                             </div>
                         </div>
+
+                        <div id="branchThemeSyncBox" style="margin-top: 22px; padding: 14px 16px; border-radius: 10px; background: rgba(16, 185, 129, 0.08); border: 1px dashed var(--primary); display: none;">
+                            <label style="display: flex; align-items: center; gap: 12px; cursor: pointer; font-size: var(--fs-15); font-weight: bold; color: var(--text-main);">
+                                <input type="checkbox" id="setSyncBranchTheme" onchange="window.toggleBranchThemeSync && window.toggleBranchThemeSync(this.checked)" style="width: 20px; height: 20px; accent-color: var(--primary); cursor: pointer;">
+                                <span>☁️ ប្រើ Theme នេះដូចគ្នាគ្រប់ម៉ាស៊ីនក្នុងសាខានេះ (Branch-Wide Theme Sync)</span>
+                            </label>
+                            <div style="font-size: 12px; color: var(--text-muted); margin-top: 6px; margin-left: 32px; line-height: 1.5;">
+                                • <b>បិទ (លំនាំដើម)៖</b> Theme ប្តូរតែលើម៉ាស៊ីននេះប៉ុណ្ណោះ (Local) — មិនប៉ះពាល់ម៉ាស៊ីនផ្សេង ឬសាខាផ្សេងទេ។<br>
+                                • <b>បើក៖</b> គ្រប់ទូរស័ព្ទ / iPad / PC ដែលបើកសាខានេះនឹងទាញយក Theme ដូចគ្នាទាំងអស់ដោយស្វ័យប្រវត្តិ។
+                            </div>
+                        </div>
                     </div>
 
                     <div style="background: var(--bg-card); padding: 30px; border-radius: 12px; border: 1px solid var(--border); border-left: 4px solid #8b5cf6;">
@@ -1426,7 +1437,7 @@
     <script src="pos.js?v=12.13"></script>
     <script src="finance.js"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.9"></script>
+    <script src="main.js?v=12.14"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>
