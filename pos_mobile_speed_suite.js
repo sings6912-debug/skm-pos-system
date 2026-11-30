@@ -197,22 +197,29 @@
             return;
         }
 
-        // POS Scan Mode: look up inventory
+        // POS Scan Mode: look up inventory (supports multi-match safety for shared pharmacy barcodes!)
         const codeLow = code.toLowerCase();
-        const found = (window.inventory || []).find(p => p && (
-            String(p.customId || '').toLowerCase() === codeLow ||
-            String(p.id || '').toLowerCase() === codeLow ||
-            String(p.barcode || '').toLowerCase() === codeLow
+        const matches = (window.inventory || []).filter(p => p && (
+            String(p.customId || '').trim().toLowerCase() === codeLow ||
+            String(p.id || '').trim().toLowerCase() === codeLow ||
+            String(p.barcode || '').trim().toLowerCase() === codeLow
         ));
 
         const continuous = Boolean(document.getElementById('skmMsScanContChk')?.checked);
-        if (found) {
+        if (matches.length === 1) {
+            const found = matches[0];
             if (typeof window.addToCart === 'function') window.addToCart(found.id);
             if (statusEl) {
                 statusEl.style.color = '#10b981';
                 statusEl.innerHTML = `✅ បន្ថែមចូលកន្ត្រក៖ <b>${msEsc(found.name)}</b> (${msEsc(code)})`;
             }
             if (!continuous) window.closeMsBarcodeScanner();
+        } else if (matches.length > 1) {
+            const searchEl = document.getElementById('posSearch');
+            if (searchEl) searchEl.value = code;
+            if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
+            window.closeMsBarcodeScanner();
+            msToast(`⚠️ បាកូដ "${code}" មាន ${matches.length} មុខដូចគ្នា — សូមចុចជ្រើសមុខថ្នាំត្រឹមត្រូវ!`, true);
         } else {
             if (statusEl) {
                 statusEl.style.color = '#f59e0b';
@@ -1038,38 +1045,95 @@
         a.click();
     };
 
-    // --- 📥 1-CLICK LOYVERSE CSV MIGRATOR ---
+    // --- 📥 1-CLICK LOYVERSE CSV MIGRATOR (RFC-4180 Multi-Line Safe + Pharmacy Ready) ---
     let parsedLoyverseItems = [];
+    let rawLoyverseRows = null;
 
+    // Proper RFC-4180 CSV parser: supports quoted multi-line fields (e.g. GS1/QR Barcodes with newlines!)
     function parseCsvSafe(text) {
-        const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => l.trim() !== '');
-        return lines.map(line => {
-            const res = [];
-            let cur = '', inQ = false;
-            for (let i = 0; i < line.length; i++) {
-                const ch = line[i];
-                if (inQ) {
-                    if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
-                    else if (ch === '"') inQ = false;
-                    else cur += ch;
+        const src = String(text || '').replace(/^\uFEFF/, '');
+        const rows = [];
+        let row = [], cur = '', inQ = false;
+        for (let i = 0; i < src.length; i++) {
+            const ch = src[i];
+            if (inQ) {
+                if (ch === '"' && src[i + 1] === '"') { cur += '"'; i++; }
+                else if (ch === '"') inQ = false;
+                else cur += ch;
+            } else {
+                if (ch === '"') inQ = true;
+                else if (ch === ',') { row.push(cur.trim()); cur = ''; }
+                else if (ch === '\r' || ch === '\n') {
+                    if (ch === '\r' && src[i + 1] === '\n') i++;
+                    row.push(cur.trim());
+                    if (row.some(cell => cell !== '')) rows.push(row);
+                    row = []; cur = '';
                 } else {
-                    if (ch === '"') inQ = true;
-                    else if (ch === ',') { res.push(cur.trim()); cur = ''; }
-                    else cur += ch;
+                    cur += ch;
                 }
             }
-            res.push(cur.trim());
-            return res;
-        });
+        }
+        if (cur !== '' || row.length > 0) {
+            row.push(cur.trim());
+            if (row.some(cell => cell !== '')) rows.push(row);
+        }
+        return rows;
+    }
+
+    function extractExpiryFromBarcodeText(txt) {
+        const s = String(txt || '');
+        if (!s) return '';
+        const months = { jan:'01', feb:'02', mar:'03', apr:'04', may:'05', jun:'06', jul:'07', aug:'08', sep:'09', oct:'10', nov:'11', dec:'12' };
+        const lastDay = (y, m) => String(new Date(Number(y), Number(m), 0).getDate()).padStart(2, '0');
+        // 1. GS1 (17)YYMMDD or 01<14digits>17<YYMMDD>
+        const gs1 = s.match(/(?:\(17\)|^01\d{14}17)(\d{2})(\d{2})(\d{2})/);
+        if (gs1) {
+            const yr = '20' + gs1[1], mo = gs1[2], dy = gs1[3] === '00' ? lastDay(yr, mo) : gs1[3];
+            if (+mo >= 1 && +mo <= 12) return `${yr}-${mo}-${dy}`;
+        }
+        // 2. "Exp 18-Feb-2027" or "EXP DATE : MAR-2028"
+        const m1 = s.match(/exp(?:iry)?(?:\s*date)?\s*[:\-]?\s*(?:(\d{1,2})[\s\-\/])?([a-z]{3})[\s\-\/](20\d{2})/i);
+        if (m1) {
+            const mo = months[m1[2].toLowerCase()];
+            if (mo) {
+                const yr = m1[3], dy = m1[1] ? String(m1[1]).padStart(2, '0') : lastDay(yr, mo);
+                return `${yr}-${mo}-${dy}`;
+            }
+        }
+        return '';
+    }
+
+    function cleanLoyverseBarcode(rawBar) {
+        // Strip hidden ASCII control characters (e.g. GS1 \x1d group separator)
+        const s = String(rawBar || '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim();
+        if (!s) return { code: '', extraNote: '', expiry: '' };
+        const expiry = extractExpiryFromBarcodeText(s);
+        if (!/[\r\n]/.test(s)) return { code: s, extraNote: '', expiry };
+        const lines = s.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const gtinMatch = s.match(/(?:gtin|ean|upc|barcode)[^0-9]*([0-9]{8,18})/i);
+        const code = gtinMatch ? gtinMatch[1] : lines[0];
+        return { code, extraNote: lines.join(' | '), expiry };
     }
 
     function renderLoyverseMigratorUI(box) {
+        rawLoyverseRows = null;
+        parsedLoyverseItems = [];
         box.innerHTML = `
             <div style="padding:14px; border-radius:14px; border:1px dashed #8b5cf6; background:rgba(139,92,246,0.08); display:flex; flex-direction:column; gap:10px;">
                 <div style="font-size:14px; font-weight:900; color:#8b5cf6;">🔄 ប្តូរទំនិញពី Loyverse POS ចូល SKM POS ក្នុង ១ នាទី</div>
                 <div style="font-size:12px; color:var(--text-muted); line-height:1.5;">
                     ១. ចូល Loyverse Back Office ➔ Items ➔ <b>Export</b> ជាឯកសារ <code>.csv</code><br>
-                    ២. ជ្រើសឯកសារ <code>.csv</code> នោះនៅខាងក្រោម — ប្រព័ន្ធស្គាល់ក្បាលតារាង Loyverse ដោយស្វ័យប្រវត្តិ (Name, Category, Cost, Price [Store], In stock [Store], Barcode, SKU, Description)
+                    ២. ជ្រើសឯកសារ <code>.csv</code> នៅខាងក្រោម — គាំទ្រ Barcode ច្រើនបន្ទាត់, ទាញ SKU ត្រឹមត្រូវ និងដាក់ស្តុក/ប្រភេទលំនាំដើមអូតូ
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:8px; background:rgba(15,23,42,0.06); padding:9px 11px; border-radius:10px; border:1px solid var(--border);">
+                    <div>
+                        <label style="font-size:11px; font-weight:800; display:block; margin-bottom:3px;">📦 ស្តុកលំនាំដើម (ពេល Track stock = N ឬទទេ)៖</label>
+                        <input type="number" id="skmLoyDefaultQty" class="form-control" min="0" value="100" style="width:100%; height:34px; font-weight:900; text-align:center;" oninput="window.rebuildLoyversePreview()">
+                    </div>
+                    <div>
+                        <label style="font-size:11px; font-weight:800; display:block; margin-bottom:3px;">📂 ប្រភេទលំនាំដើម (ពេល Category ទទេ)៖</label>
+                        <input type="text" id="skmLoyDefaultCat" class="form-control" value="ឱសថ" placeholder="ឧ. ឱសថ, ទូទៅ..." style="width:100%; height:34px; font-weight:800;" oninput="window.rebuildLoyversePreview()">
+                    </div>
                 </div>
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <input type="file" id="skmLoyverseCsvInp" accept=".csv" style="display:none;" onchange="window.previewLoyverseCsvFile(event)">
@@ -1080,6 +1144,105 @@
             </div>`;
     }
 
+    window.rebuildLoyversePreview = function () {
+        if (!Array.isArray(rawLoyverseRows) || rawLoyverseRows.length < 2) return;
+        const rows = rawLoyverseRows;
+        const headers = rows[0].map(h => h.toLowerCase().trim());
+        // Priority-ordered finder: checks predicate[0] across all columns first, then predicate[1], etc.
+        const findCol = (preds) => {
+            for (const fn of preds) {
+                const idx = headers.findIndex(fn);
+                if (idx !== -1) return idx;
+            }
+            return -1;
+        };
+
+        const iName  = findCol([h => h === 'name', h => h.includes('item name'), h => h.includes('ឈ្មោះ')]);
+        const iCat   = findCol([h => h === 'category', h => h.includes('ប្រភេទ')]);
+        const iCost  = findCol([h => h === 'cost', h => h.includes('ដើម')]);
+        const iPrice = findCol([h => h.startsWith('price ['), h => h === 'default price', h => h === 'price', h => h.includes('តម្លៃលក់')]);
+        const iQty   = findCol([h => h.startsWith('in stock ['), h => h === 'in stock', h => h === 'stock', h => h.includes('ស្តុក')]);
+        const iTrack = findCol([h => h === 'track stock']);
+        const iBar   = findCol([h => h === 'barcode', h => h.includes('បាកូដ')]);
+        const iSku   = findCol([h => h === 'sku', h => h === 'ref', h => h === 'handle']);
+        const iDesc  = findCol([h => h === 'description', h => h.includes('ពណ៌នា')]);
+
+        if (iName === -1) return msToast('❌ មិនឃើញជួរឈរ "Name" ក្នុងឯកសារ CSV ទេ!', true);
+
+        const defQty = Math.max(0, parseInt(document.getElementById('skmLoyDefaultQty')?.value, 10) || 0);
+        const defCat = (document.getElementById('skmLoyDefaultCat')?.value || '').trim();
+
+        parsedLoyverseItems = [];
+        const variablePriceNames = [];
+
+        for (let i = 1; i < rows.length; i++) {
+            const r = rows[i];
+            const name = (r[iName] || '').trim();
+            if (!name) continue;
+
+            const rawPriceStr = iPrice >= 0 ? String(r[iPrice] || '').trim() : '';
+            const isVarPrice = rawPriceStr !== '' && isNaN(parseFloat(rawPriceStr.replace(/[^0-9.-]/g, '')));
+            if (isVarPrice) variablePriceNames.push(name);
+            const price = isVarPrice ? 0 : (parseFloat(rawPriceStr.replace(/[^0-9.-]/g, '')) || 0);
+            const cost  = iCost >= 0 ? (parseFloat(String(r[iCost] || '').replace(/[^0-9.-]/g, '')) || 0) : 0;
+
+            const rawQtyStr = iQty >= 0 ? String(r[iQty] || '').trim() : '';
+            const trackFlag = iTrack >= 0 ? String(r[iTrack] || '').trim().toUpperCase() : '';
+            let qty = 0;
+            if (rawQtyStr !== '' && !isNaN(parseFloat(rawQtyStr))) {
+                qty = Math.max(0, Math.round(parseFloat(rawQtyStr)));
+            } else if (trackFlag === 'N' || rawQtyStr === '') {
+                qty = defQty;
+            }
+
+            const barObj = iBar >= 0 ? cleanLoyverseBarcode(r[iBar]) : { code: '', extraNote: '' };
+            const skuVal = (iSku >= 0 && r[iSku]) ? String(r[iSku]).trim() : '';
+            const code = barObj.code || skuVal || ('SKM' + Math.floor(100000 + Math.random() * 900000));
+            const rawCat = iCat >= 0 ? String(r[iCat] || '').trim() : '';
+            const rawDesc = iDesc >= 0 ? String(r[iDesc] || '').trim() : '';
+
+            parsedLoyverseItems.push({
+                customId: code,
+                sku: skuVal,
+                barcode: barObj.code,
+                expiry: barObj.expiry || '',
+                name,
+                category: rawCat || defCat,
+                cost,
+                price,
+                qty,
+                desc: rawDesc || barObj.extraNote
+            });
+        }
+
+        const pBox = document.getElementById('skmLoyversePreviewBox');
+        const cBtn = document.getElementById('skmLoyverseCommitBtn');
+        if (!parsedLoyverseItems.length) {
+            if (pBox) pBox.innerHTML = '<span style="color:#ef4444;">រកមិនឃើញទំនិញត្រឹមត្រូវទេ!</span>';
+            if (cBtn) cBtn.style.display = 'none';
+            return;
+        }
+        if (cBtn) { cBtn.style.display = 'inline-flex'; cBtn.textContent = `✅ នាំចូលទំនិញទាំង ${parsedLoyverseItems.length} មុខឥឡូវនេះ`; }
+        if (pBox) {
+            const barCounts = {};
+            parsedLoyverseItems.forEach(x => { if (x.barcode) barCounts[x.barcode] = (barCounts[x.barcode] || 0) + 1; });
+            const sharedBarCount = Object.values(barCounts).filter(c => c > 1).length;
+            const expFoundCount = parsedLoyverseItems.filter(x => x.expiry).length;
+            const varWarn = [
+                variablePriceNames.length ? `<div style="margin-bottom:5px; padding:6px 10px; border-radius:8px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.45); color:#b45309; font-weight:800;">⚠️ មាន ${variablePriceNames.length} មុខតម្លៃជា "variable" (ដាក់ $0.00 សិន — អាចកែតម្លៃពេលក្រោយ)៖ ${msEsc(variablePriceNames.slice(0, 5).join(', '))}</div>` : '',
+                sharedBarCount > 0 ? `<div style="margin-bottom:5px; padding:6px 10px; border-radius:8px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.4); color:#0284c7; font-weight:800;">🛡️ រកឃើញបាកូដស្ទួន ${sharedBarCount} កូដ (រក្សាទុកគ្រប់មុខមិនឱ្យសរសេរជាន់គ្នាទេ ហើយពេលស្កេនលើ POS នឹងបង្ហាញឱ្យរើសមុខថ្នាំត្រឹមត្រូវ)</div>` : '',
+                expFoundCount > 0 ? `<div style="margin-bottom:5px; padding:5px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); color:#059669; font-weight:800;">📅 ទាញយកថ្ងៃផុតកំណត់ (Expiry) ស្វ័យប្រវត្តិពីកូដ QR បាន ${expFoundCount} មុខ!</div>` : ''
+            ].filter(Boolean).join('');
+            pBox.innerHTML = `
+                <div style="color:#10b981; font-weight:900; margin-bottom:6px;">✅ រកឃើញទំនិញ ${parsedLoyverseItems.length} មុខពី Loyverse (គំរូ ៨ មុខដំបូង)៖</div>
+                ${varWarn}
+                <div style="overflow-x:auto;"><table class="skm-ms-tbl">
+                    <thead><tr><th>កូដ / Barcode</th><th>ឈ្មោះទំនិញ</th><th>ប្រភេទ</th><th>ដើម ($)</th><th>លក់ ($)</th><th>ស្តុក</th></tr></thead>
+                    <tbody>${parsedLoyverseItems.slice(0, 8).map(x => `<tr><td>${msEsc(x.customId)}</td><td><b>${msEsc(x.name)}</b></td><td>${msEsc(x.category || '-')}</td><td>$${x.cost.toFixed(2)}</td><td>$${x.price.toFixed(2)}</td><td>${x.qty}</td></tr>`).join('')}</tbody>
+                </table></div>`;
+        }
+    };
+
     window.previewLoyverseCsvFile = function (e) {
         const file = e.target.files[0];
         if (!file) return;
@@ -1087,53 +1250,8 @@
         reader.onload = (ev) => {
             const rows = parseCsvSafe(ev.target.result);
             if (rows.length < 2) return msToast('⚠️ ឯកសារ CSV គ្មានទិន្នន័យទេ!', true);
-            const headers = rows[0].map(h => h.toLowerCase().trim());
-            const findCol = (preds) => headers.findIndex(h => preds.some(fn => fn(h)));
-
-            const iName = findCol([h => h === 'name', h => h.includes('item name'), h => h.includes('ឈ្មោះ')]);
-            const iCat  = findCol([h => h === 'category', h => h.includes('ប្រភេទ')]);
-            const iCost = findCol([h => h === 'cost', h => h.includes('ដើម')]);
-            const iPrice = findCol([h => h.startsWith('price ['), h => h === 'default price', h => h === 'price', h => h.includes('តម្លៃលក់')]);
-            const iQty  = findCol([h => h.startsWith('in stock ['), h => h === 'in stock', h => h === 'stock', h => h.includes('ស្តុក')]);
-            const iBar  = findCol([h => h === 'barcode', h => h.includes('បាកូដ')]);
-            const iSku  = findCol([h => h === 'sku', h => h === 'ref', h => h === 'handle']);
-            const iDesc = findCol([h => h === 'description', h => h.includes('ពណ៌នា')]);
-
-            if (iName === -1) return msToast('❌ មិនឃើញជួរឈរ "Name" ក្នុងឯកសារ CSV ទេ!', true);
-            parsedLoyverseItems = [];
-            for (let i = 1; i < rows.length; i++) {
-                const r = rows[i];
-                const name = (r[iName] || '').trim();
-                if (!name) continue;
-                const price = iPrice >= 0 ? (parseFloat(String(r[iPrice] || '').replace(/[^0-9.-]/g, '')) || 0) : 0;
-                const cost  = iCost >= 0 ? (parseFloat(String(r[iCost] || '').replace(/[^0-9.-]/g, '')) || 0) : 0;
-                const qty   = iQty >= 0 ? (parseInt(String(r[iQty] || '').replace(/[^0-9-]/g, ''), 10) || 0) : 0;
-                const code  = (iBar >= 0 && r[iBar]) ? r[iBar].trim() : ((iSku >= 0 && r[iSku]) ? r[iSku].trim() : '');
-                parsedLoyverseItems.push({
-                    customId: code || ('SKM' + Math.floor(100000 + Math.random() * 900000)),
-                    name,
-                    category: iCat >= 0 ? (r[iCat] || '').trim() : '',
-                    cost,
-                    price,
-                    qty: Math.max(0, qty),
-                    desc: iDesc >= 0 ? (r[iDesc] || '').trim() : ''
-                });
-            }
-            const pBox = document.getElementById('skmLoyversePreviewBox');
-            const cBtn = document.getElementById('skmLoyverseCommitBtn');
-            if (!parsedLoyverseItems.length) {
-                if (pBox) pBox.innerHTML = '<span style="color:#ef4444;">រកមិនឃើញទំនិញត្រឹមត្រូវទេ!</span>';
-                return;
-            }
-            if (cBtn) { cBtn.style.display = 'inline-flex'; cBtn.textContent = `✅ នាំចូលទំនិញទាំង ${parsedLoyverseItems.length} មុខឥឡូវនេះ`; }
-            if (pBox) {
-                pBox.innerHTML = `
-                    <div style="color:#10b981; font-weight:900; margin-bottom:6px;">✅ រកឃើញទំនិញ ${parsedLoyverseItems.length} មុខពី Loyverse (គំរូ ៨ មុខដំបូង)៖</div>
-                    <div style="overflow-x:auto;"><table class="skm-ms-tbl">
-                        <thead><tr><th>កូដ / Barcode</th><th>ឈ្មោះទំនិញ</th><th>ប្រភេទ</th><th>ដើម ($)</th><th>លក់ ($)</th><th>ស្តុក</th></tr></thead>
-                        <tbody>${parsedLoyverseItems.slice(0, 8).map(x => `<tr><td>${msEsc(x.customId)}</td><td><b>${msEsc(x.name)}</b></td><td>${msEsc(x.category || '-')}</td><td>$${x.cost.toFixed(2)}</td><td>$${x.price.toFixed(2)}</td><td>${x.qty}</td></tr>`).join('')}</tbody>
-                    </table></div>`;
-            }
+            rawLoyverseRows = rows;
+            window.rebuildLoyversePreview();
         };
         reader.readAsText(file);
         e.target.value = '';
@@ -1144,20 +1262,40 @@
         const btn = document.getElementById('skmLoyverseCommitBtn');
         if (btn) { btn.disabled = true; btn.textContent = '⏳ កំពុងនាំចូល & Sync Cloud...'; }
         if (!Array.isArray(window.inventory)) window.inventory = [];
+
+        const br = getBranch();
+        const safeBr = String(br || 'br1').replace(/[^a-zA-Z0-9_-]/g, '_');
         let added = 0, updated = 0;
         const synced = [];
 
+        // Match ONLY by branch-scoped unique SKU ID when SKU exists (prevents losing items with shared barcodes!)
         parsedLoyverseItems.forEach((it, idx) => {
-            const exIdx = window.inventory.findIndex(p => p && (
-                (it.customId && String(p.customId || '').toLowerCase() === it.customId.toLowerCase()) ||
-                String(p.name || '').trim().toLowerCase() === it.name.toLowerCase()
-            ));
+            const safeSku = it.sku ? String(it.sku).replace(/[^a-zA-Z0-9_-]/g, '_') : '';
+            const expectedId = safeSku ? `P_${safeBr}_${safeSku}` : '';
+            const legacyId = safeSku ? `P_${safeSku}` : '';
+
+            let exIdx = -1;
+            if (expectedId) {
+                exIdx = window.inventory.findIndex(p => p && (
+                    String(p.id || '') === expectedId ||
+                    String(p.id || '') === legacyId
+                ));
+            } else {
+                exIdx = window.inventory.findIndex(p => p &&
+                    String(p.name || '').trim().toLowerCase() === it.name.toLowerCase() &&
+                    (!it.barcode || String(p.customId || '').trim().toLowerCase() === it.barcode.toLowerCase())
+                );
+            }
+
             if (exIdx >= 0) {
                 window.inventory[exIdx] = Object.assign({}, window.inventory[exIdx], {
+                    customId: it.customId,
+                    name: it.name,
                     category: it.category || window.inventory[exIdx].category,
                     cost: it.cost,
                     price: it.price,
                     qty: it.qty,
+                    expiry: it.expiry || window.inventory[exIdx].expiry || '',
                     desc: it.desc || window.inventory[exIdx].desc,
                     description: it.desc || window.inventory[exIdx].description
                 });
@@ -1165,7 +1303,7 @@
                 updated++;
             } else {
                 const newP = {
-                    id: 'P_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
+                    id: expectedId || ('P_' + safeBr + '_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).slice(2, 5)),
                     customId: it.customId,
                     name: it.name,
                     category: it.category,
@@ -1175,7 +1313,7 @@
                     unit: 'ឯកតា',
                     qty: it.qty,
                     condition: '',
-                    expiry: '',
+                    expiry: it.expiry || '',
                     image: '',
                     desc: it.desc,
                     description: it.desc
@@ -1186,8 +1324,9 @@
             }
         });
 
-        const br = getBranch();
         localStorage.setItem(typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${br}_inv_pro`, JSON.stringify(window.inventory));
+        let cloudErrCount = 0;
+        let lastCloudErr = '';
         if (window.supabaseClient && navigator.onLine && synced.length) {
             try {
                 const nowIso = new Date().toISOString();
@@ -1199,9 +1338,18 @@
                     custom_id: p.customId || p.id, updated_at: nowIso
                 }));
                 for (let k = 0; k < payload.length; k += 100) {
-                    await window.supabaseClient.from('pos_products').upsert(payload.slice(k, k + 100), { onConflict: 'id' });
+                    const { error } = await window.supabaseClient.from('pos_products').upsert(payload.slice(k, k + 100), { onConflict: 'id' });
+                    if (error) {
+                        cloudErrCount++;
+                        lastCloudErr = error.message || String(error);
+                        console.error('Loyverse cloud upsert batch error:', lastCloudErr);
+                    }
                 }
-            } catch (e) { console.warn('Loyverse cloud upsert warning:', e); }
+            } catch (e) {
+                cloudErrCount++;
+                lastCloudErr = e?.message || String(e);
+                console.warn('Loyverse cloud upsert warning:', lastCloudErr);
+            }
         }
         if (typeof window.touchCloudSync === 'function') await window.touchCloudSync();
         if (typeof window.updateCategories === 'function') window.updateCategories();
@@ -1209,8 +1357,13 @@
         if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
 
         parsedLoyverseItems = [];
+        rawLoyverseRows = null;
         document.getElementById('skmMsReportsModal')?.classList.remove('open');
-        msToast(`🎉 Import ពី Loyverse ជោគជ័យ! ទំនិញថ្មី ${added} • អាប់ដេត ${updated}`);
+        if (cloudErrCount > 0) {
+            msToast(`⚠️ នាំចូលក្នុងម៉ាស៊ីនបាន ${added + updated} មុខ តែ Sync Cloud មានបញ្ហា (${cloudErrCount} ជុំ): ${lastCloudErr}`, true);
+        } else {
+            msToast(`🎉 Import ពី Loyverse ជោគជ័យ! ទំនិញថ្មី ${added} • អាប់ដេត ${updated}`);
+        }
     };
 
     // Compact Tablet Grid Toggle (4-5 cols like Loyverse on iPad/Tablet)

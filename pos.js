@@ -1326,16 +1326,19 @@ window.handleBarcodeScan = function(e) {
         const code = input.value.trim().toLowerCase();
         if (!code) return;
 
-        const found = (window.inventory || []).find(p => p && (
-            String(p.customId || '').toLowerCase() === code ||
-            String(p.id || '').toLowerCase() === code ||
-            String(p.name || '').toLowerCase() === code
+        const matches = (window.inventory || []).filter(p => p && (
+            String(p.customId || '').trim().toLowerCase() === code ||
+            String(p.id || '').trim().toLowerCase() === code ||
+            String(p.name || '').trim().toLowerCase() === code
         ));
 
-        if (found) {
-            window.addToCart(found.id);
+        if (matches.length === 1) {
+            window.addToCart(matches[0].id);
             input.value = '';
             window.renderPOSProducts();
+        } else if (matches.length > 1) {
+            window.renderPOSProducts();
+            notifyPosUser(`⚠️ បាកូដនេះមាន ${matches.length} មុខដូចគ្នា — សូមចុចរើសមុខថ្នាំត្រឹមត្រូវខាងក្រោម!`, 'មានទំនិញច្រើនមុខ', true);
         } else {
             notifyPosUser('រកមិនឃើញទំនិញដែលមានបាកូដនេះទេ!', 'មិនមានទំនិញ', true);
         }
