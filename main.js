@@ -2847,46 +2847,226 @@ window.closeShopNameModal = function() {
     document.getElementById('shopNameModal').style.display = 'none'; 
 };
 
+window.skmUploadCanvasToCloud = async function(canvas, folder = 'branding', prefix = 'img', quality = 0.76) {
+    const blobObj = await new Promise((resolve) => {
+        canvas.toBlob((b) => {
+            if (b && b.type === 'image/webp') return resolve({ blob: b, mime: 'image/webp', ext: 'webp' });
+            canvas.toBlob((jb) => resolve({ blob: jb, mime: 'image/jpeg', ext: 'jpg' }), 'image/jpeg', quality);
+        }, 'image/webp', quality);
+    });
+    const kb = blobObj.blob ? Math.max(1, Math.round(blobObj.blob.size / 1024)) : 10;
+    let cloudErr = '';
+    if (window.supabaseClient && navigator.onLine && blobObj.blob) {
+        try {
+            const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+            const path = `${folder}/${branchId}_${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${blobObj.ext}`;
+            const { error } = await window.supabaseClient.storage
+                .from('shop_assets')
+                .upload(path, blobObj.blob, { contentType: blobObj.mime, cacheControl: '31536000', upsert: true });
+            if (!error) {
+                const { data } = window.supabaseClient.storage.from('shop_assets').getPublicUrl(path);
+                if (data && data.publicUrl) return { url: data.publicUrl, cloud: true, kb, error: '' };
+            } else {
+                cloudErr = error.message || String(error);
+                console.warn('[SKM Storage Upload Error]', cloudErr);
+            }
+        } catch (err) {
+            cloudErr = err?.message || String(err);
+            console.warn('[SKM Storage Upload Exception]', cloudErr);
+        }
+    }
+    let dataUrl = '';
+    try {
+        const w = canvas.toDataURL('image/webp', Math.min(0.68, quality));
+        dataUrl = (w && w.startsWith('data:image/webp')) ? w : canvas.toDataURL('image/jpeg', Math.min(0.68, quality));
+    } catch (e) {
+        dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+    }
+    return { url: dataUrl, cloud: false, kb: Math.max(1, Math.round((dataUrl.length * 0.75) / 1024)), error: cloudErr };
+};
+
+window.skmUploadDataUrlToCloud = async function(dataUrl, folder = 'branding', prefix = 'migrated', maxPx = 360) {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/') || dataUrl.startsWith('data:image/svg+xml')) {
+        return { url: dataUrl, cloud: false, skipped: true };
+    }
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = async () => {
+            const canvas = document.createElement('canvas');
+            let w = img.width || maxPx, h = img.height || maxPx;
+            if (w > h) { if (w > maxPx) { h = Math.round(h * (maxPx / w)); w = maxPx; } }
+            else { if (h > maxPx) { w = Math.round(w * (maxPx / h)); h = maxPx; } }
+            canvas.width = Math.max(1, w);
+            canvas.height = Math.max(1, h);
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const res = await window.skmUploadCanvasToCloud(canvas, folder, prefix, 0.72);
+            resolve(res);
+        };
+        img.onerror = () => resolve({ url: dataUrl, cloud: false, error: 'Image decode failed' });
+        img.src = dataUrl;
+    });
+};
+
 window.handleShopLogo = function(e) { 
     const file = e.target.files[0]; if(!file) return; 
+    if (typeof window.showToast === 'function') window.showToast('⏳ កំពុងបង្ហាប់ និងផ្ទុកឡូហ្គោចូល Cloud...');
     const reader = new FileReader(); 
     reader.onload = (ev) => { 
         const img = new Image(); 
-        img.onload = () => { 
-            const canvas = document.createElement('canvas'); const max = 200; let w = img.width, h = img.height; 
-            if(w>h) { if(w>max) { h*=max/w; w=max; } } else { if(h>max) { w*=max/h; h=max; } } 
+        img.onload = async () => { 
+            const canvas = document.createElement('canvas'); const max = 300; let w = img.width, h = img.height; 
+            if(w>h) { if(w>max) { h = Math.round(h * (max/w)); w = max; } } else { if(h>max) { w = Math.round(w * (max/h)); h = max; } } 
             canvas.width = w; canvas.height = h; 
             const ctx = canvas.getContext('2d'); 
-            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); 
+            ctx.clearRect(0, 0, w, h);
             ctx.drawImage(img, 0, 0, w, h); 
-            globalThis.shopLogo = canvas.toDataURL('image/jpeg', 0.8); 
-            document.getElementById('shopLogoPreview').src = globalThis.shopLogo; 
-            document.getElementById('shopLogoPreview').style.display = 'block'; 
+            const prevLogo = window.shopLogo || '';
+            const res = await window.skmUploadCanvasToCloud(canvas, 'branding', 'logo', 0.8);
+            globalThis.shopLogo = res.url; 
+            const prevEl = document.getElementById('shopLogoPreview');
+            if (prevEl) { prevEl.src = res.url; prevEl.style.display = 'block'; }
+            if (res.cloud && prevLogo && prevLogo !== res.url && typeof window.skmDeleteOldCloudImage === 'function') {
+                window.skmDeleteOldCloudImage(prevLogo);
+            }
+            if (typeof window.showToast === 'function') {
+                window.showToast(
+                    res.cloud ? `☁️ ឡូហ្គោ Upload ចូល Cloud ជោគជ័យ! (${res.kb} KB • URL ខ្លី)` : `⚠️ រក្សាទុកជា Base64 (${res.kb} KB) — ${res.error || 'សូមបើក Bucket shop_assets លើ Supabase'}`,
+                    !res.cloud
+                );
+            }
         }; 
         img.src = ev.target.result; 
     }; 
     reader.readAsDataURL(file); 
+    e.target.value = '';
 };
 
 window.handleShopQR = function(e) { 
     const file = e.target.files[0]; if(!file) return; 
+    if (typeof window.showToast === 'function') window.showToast('⏳ កំពុងបង្ហាប់ និងផ្ទុករូប QR ចូល Cloud...');
     const reader = new FileReader(); 
     reader.onload = (ev) => { 
         const img = new Image(); 
-        img.onload = () => { 
-            const canvas = document.createElement('canvas'); const max = 300; let w = img.width, h = img.height; 
-            if(w>h) { if(w>max) { h*=max/w; w=max; } } else { if(h>max) { w*=max/h; h=max; } } 
+        img.onload = async () => { 
+            const canvas = document.createElement('canvas'); const max = 420; let w = img.width, h = img.height; 
+            if(w>h) { if(w>max) { h = Math.round(h * (max/w)); w = max; } } else { if(h>max) { w = Math.round(w * (max/h)); h = max; } } 
             canvas.width = w; canvas.height = h; 
             const ctx = canvas.getContext('2d'); 
             ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); 
             ctx.drawImage(img, 0, 0, w, h); 
-            globalThis.shopQR = canvas.toDataURL('image/jpeg', 0.8); 
-            document.getElementById('shopQRPreview').src = globalThis.shopQR; 
-            document.getElementById('shopQRPreview').style.display = 'block'; 
+            const prevQr = window.shopQR || '';
+            const res = await window.skmUploadCanvasToCloud(canvas, 'branding', 'qr', 0.82);
+            globalThis.shopQR = res.url; 
+            const prevEl = document.getElementById('shopQRPreview');
+            if (prevEl) { prevEl.src = res.url; prevEl.style.display = 'block'; }
+            if (res.cloud && prevQr && prevQr !== res.url && typeof window.skmDeleteOldCloudImage === 'function') {
+                window.skmDeleteOldCloudImage(prevQr);
+            }
+            if (typeof window.showToast === 'function') {
+                window.showToast(
+                    res.cloud ? `☁️ QR Code Upload ចូល Cloud ជោគជ័យ! (${res.kb} KB • URL ខ្លី)` : `⚠️ រក្សាទុកជា Base64 (${res.kb} KB) — ${res.error || 'សូមបើក Bucket shop_assets លើ Supabase'}`,
+                    !res.cloud
+                );
+            }
         }; 
         img.src = ev.target.result; 
     }; 
     reader.readAsDataURL(file); 
+    e.target.value = '';
+};
+
+window.migrateAllBase64ImagesToCloud = async function() {
+    if (!window.supabaseClient || !navigator.onLine) {
+        return typeof window.showToast === 'function' && window.showToast('⚠️ ត្រូវការអ៊ីនធឺណិតដើម្បីបម្លែងរូបទៅ Cloud!', true);
+    }
+    const isB64 = (s) => typeof s === 'string' && s.startsWith('data:image/') && !s.startsWith('data:image/svg+xml');
+    const br = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+    let converted = 0, failed = 0, savedBytes = 0;
+    let lastErr = '';
+
+    if (typeof window.showToast === 'function') window.showToast('⏳ កំពុងបម្លែងរូបភាព Base64 ទាំងអស់ទៅ Cloud URL ខ្លី...');
+
+    // 1. Shop Logo & Shop QR & Menu QR
+    let shopChanged = false;
+    if (isB64(window.shopLogo)) {
+        const beforeLen = window.shopLogo.length;
+        const r = await window.skmUploadDataUrlToCloud(window.shopLogo, 'branding', 'logo', 300);
+        if (r.cloud) {
+            window.shopLogo = r.url;
+            globalThis.shopLogo = r.url;
+            localStorage.setItem(window.getBranchKey('shop_logo'), r.url);
+            savedBytes += Math.max(0, beforeLen - r.url.length);
+            converted++; shopChanged = true;
+        } else { failed++; lastErr = r.error || lastErr; }
+    }
+    if (isB64(window.shopQR)) {
+        const beforeLen = window.shopQR.length;
+        const r = await window.skmUploadDataUrlToCloud(window.shopQR, 'branding', 'qr', 420);
+        if (r.cloud) {
+            window.shopQR = r.url;
+            globalThis.shopQR = r.url;
+            localStorage.setItem(window.getBranchKey('shop_qr'), r.url);
+            savedBytes += Math.max(0, beforeLen - r.url.length);
+            converted++; shopChanged = true;
+        } else { failed++; lastErr = r.error || lastErr; }
+    }
+    if (window.sysSettings && isB64(window.sysSettings.menuQR)) {
+        const beforeLen = window.sysSettings.menuQR.length;
+        const r = await window.skmUploadDataUrlToCloud(window.sysSettings.menuQR, 'branding', 'menuqr', 420);
+        if (r.cloud) {
+            window.sysSettings.menuQR = r.url;
+            savedBytes += Math.max(0, beforeLen - r.url.length);
+            converted++; shopChanged = true;
+        } else { failed++; lastErr = r.error || lastErr; }
+    }
+
+    // 2. All Inventory Product Images
+    const invArr = Array.isArray(window.inventory) ? window.inventory : [];
+    const updatedProds = [];
+    for (const p of invArr) {
+        if (!p || !isB64(p.image)) continue;
+        const beforeLen = p.image.length;
+        const r = await window.skmUploadDataUrlToCloud(p.image, 'products', 'p', 360);
+        if (r.cloud) {
+            p.image = r.url;
+            savedBytes += Math.max(0, beforeLen - r.url.length);
+            updatedProds.push(p);
+            converted++;
+        } else {
+            failed++;
+            lastErr = r.error || lastErr;
+            if (failed >= 3 && converted === 0) break; // Stop early if bucket/policy isn't enabled
+        }
+    }
+
+    if (updatedProds.length > 0) {
+        localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(invArr));
+        const nowIso = new Date().toISOString();
+        for (const p of updatedProds) {
+            try {
+                await window.supabaseClient.from('pos_products')
+                    .update({ image: p.image, updated_at: nowIso })
+                    .eq('id', String(p.id)).eq('branch_id', br);
+            } catch (_) {}
+        }
+    }
+    if (shopChanged || updatedProds.length > 0) {
+        if (typeof window.applySidebarLogoSettings === 'function') window.applySidebarLogoSettings();
+        if (typeof window.saveData === 'function') await window.saveData(window.userAccounts);
+        if (typeof window.renderInventory === 'function') window.renderInventory();
+        if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
+    }
+
+    const savedKb = Math.round(savedBytes / 1024);
+    if (converted === 0 && failed === 0) {
+        if (typeof window.ksMsg === 'function') window.ksMsg('✅ រូបភាពទាំងអស់របស់សាខានេះជា Cloud URL ខ្លីរួចហើយ (គ្មានរូប Base64 សល់ក្នុង Database ទេ)!', 'ស្អាតរួចរាល់');
+    } else if (converted > 0) {
+        if (typeof window.ksMsg === 'function') window.ksMsg(`☁️ បម្លែងរូបភាព <b>${converted} សន្លឹក</b> ទៅ Cloud URL ជោគជ័យ! (សន្សំទំហំ Database បាន ~${savedKb.toLocaleString()} KB)${failed > 0 ? `<br><small style="color:var(--warning);">បរាជ័យ ${failed} សន្លឹក</small>` : ''}`, 'ជោគជ័យ');
+    } else {
+        if (typeof window.ksMsg === 'function') window.ksMsg(`❌ មិនអាច Upload ទៅ Bucket <b>shop_assets</b> បានទេ!<br><small>${lastErr || 'សូមពិនិត្យ SQL Policy របស់ shop_assets លើ Supabase'}</small>`, 'បរាជ័យ');
+    }
 };
 
 window.saveShopName = async function() { 
@@ -2911,6 +3091,16 @@ window.saveShopName = async function() {
         window.shopName = newName;
         if(globalThis.shopLogo !== undefined) window.shopLogo = globalThis.shopLogo;
         if(globalThis.shopQR !== undefined) window.shopQR = globalThis.shopQR;
+        if (typeof window.skmUploadDataUrlToCloud === 'function' && window.supabaseClient && navigator.onLine) {
+            if (typeof window.shopLogo === 'string' && window.shopLogo.startsWith('data:image/') && !window.shopLogo.startsWith('data:image/svg+xml')) {
+                const upLogo = await window.skmUploadDataUrlToCloud(window.shopLogo, 'branding', 'logo', 300);
+                if (upLogo.cloud) { window.shopLogo = upLogo.url; globalThis.shopLogo = upLogo.url; }
+            }
+            if (typeof window.shopQR === 'string' && window.shopQR.startsWith('data:image/') && !window.shopQR.startsWith('data:image/svg+xml')) {
+                const upQr = await window.skmUploadDataUrlToCloud(window.shopQR, 'branding', 'qr', 420);
+                if (upQr.cloud) { window.shopQR = upQr.url; globalThis.shopQR = upQr.url; }
+            }
+        }
         window.shopPhone = newPhone;
         window.shopAddress = newAddress;
         window.shopTelegram = newTelegram;

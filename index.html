@@ -988,6 +988,7 @@
                         <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
                             <button type="button" class="btn btn-primary" style="padding: 10px 18px; font-weight: bold; border-radius: 8px;" onclick="window.triggerAppBackup()">💾 Backup ទិន្នន័យទាំងអស់</button>
                             <button type="button" class="btn btn-warning" style="padding: 10px 18px; font-weight: bold; border-radius: 8px;" onclick="window.triggerAppRestore()">📂 Restore បញ្ចូលទិន្នន័យវិញ</button>
+                            <button type="button" class="btn btn-outline" style="padding: 10px 16px; font-weight: bold; border-radius: 8px; border-color: #10b981; color: #10b981;" onclick="window.migrateAllBase64ImagesToCloud && window.migrateAllBase64ImagesToCloud()" title="បម្លែងរូបឡូហ្គោ/QR/ទំនិញ Base64 ចាស់ៗទាំងអស់ទៅជា Cloud URL ខ្លីដើម្បីកុំឱ្យធ្ងន់ Database">☁️ បម្លែងរូប Base64 ➔ Cloud URL</button>
                             <input type="file" id="importBackupFile2" accept=".json" style="display: none;" onchange="window.importData(event)">
                         </div>
                     </div>
@@ -1421,11 +1422,11 @@
     <script src="config.js"></script>
     <script src="theme.js"></script>
     <script src="auth.js"></script>
-    <script src="inventory.js"></script>
+    <script src="inventory.js?v=12.9"></script>
     <script src="pos.js?v=12.8"></script>
     <script src="finance.js"></script>
     <script src="customer.js"></script>
-    <script src="main.js"></script>
+    <script src="main.js?v=12.9"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>
@@ -2259,7 +2260,7 @@
     <script id="skm-pos-advanced-suite" src="pos_advanced_suite.js?v=12.8" defer></script>
     <script id="skm-dinein-table-tabs" src="pos_dinein_table_tabs.js?v=12.8" defer></script>
     <script id="skm-pharmacy-pro" src="pos_pharmacy_pro.js" defer></script>
-    <script id="skm-mobile-speed-suite" src="pos_mobile_speed_suite.js?v=12.8" defer></script>
+    <script id="skm-mobile-speed-suite" src="pos_mobile_speed_suite.js?v=12.9" defer></script>
     <script id="skm-web-bt-printer" src="pos_web_bluetooth_printer.js" defer></script>
     <script id="skm-spicy-noodle-pro" src="pos_spicy_noodle_pro.js?v=12.8" defer></script>
     <script id="skm-anti-fraud-audit" src="anti_fraud_audit.js" defer></script>

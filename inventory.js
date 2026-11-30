@@ -7,7 +7,7 @@ window.skmDeleteOldCloudImage = function(imgUrl) {
         const idx = imgUrl.indexOf(marker);
         if (idx === -1) return;
         const filePath = decodeURIComponent(imgUrl.slice(idx + marker.length).split('?')[0]);
-        if (filePath && filePath.startsWith('products/')) {
+        if (filePath && (filePath.startsWith('products/') || filePath.startsWith('branding/'))) {
             window.supabaseClient.storage.from('shop_assets').remove([filePath]).catch(() => {});
         }
     } catch (e) {}
@@ -350,37 +350,55 @@ window.handleImage = function(e) {
             ctx.drawImage(img, 0, 0, w, h); 
 
             let finalImgUrl = '';
+            let cloudErrMsg = '';
+            let uploadedKb = 0;
             if (window.supabaseClient && navigator.onLine) {
                 try {
                     const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
                     const { blob, mime, ext } = await skmCanvasToBestBlob(canvas, 0.68);
                     if (blob) {
+                        uploadedKb = Math.max(1, Math.round(blob.size / 1024));
                         const filePath = `products/${branchId}_${Date.now()}_${Math.random().toString(36).slice(2,7)}.${ext}`;
                         const { error } = await window.supabaseClient.storage.from('shop_assets').upload(filePath, blob, { contentType: mime, cacheControl: '31536000', upsert: true });
                         if (!error) {
                             const { data } = window.supabaseClient.storage.from('shop_assets').getPublicUrl(filePath);
                             if (data && data.publicUrl) finalImgUrl = data.publicUrl;
+                        } else {
+                            cloudErrMsg = error.message || String(error);
+                            console.warn('[SKM Product Storage Error]', cloudErrMsg);
                         }
                     }
-                } catch(err) { console.warn('Product storage upload fallback to Base64:', err); }
+                } catch(err) {
+                    cloudErrMsg = err?.message || String(err);
+                    console.warn('Product storage upload fallback to Base64:', cloudErrMsg);
+                }
             }
 
             if (!finalImgUrl) {
-                // Offline / Storage fallback: compact WebP/JPEG (max 400px) to keep localStorage tiny
+                // Offline / Storage fallback: compact WebP/JPEG (max 360px) to keep localStorage tiny
                 const fbCanvas = document.createElement('canvas');
-                const fbMax = 400; let fw = img.width, fh = img.height;
+                const fbMax = 360; let fw = img.width, fh = img.height;
                 if(fw>fh) { if(fw>fbMax) { fh = Math.round(fh * (fbMax/fw)); fw = fbMax; } } else { if(fh>fbMax) { fw = Math.round(fw * (fbMax/fh)); fh = fbMax; } }
                 fbCanvas.width = fw; fbCanvas.height = fh;
                 const fctx = fbCanvas.getContext('2d');
                 fctx.clearRect(0, 0, fw, fh);
                 fctx.drawImage(img, 0, 0, fw, fh);
-                finalImgUrl = skmCanvasToBestDataUrl(fbCanvas, 0.62);
+                finalImgUrl = skmCanvasToBestDataUrl(fbCanvas, 0.58);
+                uploadedKb = Math.max(1, Math.round((finalImgUrl.length * 0.75) / 1024));
             }
 
             document.getElementById('pImage').value = finalImgUrl; 
             window.updateImagePreview(finalImgUrl); 
+            if (typeof window.skmUpdateProductImgBadge === 'function') {
+                window.skmUpdateProductImgBadge(finalImgUrl, uploadedKb, finalImgUrl.startsWith('http'), cloudErrMsg);
+            }
             if (typeof window.showToast === 'function') {
-                window.showToast(finalImgUrl.startsWith('http') ? '✅ Upload រូបទំនិញចូល Cloud ជោគជ័យ!' : '✅ បានបង្ហាប់រូបទំនិញរួចរាល់!');
+                window.showToast(
+                    finalImgUrl.startsWith('http')
+                        ? `☁️ Upload រូបទំនិញចូល Cloud ជោគជ័យ! (${uploadedKb} KB • URL ខ្លី)`
+                        : `⚠️ រក្សាទុកជា Base64 (${uploadedKb} KB)${cloudErrMsg ? ' — ' + cloudErrMsg : ''}`,
+                    !finalImgUrl.startsWith('http')
+                );
             }
         }; 
         img.src = ev.target.result; 
@@ -414,6 +432,12 @@ window.saveProduct = async function() {
     
     if(!data.name || (data.price <= 0 && data.riel <= 0)) {
         if(typeof window.ksMsg === 'function') return window.ksMsg("សូមបញ្ចូលឈ្មោះ និងតម្លៃលក់ (យ៉ាងហោចណាស់ ដុល្លារ ឬ រៀល)!"); 
+        return;
+    }
+    // Auto-convert Base64 product image to short Cloud Storage URL before saving!
+    if (typeof data.image === 'string' && data.image.startsWith('data:image/') && !data.image.startsWith('data:image/svg+xml') && typeof window.skmUploadDataUrlToCloud === 'function' && window.supabaseClient && navigator.onLine) {
+        const upRes = await window.skmUploadDataUrlToCloud(data.image, 'products', 'p', 360);
+        if (upRes && upRes.cloud && upRes.url) data.image = upRes.url;
     }
     
     if(id) { 

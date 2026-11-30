@@ -547,6 +547,7 @@
         msToast(infoText);
     }
 
+    window.skmUpdateProductImgBadge = updateProductImgInfoBadge;
     function updateProductImgInfoBadge(val, explicitKb = null, isCloud = null, cloudErr = '') {
         const pImgInp = document.getElementById('pImage');
         if (!pImgInp || !pImgInp.parentElement) return;
