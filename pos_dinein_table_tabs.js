@@ -126,6 +126,10 @@
             #skmDineInSendBar {
                 display:none; gap:5px; padding:6px 8px 4px; flex-wrap:nowrap; flex-shrink:0;
                 border-top:1px solid var(--border); background:var(--bg-card); align-items:stretch;
+                position: relative !important; z-index: 30 !important; pointer-events: auto !important;
+            }
+            #skmDineInSendBar button {
+                position: relative !important; z-index: 31 !important; pointer-events: auto !important; cursor: pointer !important;
             }
             #skmDineInSendBar .di-act-send {
                 background: linear-gradient(135deg, #0284c7, #0369a1) !important;
@@ -477,7 +481,7 @@
 
         const iframe = document.createElement('iframe');
         iframe.id = 'skmDiHiddenPrintFrame';
-        iframe.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0; visibility:hidden;';
+        iframe.style.cssText = 'position:fixed; left:-9999px; top:0; width:1px; height:1px; border:0; opacity:0; pointer-events:none;';
         document.body.appendChild(iframe);
 
         const doc = iframe.contentWindow.document;
@@ -512,8 +516,8 @@
             im.onerror = res;
         }));
         const fontsReady = (doc.fonts && doc.fonts.ready) ? doc.fonts.ready.catch(() => {}) : Promise.resolve();
-        Promise.all([...imgPromises, fontsReady]).then(() => setTimeout(doPrint, 120));
-        setTimeout(doPrint, 1150);
+        Promise.all([...imgPromises, fontsReady]).then(() => setTimeout(doPrint, 80));
+        setTimeout(doPrint, 650);
     }
     window._diDraftCartsByTable = {};
     window._diDraftMetaByTable = {};
@@ -860,15 +864,16 @@
 
         if (window.supabaseClient && navigator.onLine) {
             const nowIso = new Date().toISOString();
-            for (const pid of changedIds) {
+            const tasks = Array.from(changedIds).map(pid => {
                 const p = invArr.find(x => x && String(x.id) === pid);
-                if (!p) continue;
-                try {
-                    await window.supabaseClient.from('pos_products')
+                if (!p) return Promise.resolve();
+                return Promise.resolve(
+                    window.supabaseClient.from('pos_products')
                         .update({ qty: p.qty, updated_at: nowIso })
-                        .eq('id', pid).eq('branch_id', br);
-                } catch (e) {}
-            }
+                        .eq('id', pid).eq('branch_id', br)
+                ).catch(() => {});
+            });
+            Promise.all(tasks).catch(() => {});
         }
     }
 
@@ -1084,10 +1089,14 @@
 
         if (!printedHardware && rawJobs.length > 0 && navigator.onLine) {
             try {
+                const ac = typeof AbortController === 'function' ? new AbortController() : null;
+                const tid = ac ? setTimeout(() => { try { ac.abort(); } catch (_) {} }, 2500) : null;
                 const resp = await fetch(`${bridgeUrl}/print-batch`, {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ jobs: rawJobs })
+                    body: JSON.stringify({ jobs: rawJobs }),
+                    signal: ac ? ac.signal : undefined
                 });
+                if (tid) clearTimeout(tid);
                 if (resp.ok) printedHardware = true;
             } catch (e) {}
         }
@@ -1238,21 +1247,14 @@
             window.invoices.unshift(openInv);
         }
 
-        // 1. Deduct stock ONLY for tracked items (drinks/retail) — Unlimited food is automatically skipped!
-        await diAdjustInventoryStock(newItemsToAppend, -1);
+        // 1. Deduct tracked stock locally right away (cloud sync runs non-blocking)
+        try { await diAdjustInventoryStock(newItemsToAppend, -1); } catch (e) { console.warn('[DI Stock]', e); }
 
-        // 2. Dispatch ONLY non-room-fee items to Kitchen / Bar printers
-        const kitchenPrintable = newItemsToAppend.filter(x => !x._isVipRoomFee);
-        const dispatchRes = await diDispatchDepartmentTickets('order', tbName, kitchenPrintable, {
-            roundNo,
-            noteText: combinedRoundNote,
-            orderModeLabel
-        });
+        // 2. Save invoice to localStorage & clear draft cart INSTANTLY so UI responds in <15ms!
+        const brNow = diGetBranch();
+        const invKeyNow = typeof window.getBranchKey === 'function' ? window.getBranchKey('invoices_pro') : `ks2_${brNow}_invoices_pro`;
+        try { localStorage.setItem(invKeyNow, JSON.stringify(window.invoices || [])); } catch (e) {}
 
-        // 3. Persist the single Open Table Invoice
-        await diPersistInvoices(openInv);
-
-        // 4. Clear draft cart & round tags
         diClearSavedDraftForTable(tbName);
         window.cart = [];
         window.diActiveRoundTags = [];
@@ -1267,8 +1269,16 @@
         if (typeof window.renderCart === 'function') window.renderCart();
         window.renderDineInCartPanel();
 
-        const deptTxt = dispatchRes.departments.length ? ` (${dispatchRes.departments.join(', ')})` : '';
-        diToast(`👨‍🍳 បានបញ្ជូន ${newItemsToAppend.length} មុខថ្មី (លើកទី ${roundNo}) ទៅផ្ទះបាយ${deptTxt} ជោគជ័យ!`);
+        diToast(`👨‍🍳 បានបញ្ជូន ${newItemsToAppend.length} មុខថ្មី (លើកទី ${roundNo}) ទៅផ្ទះបាយជោគជ័យ!`);
+
+        // 3. Persist to Cloud + Dispatch Kitchen/Bar Tickets (non-blocking with safe catch)
+        const kitchenPrintable = newItemsToAppend.filter(x => !x._isVipRoomFee);
+        diPersistInvoices(openInv).catch(e => console.warn('[DI Cloud Save]', e));
+        diDispatchDepartmentTickets('order', tbName, kitchenPrintable, {
+            roundNo,
+            noteText: combinedRoundNote,
+            orderModeLabel
+        }).catch(e => console.warn('[DI Kitchen Print]', e));
     };
 
     // -------------------------------------------------------------------------
@@ -1418,7 +1428,7 @@
             modal = document.createElement('div');
             modal.id = 'skmDiMarketModal';
             modal.className = 'modal-overlay';
-            modal.style.zIndex = '10044';
+            modal.style.zIndex = '100162';
             modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
             modal.innerHTML = `
                 <div class="modal" style="max-width:460px; width:95%;">
@@ -1645,7 +1655,7 @@
             modal = document.createElement('div');
             modal.id = 'skmDiSplitMoveModal';
             modal.className = 'modal-overlay';
-            modal.style.zIndex = '10044';
+            modal.style.zIndex = '100162';
             modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
             modal.innerHTML = `
                 <div class="modal" style="max-width:560px; width:95%;">
@@ -1851,7 +1861,7 @@
             modal = document.createElement('div');
             modal.id = 'skmDiSoldOutModal';
             modal.className = 'modal-overlay';
-            modal.style.zIndex = '10044';
+            modal.style.zIndex = '100162';
             modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
             modal.innerHTML = `
                 <div class="modal" style="max-width:560px; width:95%;">
@@ -1928,7 +1938,7 @@
             modal = document.createElement('div');
             modal.id = 'skmDiRestCfgModal';
             modal.className = 'modal-overlay';
-            modal.style.zIndex = '10046';
+            modal.style.zIndex = '100164';
             modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
             modal.innerHTML = `
                 <div class="modal" style="max-width:620px; width:96%;">
@@ -2178,16 +2188,22 @@
     // 9. PRE-BILL & FINAL TABLE SETTLEMENT (WITH SERVICE CHARGE % + VIP FEE + KHQR)
     // -------------------------------------------------------------------------
     window.printOpenTablePreBill = function(tbNameOverride) {
-        const tbName = tbNameOverride || window.diActiveTableName || '';
-        const inv = diGetPrimaryOpenInvoice(tbName);
-        if (!inv || !Array.isArray(inv.items) || inv.items.length === 0) {
-            return diToast('⚠️ តុនេះមិនទាន់មានមុខទំនិញក្នុងវិក្កយបត្រទេ!', true);
+        try {
+            const tbName = tbNameOverride || window.diActiveTableName || document.getElementById('posTableSelect')?.value || document.getElementById('posCustomerName')?.value || '';
+            const inv = diGetPrimaryOpenInvoice(tbName);
+            if (!inv || !Array.isArray(inv.items) || inv.items.length === 0) {
+                return diToast('⚠️ តុនេះមិនទាន់មានមុខទំនិញក្នុងវិក្កយបត្រទេ!', true);
+            }
+            const cfg = diLoadCfg();
+            const svcPct = Math.max(0, Number(cfg.defaultServiceChargePct || 0));
+            const sub = (inv.items || []).reduce((s, it) => s + diCalcItemLineTotal(it), 0);
+            const svcUsd = Number((sub * svcPct / 100).toFixed(2));
+            diToast(`🧾 កំពុងបើកព្រីន Pre-Bill សម្រាប់ ${tbName}...`);
+            diPrintCustomerTableReceipt(inv, true, { svcPct, svcUsd, finalUsd: Number((sub + svcUsd).toFixed(2)) });
+        } catch (err) {
+            console.error('[SKM Pre-Bill Error]', err);
+            diToast('❌ មានបញ្ហាព្រីន Pre-Bill: ' + (err?.message || err), true);
         }
-        const cfg = diLoadCfg();
-        const svcPct = Math.max(0, Number(cfg.defaultServiceChargePct || 0));
-        const sub = (inv.items || []).reduce((s, it) => s + diCalcItemLineTotal(it), 0);
-        const svcUsd = Number((sub * svcPct / 100).toFixed(2));
-        diPrintCustomerTableReceipt(inv, true, { svcPct, svcUsd, finalUsd: Number((sub + svcUsd).toFixed(2)) });
     };
 
     function diPrintCustomerTableReceipt(inv, isPreBill = false, payMeta = {}) {
@@ -2281,7 +2297,8 @@
     }
 
     window.openDineInTableSettlementModal = async function(tbNameOverride) {
-        const tbName = tbNameOverride || window.diActiveTableName || '';
+        try {
+        const tbName = (tbNameOverride || window.diActiveTableName || document.getElementById('posTableSelect')?.value || document.getElementById('posCustomerName')?.value || '').trim();
         if (!tbName) return diToast('⚠️ សូមជ្រើសរើសតុជាមុនសិន!', true);
 
         if (Array.isArray(window.cart) && window.cart.length > 0) {
@@ -2308,7 +2325,7 @@
             modal = document.createElement('div');
             modal.id = 'skmDineInSettleModal';
             modal.className = 'modal-overlay';
-            modal.style.zIndex = '10042';
+            modal.style.zIndex = '100160';
             modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
             modal.innerHTML = `
                 <div class="modal" style="max-width:480px; width:95%;">
@@ -2381,8 +2398,12 @@
         window._diSettlePayMethod = 'cash';
         window.selectDiSettlePayMethod('cash', true);
         window.recalcDineInSettle();
-        modal.style.display = 'flex';
+        modal.style.setProperty('display', 'flex', 'important');
         setTimeout(() => document.getElementById('diSettleRecUsd')?.focus(), 70);
+        } catch (err) {
+            console.error('[SKM Settle Modal Error]', err);
+            diToast('❌ មានបញ្ហាបើកផ្ទាំងបិទតុ: ' + (err?.message || err), true);
+        }
     };
 
     window._diSettlePayMethod = 'cash';
@@ -2623,7 +2644,7 @@
             modal = document.createElement('div');
             modal.id = 'skmKitchenLogModal';
             modal.className = 'modal-overlay';
-            modal.style.zIndex = '10043';
+            modal.style.zIndex = '100161';
             modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
             modal.innerHTML = `
                 <div class="modal" style="max-width:560px; width:95%;">

@@ -44,7 +44,7 @@
                 modal = document.createElement('div');
                 modal.id = 'skmSharedPromptModal';
                 modal.className = 'modal-overlay';
-                modal.style.zIndex = '10060';
+                modal.style.zIndex = '100200';
                 modal.innerHTML = `
                     <div class="modal" style="max-width:410px; width:94%;">
                         <div class="modal-header">
@@ -93,7 +93,7 @@
                 else if (e.key === 'Escape') finish(null);
             };
 
-            modal.style.display = 'flex';
+            modal.style.setProperty('display', 'flex', 'important');
             setTimeout(() => { inpEl.focus(); inpEl.select(); }, 50);
         });
     };
@@ -106,7 +106,7 @@
                 modal = document.createElement('div');
                 modal.id = 'skmSharedConfirmModal';
                 modal.className = 'modal-overlay';
-                modal.style.zIndex = '10061';
+                modal.style.zIndex = '100201';
                 modal.innerHTML = `
                     <div class="modal" style="max-width:400px; width:94%;">
                         <div class="modal-header">
@@ -147,7 +147,7 @@
             closeBtn.onclick = () => finish(false);
             modal.onclick = (e) => { if (e.target === modal) finish(false); };
 
-            modal.style.display = 'flex';
+            modal.style.setProperty('display', 'flex', 'important');
             setTimeout(() => okBtn.focus(), 50);
         });
     };
@@ -2614,7 +2614,7 @@
             modal = document.createElement('div');
             modal.id = 'skmAdminDeleteCodeModal';
             modal.className = 'modal-overlay';
-            modal.style.zIndex = '10047';
+            modal.style.zIndex = '100185';
             modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
             modal.innerHTML = `
                 <div class="modal" style="max-width:440px; width:95%;">
@@ -2686,7 +2686,7 @@
             modal = document.createElement('div');
             modal.id = 'skmProtectedPwModal';
             modal.className = 'modal-overlay';
-            modal.style.zIndex = '10045';
+            modal.style.zIndex = '100180';
             modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
             modal.innerHTML = `
                 <div class="modal" style="max-width:400px; width:94%;">
