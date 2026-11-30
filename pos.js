@@ -646,13 +646,17 @@ window.toggleCartSummary = function() {
     const d = getPosI18n();
     const tQty = (window.cart || []).reduce((acc, item) => acc + item.cartQty, 0);
     if (window.innerWidth <= 768) { 
+        body.classList.remove('collapsed');
+        body.style.display = '';
         document.getElementById('mobileCartContainer').classList.toggle('open'); 
     } else {
         if (body.classList.contains('collapsed')) { 
             body.classList.remove('collapsed'); 
+            body.style.display = '';
             btn.innerHTML = `<span id="mobileCartTotalInfo">▼ ${d.cartTogglePrefix || 'បង្រួម/ពង្រីក ផ្ទាំងគិតលុយ'} - ${tQty} ${d.itemsCountSuffix || 'មុខ'} (${window.fMoney(window.cartFinalUsd)}) ▼</span>`; 
         } else { 
             body.classList.add('collapsed'); 
+            body.style.display = 'none';
             btn.innerHTML = `<span id="mobileCartTotalInfo">▲ ${d.cartToggleTxt || 'បើកផ្ទាំងគិតលុយ (Checkout)'} - ${tQty} ${d.itemsCountSuffix || 'មុខ'} (${window.fMoney(window.cartFinalUsd)}) ▲</span>`; 
         }
     }

@@ -1050,8 +1050,9 @@
         }
 
         const sumBody = document.getElementById('cartSummaryBody');
-        if (sumBody && window.getComputedStyle(sumBody).display === 'none') {
-            sumBody.style.display = 'block';
+        if (sumBody) {
+            sumBody.classList.remove('collapsed');
+            sumBody.style.display = '';
         }
         const checkoutArea = document.querySelector('.pos-checkout-btns') || document.getElementById('mobileCartContainer');
         if (checkoutArea) {
@@ -3177,8 +3178,9 @@
         // Auto-accordion: when expanding full table panel on desktop, collapse bottom summary bar so both stay crisp!
         if (!window.diTablePanelCollapsed && window.innerWidth > 768) {
             const sumBody = document.getElementById('cartSummaryBody');
-            if (sumBody && !sumBody.classList.contains('collapsed')) {
+            if (sumBody) {
                 sumBody.classList.add('collapsed');
+                sumBody.style.display = 'none';
             }
         }
         window.renderDineInCartPanel();
@@ -5347,13 +5349,13 @@
             if (actionBar) actionBar.style.display = 'none';
             if (checkoutBtns) checkoutBtns.style.display = '';
             if (toggleCartBtn) toggleCartBtn.style.display = '';
-            if (cartSummaryBody) cartSummaryBody.style.display = '';
+            if (cartSummaryBody) cartSummaryBody.style.display = cartSummaryBody.classList.contains('collapsed') ? 'none' : '';
             return;
         }
         // Keep red toggle bar & #cartSummaryBody 100% intact (only hide retail checkout buttons while on open table)
         if (checkoutBtns) checkoutBtns.style.display = 'none';
         if (toggleCartBtn) toggleCartBtn.style.display = '';
-        if (cartSummaryBody) cartSummaryBody.style.display = '';
+        if (cartSummaryBody) cartSummaryBody.style.display = cartSummaryBody.classList.contains('collapsed') ? 'none' : '';
 
         const tbName = window.diActiveTableName;
         const openInv = diGetPrimaryOpenInvoice(tbName);
@@ -5595,7 +5597,7 @@
                 window.diTablePanelCollapsed = Array.isArray(window.cart) && window.cart.length > 0;
                 if (window.innerWidth > 768) {
                     const sbEl = document.getElementById('cartSummaryBody');
-                    if (sbEl) sbEl.classList.add('collapsed');
+                    if (sbEl) { sbEl.classList.add('collapsed'); sbEl.style.display = 'none'; }
                 }
                 if (window.sysSettings?.proFeatures?.orderModes && typeof window.setPosOrderMode === 'function') {
                     window.setPosOrderMode('dinein');

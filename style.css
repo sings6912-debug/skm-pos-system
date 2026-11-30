@@ -344,7 +344,7 @@ width: calc(100% - 20px); white-space: normal; line-height: 1.4;
 }
 
 #cartSummaryBody { display: block; padding: 15px 20px; background: var(--bg-dark); border-top: 1px solid var(--border); max-height: 50vh; overflow-y: auto; flex-shrink: 0;}
-#cartSummaryBody.collapsed { display: none; }
+#cartSummaryBody.collapsed { display: none !important; }
 .summary-row { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: var(--fs-14); }
 .summary-total { font-size: var(--fs-20); font-weight: bold; color: var(--success); border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; margin-bottom: 15px; }
 
@@ -836,6 +836,9 @@ body.skm-compact-pos-grid .pos-item-name {
     .pos-cart #cartSummaryBody {
         padding: 10px 14px;
         max-height: 36vh;
+    }
+    .pos-cart #cartSummaryBody.collapsed {
+        display: none !important;
     }
     .pos-cart #cartSummaryBody .summary-row {
         margin-bottom: 5px;
