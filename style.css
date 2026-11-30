@@ -891,3 +891,83 @@ body.skm-compact-pos-grid .pos-item-name {
         font-size: 18px;
     }
 }
+
+
+/* ==========================================================================
+12. ADAPTIVE CONTRAST GUARD (LIGHT / PHARMACY / LUXURY THEMES — 100% READABLE)
+========================================================================== */
+.toolbar-date-range input[type="date"],
+.toolbar-date-range input[type="datetime-local"] {
+    color-scheme: dark;
+}
+:root.light-theme .toolbar-date-range input[type="date"],
+:root.light-theme .toolbar-date-range input[type="datetime-local"],
+html.skm-light-surface .toolbar-date-range input[type="date"],
+html.skm-light-surface .toolbar-date-range input[type="datetime-local"] {
+    color: #0f172a !important;
+    color-scheme: light !important;
+}
+html.skm-light-surface .toolbar-date-range,
+html.skm-light-surface #tab-unpaid .toolbar > .toolbar-date-range,
+html.skm-light-surface #tab-expenses .toolbar > .toolbar-date-range,
+html.skm-light-surface #tab-history .toolbar > .toolbar-date-range {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+html.skm-light-surface .toolbar-date-range > span {
+    color: #475569 !important;
+}
+html.skm-light-surface .toolbar {
+    background: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+html.skm-light-surface .toolbar .form-control {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+
+/* Auto-applied when #topHeaderBar background is light/white (e.g. Pharmacy / Mint / White Luxury Themes) */
+#topHeaderBar.skm-light-header .sidebar-toggle-btn,
+#topHeaderBar.skm-light-header #pageTitle,
+#topHeaderBar.skm-light-header h2 {
+    color: #0f172a !important;
+    text-shadow: none !important;
+}
+#topHeaderBar.skm-light-header #globalLangSelect {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+}
+#topHeaderBar.skm-light-header #currentUserDisplay {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+}
+#topHeaderBar.skm-light-header #currentDate {
+    color: #334155 !important;
+}
+#topHeaderBar.skm-light-header button[onclick*="manualCloudSync"] {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+}
+/* Fix Live Clock date text & plugin pills on light header so date (30/11/2026) is crisp */
+#topHeaderBar.skm-light-header .header-controls > div:not(#globalSyncBadge):not(#currentUserDisplay) {
+    background: #f1f5f9 !important;
+    border: 1px solid #cbd5e1 !important;
+    color: #0f172a !important;
+}
+#topHeaderBar.skm-light-header .header-controls > div:not(#globalSyncBadge):not(#currentUserDisplay) div,
+#topHeaderBar.skm-light-header .header-controls > div:not(#globalSyncBadge):not(#currentUserDisplay) span {
+    color: #1e293b !important;
+}
+
+/* Clean Pharmacy / Long Shop Name display in Sidebar */
+#displayShopName {
+    font-size: clamp(16px, 1.35vw, 21px) !important;
+    line-height: 1.35 !important;
+    word-break: keep-all;
+}

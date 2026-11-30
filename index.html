@@ -14,7 +14,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=12.8">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script id="skm-all-luxury-themes-script" src="all_luxury_themes.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -348,7 +348,7 @@
                 <button class="sidebar-toggle-btn" onclick="window.toggleDesktopSidebar()">☰</button>
                 <div style="display: flex; align-items: center; gap: 6px;">
                     <span style="font-size: 20px;"></span>
-                    <h2 id="pageTitle" style="font-size: var(--fs-18); color: #fff;">📊 ផ្ទាំងព័ត៌មានទូទៅ (Dashboard)</h2>
+                    <h2 id="pageTitle" style="font-size: var(--fs-18);">📊 ផ្ទាំងព័ត៌មានទូទៅ (Dashboard)</h2>
                 </div>
             </div>
             
@@ -1422,7 +1422,7 @@
     <script src="theme.js"></script>
     <script src="auth.js"></script>
     <script src="inventory.js"></script>
-    <script src="pos.js"></script>
+    <script src="pos.js?v=12.8"></script>
     <script src="finance.js"></script>
     <script src="customer.js"></script>
     <script src="main.js"></script>
@@ -2256,12 +2256,12 @@
     <!-- All-In-One POS Plugins (Loaded from GitHub Pages - 0 Supabase Egress) -->
     <script id="skm-root-pos-plugins" src="all_pos_plugins.js" defer></script>
     <script id="skm-pro-erp-addons" src="pro_erp_addons.js" defer></script>
-    <script id="skm-pos-advanced-suite" src="pos_advanced_suite.js" defer></script>
-    <script id="skm-dinein-table-tabs" src="pos_dinein_table_tabs.js" defer></script>
+    <script id="skm-pos-advanced-suite" src="pos_advanced_suite.js?v=12.8" defer></script>
+    <script id="skm-dinein-table-tabs" src="pos_dinein_table_tabs.js?v=12.8" defer></script>
     <script id="skm-pharmacy-pro" src="pos_pharmacy_pro.js" defer></script>
-    <script id="skm-mobile-speed-suite" src="pos_mobile_speed_suite.js" defer></script>
+    <script id="skm-mobile-speed-suite" src="pos_mobile_speed_suite.js?v=12.8" defer></script>
     <script id="skm-web-bt-printer" src="pos_web_bluetooth_printer.js" defer></script>
-    <script id="skm-spicy-noodle-pro" src="pos_spicy_noodle_pro.js" defer></script>
+    <script id="skm-spicy-noodle-pro" src="pos_spicy_noodle_pro.js?v=12.8" defer></script>
     <script id="skm-anti-fraud-audit" src="anti_fraud_audit.js" defer></script>
     <script id="skm-expiry-imei-pro" src="expiry_imei_pro.js" defer></script>
     <script id="skm-pwa-installer" src="pwa_app_installer.js" defer></script>
@@ -2537,5 +2537,69 @@
     </script>
     <script src="all_pos_plugins_2.js" defer></script>
     <script src="all_pos_plugins_3.js" defer></script>
+
+    <!-- Adaptive Contrast Auto-Guard (Fixes white-on-white header & dark-on-dark date bar on ALL Light/Pharmacy/Luxury Themes) -->
+    <script>
+        (function () {
+            function parseRgb(bgStr) {
+                if (!bgStr || bgStr === 'transparent' || bgStr === 'rgba(0, 0, 0, 0)') return null;
+                const m = String(bgStr).match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([0-9.]+))?\s*\)/i);
+                if (!m) return null;
+                const a = m[4] !== undefined ? parseFloat(m[4]) : 1;
+                if (a < 0.15) return null;
+                return { r: parseInt(m[1], 10), g: parseInt(m[2], 10), b: parseInt(m[3], 10), a };
+            }
+            function getEffectiveBg(el) {
+                let cur = el;
+                while (cur && cur.nodeType === 1) {
+                    const cs = window.getComputedStyle(cur);
+                    const rgb = parseRgb(cs.backgroundColor);
+                    if (rgb) return rgb;
+                    // Also inspect linear-gradient hex/rgb stops if backgroundColor is transparent
+                    const bgImg = cs.backgroundImage || '';
+                    if (bgImg && bgImg !== 'none') {
+                        const gm = bgImg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+                        if (gm) return { r: parseInt(gm[1], 10), g: parseInt(gm[2], 10), b: parseInt(gm[3], 10), a: 1 };
+                    }
+                    cur = cur.parentElement;
+                }
+                return null;
+            }
+            function isLightColor(rgb) {
+                if (!rgb) return false;
+                const lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+                return lum > 0.62;
+            }
+            let timer = null;
+            window.skmSyncAdaptiveContrast = function () {
+                const hdr = document.getElementById('topHeaderBar');
+                if (hdr) {
+                    const hRgb = getEffectiveBg(hdr);
+                    hdr.classList.toggle('skm-light-header', isLightColor(hRgb));
+                }
+                const surfEl = document.querySelector('.content-body') || document.body;
+                if (surfEl) {
+                    const bRgb = getEffectiveBg(surfEl);
+                    document.documentElement.classList.toggle('skm-light-surface', isLightColor(bRgb));
+                }
+            };
+            function scheduleSync() {
+                clearTimeout(timer);
+                timer = setTimeout(window.skmSyncAdaptiveContrast, 60);
+            }
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scheduleSync);
+            else scheduleSync();
+            window.addEventListener('load', scheduleSync);
+            setTimeout(window.skmSyncAdaptiveContrast, 250);
+            setTimeout(window.skmSyncAdaptiveContrast, 900);
+            setTimeout(window.skmSyncAdaptiveContrast, 2200);
+            try {
+                const obs = new MutationObserver(scheduleSync);
+                obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+                obs.observe(document.head, { childList: true, subtree: true });
+                if (document.body) obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+            } catch (_) {}
+        })();
+    </script>
 </body>
 </html>
