@@ -1380,32 +1380,207 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     }, 100);
 };
 
+// 🔫 HARDWARE BARCODE SCANNER GUN ENGINE (USB / Wireless 2.4G / Bluetooth HID)
+// Works anywhere on POS tab (no need to click search box!) + Auto-fixes Khmer Keyboard layout!
+window.normalizeScannedBarcode = function(raw) {
+    const khDigits = { '០':'0', '១':'1', '២':'2', '៣':'3', '៤':'4', '៥':'5', '៦':'6', '៧':'7', '៨':'8', '៩':'9' };
+    // Common Khmer NiDA unshifted letters/symbols if scanner typed directly into an input while OS was on KH
+    const khNiDA = {
+        'ឥ':'-', 'ឆ':'q', 'ឹ':'w', 'េ':'e', 'រ':'r', 'ត':'t', 'យ':'y', 'ុ':'u', 'ិ':'i', 'ោ':'o', 'ផ':'p',
+        'ា':'a', 'ស':'s', 'ដ':'d', 'ថ':'f', 'ង':'g', 'ហ':'h', '្':'j', 'ក':'k', 'ល':'l', 'ើ':';',
+        'ឋ':'z', 'ខ':'x', 'ច':'c', 'វ':'v', 'ប':'b', 'ន':'n', 'ម':'m', '។':'.', '៊':'/',
+        'ឈ':'Q', 'ឺ':'W', 'ែ':'E', 'ឬ':'R', 'ទ':'T', 'ួ':'Y', 'ូ':'U', 'ី':'I', 'ៅ':'O', 'ភ':'P',
+        'ាំ':'A', 'ៃ':'S', 'ឌ':'D', 'ធ':'F', 'អ':'G', 'ះ':'H', 'ញ':'J', 'គ':'K', 'ឡ':'L', '៖':':',
+        'ឍ':'Z', 'ឃ':'X', 'ជ':'C', 'ព':'V', 'ភ':'B', 'ណ':'N', 'ំ':'M'
+    };
+    let s = String(raw || '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim();
+    if (!s) return '';
+    // Only remap Khmer digits (and Khmer NiDA chars if string has Khmer digits/letters mixed as a barcode)
+    s = s.replace(/[០-៩]/g, ch => khDigits[ch] || ch);
+    // If the entire string looks like a Khmer-mangled ASCII barcode (contains Khmer digits or ASCII + Khmer NiDA)
+    if (/^[0-9a-zA-Z\-\_\.\:\/\(\)\+\=\sឥឆឹេរតយុិោផាសដថងហ្កលើឋខចវបនម។៊ឈឺែឬទួូីៅភៃឌធអះញគឡ៖ឍឃជពណំ]+$/.test(s) && /[០-៩ឥឆឹេរតយុិោផាសដថងហ្កលើឋខចវបនម។៊ឈឺែឬទួូីៅភៃឌធអះញគឡ៖ឍឃជពណំ]/.test(String(raw || ''))) {
+        // Keep genuine Khmer product names untouched unless they have no spaces and look like a scanned code
+        const hasKhmerWords = /[\u1780-\u17FF]{3,}/.test(s) && !/^[0-9]/.test(s);
+        if (!hasKhmerWords) {
+            s = s.split('').map(ch => khNiDA[ch] || ch).join('');
+        }
+    }
+    return s.trim();
+};
+
+window.processScannedBarcode = function(rawCode, fromSearchInput = false) {
+    const cleaned = window.normalizeScannedBarcode(rawCode);
+    if (!cleaned) return false;
+    const code = cleaned.toLowerCase();
+
+    // Extract GTIN fallback for 2D GS1 / QR pharmacy boxes (e.g. (01)08964001970163... or GTIN NO: 8906007260022)
+    let gtinFallback = '';
+    const gtinM = cleaned.match(/(?:gtin|ean|upc|barcode)[^0-9]*([0-9]{8,18})/i) || cleaned.match(/^\(?01\)?(\d{14})/);
+    if (gtinM && gtinM[1]) gtinFallback = gtinM[1].toLowerCase();
+    const gtinNoZero = gtinFallback.startsWith('0') && gtinFallback.length === 14 ? gtinFallback.slice(1) : '';
+
+    const matchItem = (p) => {
+        if (!p) return false;
+        const cid = String(p.customId || '').trim().toLowerCase();
+        const pid = String(p.id || '').trim().toLowerCase();
+        const pnm = String(p.name || '').trim().toLowerCase();
+        const pbr = String(p.barcode || '').trim().toLowerCase();
+        if (cid === code || pid === code || pnm === code || (pbr && pbr === code)) return true;
+        if (gtinFallback && (cid === gtinFallback || pbr === gtinFallback)) return true;
+        if (gtinNoZero && (cid === gtinNoZero || pbr === gtinNoZero)) return true;
+        return false;
+    };
+
+    const matches = (window.inventory || []).filter(matchItem);
+    const searchInput = document.getElementById('posSearch');
+
+    if (matches.length === 1) {
+        window.addToCart(matches[0].id);
+        if (searchInput) searchInput.value = '';
+        window.renderPOSProducts();
+        if (typeof window.showToast === 'function') {
+            window.showToast(`🔫 ស្កេនចូលកន្ត្រក៖ ${window.escapeHTML(matches[0].name)}`);
+        }
+        return true;
+    } else if (matches.length > 1) {
+        if (searchInput) searchInput.value = gtinNoZero || gtinFallback || cleaned;
+        window.renderPOSProducts();
+        notifyPosUser(`⚠️ បាកូដនេះមាន ${matches.length} មុខដូចគ្នា — សូមចុចរើសមុខថ្នាំត្រឹមត្រូវខាងក្រោម!`, 'មានទំនិញច្រើនមុខ', true);
+        return true;
+    } else {
+        if (fromSearchInput && searchInput) searchInput.select();
+        notifyPosUser(`❌ រកមិនឃើញទំនិញដែលមានបាកូដ "${window.escapeHTML(cleaned)}" ទេ!`, 'មិនមានទំនិញ', true);
+        return false;
+    }
+};
+
 window.handleBarcodeScan = function(e) {
     if (e.key === 'Enter') {
         e.preventDefault();
         const input = document.getElementById('posSearch');
         if (!input) return;
-        const code = input.value.trim().toLowerCase();
-        if (!code) return;
-
-        const matches = (window.inventory || []).filter(p => p && (
-            String(p.customId || '').trim().toLowerCase() === code ||
-            String(p.id || '').trim().toLowerCase() === code ||
-            String(p.name || '').trim().toLowerCase() === code
-        ));
-
-        if (matches.length === 1) {
-            window.addToCart(matches[0].id);
-            input.value = '';
-            window.renderPOSProducts();
-        } else if (matches.length > 1) {
-            window.renderPOSProducts();
-            notifyPosUser(`⚠️ បាកូដនេះមាន ${matches.length} មុខដូចគ្នា — សូមចុចរើសមុខថ្នាំត្រឹមត្រូវខាងក្រោម!`, 'មានទំនិញច្រើនមុខ', true);
-        } else {
-            notifyPosUser('រកមិនឃើញទំនិញដែលមានបាកូដនេះទេ!', 'មិនមានទំនិញ', true);
-        }
+        const raw = input.value.trim();
+        if (!raw) return;
+        window.processScannedBarcode(raw, true);
     }
 };
+
+// 🔫 Global Background USB/Bluetooth Scanner Gun Listener (Works WITHOUT clicking #posSearch!)
+(function initGlobalHardwareScannerGun() {
+    if (window.__SKM_HW_SCANNER_INIT__) return;
+    window.__SKM_HW_SCANNER_INIT__ = true;
+
+    let buf = '';
+    let lastKeyTs = 0;
+    let resetTimer = null;
+
+    // Map physical key `e.code` -> exact US-ASCII char (immune to Khmer / Thai / Chinese OS keyboard!)
+    function eventToAsciiChar(e) {
+        const c = e.code || '';
+        const sh = e.shiftKey;
+        if (/^Digit[0-9]$/.test(c)) {
+            if (!sh) return c.slice(5);
+            const sym = { '0':')','1':'!','2':'@','3':'#','4':'$','5':'%','6':'^','7':'&','8':'*','9':'(' };
+            return sym[c.slice(5)] || '';
+        }
+        if (/^Numpad[0-9]$/.test(c)) return c.slice(6);
+        if (/^Key[A-Z]$/.test(c)) return sh ? c.slice(3) : c.slice(3).toLowerCase();
+        const map = {
+            Minus: sh ? '_' : '-',
+            Equal: sh ? '+' : '=',
+            Period: sh ? '>' : '.',
+            Slash: sh ? '?' : '/',
+            Semicolon: sh ? ':' : ';',
+            Space: ' ',
+            NumpadSubtract: '-',
+            NumpadAdd: '+',
+            NumpadDecimal: '.',
+            NumpadDivide: '/'
+        };
+        if (map[c]) return map[c];
+        if (e.key && e.key.length === 1 && /^[\x20-\x7E]$/.test(e.key)) return e.key;
+        return '';
+    }
+
+    function isAnyBlockingModalOpen() {
+        const ids = ['checkoutModal', 'debtPaymentModal', 'preorderModal', 'ksMsgBox', 'userManageModal', 'shopNameModal', 'customerModal', 'invoiceEditModal', 'expenseModal', 'authScreen', 'licenseLockScreen'];
+        return ids.some(id => {
+            const el = document.getElementById(id);
+            return el && window.getComputedStyle(el).display !== 'none';
+        });
+    }
+
+    document.addEventListener('keydown', function(e) {
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
+
+        const active = document.activeElement;
+        const tag = active ? active.tagName.toUpperCase() : '';
+        const activeId = active ? (active.id || '') : '';
+
+        // If user is inside #pCustomId (Product Modal barcode box), fix Khmer digits & stop accidental form submit on Enter
+        if (activeId === 'pCustomId') {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                active.value = window.normalizeScannedBarcode(active.value);
+                if (typeof window.playBeep === 'function') window.playBeep();
+                if (typeof window.showToast === 'function') window.showToast(`🔫 ស្កេនកូដ៖ ${active.value}`);
+            }
+            return;
+        }
+
+        // Ignore if user is typing in ANY text input, textarea, or select (note: #posSearch handles its own Enter!)
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (active && active.isContentEditable)) {
+            return;
+        }
+
+        // Allow scanning into Product Modal's #pCustomId even if not focused inside any input
+        const prodModal = document.getElementById('productModal');
+        const isProdModalOpen = prodModal && window.getComputedStyle(prodModal).display !== 'none';
+
+        // Check if POS tab is active
+        const posTab = document.getElementById('tab-pos');
+        const isPosActive = posTab && posTab.classList.contains('active') && !isAnyBlockingModalOpen();
+
+        if (!isPosActive && !isProdModalOpen) return;
+
+        const now = Date.now();
+        // Scanner guns send characters very fast (< 80ms apart); reset buffer if pause > 120ms
+        if (buf && (now - lastKeyTs) > 120) {
+            buf = '';
+        }
+        lastKeyTs = now;
+
+        if (e.key === 'Enter' || e.key === 'Tab') {
+            if (buf.length >= 3) {
+                e.preventDefault();
+                e.stopPropagation();
+                const scanned = buf;
+                buf = '';
+                clearTimeout(resetTimer);
+                if (isProdModalOpen) {
+                    const cInp = document.getElementById('pCustomId');
+                    if (cInp) {
+                        cInp.value = window.normalizeScannedBarcode(scanned);
+                        if (typeof window.playBeep === 'function') window.playBeep();
+                        if (typeof window.showToast === 'function') window.showToast(`🔫 បញ្ចូលបាកូដ៖ ${cInp.value}`);
+                    }
+                } else {
+                    window.processScannedBarcode(scanned, false);
+                }
+            } else {
+                buf = '';
+            }
+            return;
+        }
+
+        const ch = eventToAsciiChar(e);
+        if (ch) {
+            buf += ch;
+            clearTimeout(resetTimer);
+            resetTimer = setTimeout(() => { buf = ''; }, 250);
+        }
+    }, true);
+})();
 
 let isPosTabScrollInitialized = false;
 
