@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.22';
+window.SKM.version = '12.23';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -4350,16 +4350,29 @@ window._skmEnsureHtml2Canvas = function() {
     });
 };
 
+window.__skmInlineImgCache = window.__skmInlineImgCache || {};
+
 window._skmInlineImageForCanvas = async function(imgEl) {
     const src = imgEl ? (imgEl.getAttribute('src') || imgEl.src || '').trim() : '';
     if (!src || src.startsWith('data:') || src.startsWith('blob:')) return true;
     const cs = window.getComputedStyle(imgEl);
     if (cs.display === 'none' || cs.visibility === 'hidden') return true;
 
+    if (window.__skmInlineImgCache[src]) {
+        imgEl.removeAttribute('crossorigin');
+        imgEl.src = window.__skmInlineImgCache[src];
+        return true;
+    }
+
+    const withTimeout = (p, ms = 1800) => Promise.race([
+        p,
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))
+    ]);
+
     // Method A: Fetch with CORS -> DataURL (works for Supabase Storage & api.qrserver.com)
     try {
-        const resp = await fetch(src, { mode: 'cors', credentials: 'omit' });
-        if (resp.ok) {
+        const resp = await withTimeout(fetch(src, { mode: 'cors', credentials: 'omit' }), 1800);
+        if (resp && resp.ok) {
             const blob = await resp.blob();
             const dataUrl = await new Promise((res, rej) => {
                 const fr = new FileReader();
@@ -4368,6 +4381,7 @@ window._skmInlineImageForCanvas = async function(imgEl) {
                 fr.readAsDataURL(blob);
             });
             if (dataUrl) {
+                window.__skmInlineImgCache[src] = dataUrl;
                 imgEl.removeAttribute('crossorigin');
                 imgEl.src = dataUrl;
                 return true;
@@ -4378,7 +4392,7 @@ window._skmInlineImageForCanvas = async function(imgEl) {
     // Method B: Fresh Image with crossOrigin="anonymous" + cache-bust -> temp canvas
     try {
         const sep = src.includes('?') ? '&' : '?';
-        const dataUrl = await new Promise((res, rej) => {
+        const dataUrl = await withTimeout(new Promise((res, rej) => {
             const im = new Image();
             im.crossOrigin = 'anonymous';
             im.onload = () => {
@@ -4392,8 +4406,9 @@ window._skmInlineImageForCanvas = async function(imgEl) {
             };
             im.onerror = rej;
             im.src = src + sep + '_skmcors=' + Date.now();
-        });
+        }), 1800);
         if (dataUrl) {
+            window.__skmInlineImgCache[src] = dataUrl;
             imgEl.removeAttribute('crossorigin');
             imgEl.src = dataUrl;
             return true;
@@ -4700,5 +4715,379 @@ window.sendExpiryTelegramAlert = async function(isAuto = false) {
         console.warn('Expiry Telegram Alert error:', err);
         if (!isAuto && typeof window.showToast === 'function') window.showToast('❌ ផ្ញើ Telegram បរាជ័យ!', true);
         return false;
+    }
+};
+
+
+// ==========================================
+// 23. UNIFIED PRINT-EXACT-LIKE-PNG ENGINE (v12.23)
+// Makes Checkout Print & Reprint 100% Pixel-Identical to Downloaded PNG Image!
+// ==========================================
+window._skmBuildPngStyledReceiptHTML = function(inv) {
+    const esc = (typeof window.escapeHTML === 'function')
+        ? window.escapeHTML
+        : (s) => String(s == null ? '' : s).replace(/[&<>'"]/g, t => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[t]));
+    const fM = (typeof window.fMoney === 'function')
+        ? window.fMoney
+        : (n) => '$' + (parseFloat(n) || 0).toFixed(2);
+    const cfg = (typeof window.getActiveReceiptConfig === 'function')
+        ? window.getActiveReceiptConfig()
+        : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 };
+
+    const fontPx = parseInt(cfg.fontPx) || 12;
+    const titlePx = parseInt(cfg.titlePx) || 16;
+    const logoPx = parseInt(cfg.logoPx) || 100;
+    const qrPx = parseInt(cfg.qrPx) || 170;
+
+    const status = String(inv.status || 'unpaid').toLowerCase();
+    const docType = status === 'paid'
+        ? 'បង្កាន់ដៃទទួលប្រាក់ / Receipt'
+        : (status === 'preorder' ? 'បង្កាន់ដៃកក់ប្រាក់ / Pre-order Receipt' : 'វិក្កយបត្រ / Invoice');
+
+    const shopNm = window.shopName || 'SKM INTEGRATE';
+    const contactParts = [];
+    if (window.shopPhone) contactParts.push('Tel: ' + esc(window.shopPhone));
+    if (window.shopAddress) contactParts.push(esc(window.shopAddress));
+
+    let logoHtml = '';
+    if (window.shopLogo) {
+        const shape = window.sysSettings?.logoShape || 'circle';
+        const scale = parseFloat(window.sysSettings?.logoScale) || 1;
+        const radius = shape === 'circle' ? '50%' : '10px';
+        const fit = shape === 'circle' ? 'cover' : 'contain';
+        logoHtml = `<div style="width:${logoPx}px; height:${logoPx}px; margin:0 auto 6px; border-radius:${radius}; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+            <img class="receipt-logo" crossorigin="anonymous" src="${window.shopLogo}" style="width:100%; height:100%; object-fit:${fit}; border-radius:${radius}; transform:scale(${scale}); display:block;">
+        </div>`;
+    }
+
+    const custName = inv.customerName || inv.customer || '';
+    const custPhone = inv.customerPhone || inv.phone || '';
+    const sellerName = inv.seller || '';
+    const invDate = inv.date || (typeof window.fDate === 'function' ? window.fDate() : new Date().toLocaleString('km-KH'));
+    const invId = inv.id || inv.invoiceNo || '';
+    const rate = parseFloat(inv.rate || window.cartRate || window.sysSettings?.exchangeRate || 4000) || 4000;
+    const totalUsd = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0;
+    const totalRiel = inv.totalRiel !== undefined ? Math.round(inv.totalRiel) : Math.round(totalUsd * rate);
+
+    let html = `<div style="background:#ffffff; color:#000000; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; line-height:1.45; box-sizing:border-box;">`;
+    html += `<div style="text-align:center; margin-bottom:10px;">`;
+    html += logoHtml;
+    html += `<h3 style="margin:0 0 4px; color:#000; font-size:${Math.max(titlePx, 16)}px; font-weight:800;">${esc(shopNm)}</h3>`;
+    if (contactParts.length) {
+        html += `<div style="font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin-bottom:4px;">${contactParts.join('<br>')}</div>`;
+    }
+    html += `<p style="text-align:center; font-size:${fontPx + 2}px; font-weight:800; color:#000; margin:8px 0 3px;">${docType}</p>`;
+    html += `<p style="text-align:center; font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin:0 0 2px;">${esc(invDate)}</p>`;
+    html += `<p style="text-align:center; font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin:0 0 8px;">លេខវិក្កយបត្រ: <b>${esc(invId)}</b></p>`;
+    html += `</div>`;
+
+    // Customer / Seller Info Block (clean matching #invoiceCaptureArea)
+    html += `<div style="border-top:1px dashed #000; border-bottom:1px dashed #000; padding:6px 2px; margin-bottom:8px; font-size:${Math.max(10, fontPx - 1)}px;">`;
+    if (custName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អតិថិជន:</span><b>${esc(custName)}${custPhone ? ' (' + esc(custPhone) + ')' : ''}</b></div>`;
+    if (sellerName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អ្នកលក់:</span><span>${esc(sellerName)}</span></div>`;
+    if (inv.note) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>ចំណាំ:</span><span style="text-align:right;">${esc(inv.note)}</span></div>`;
+    html += `</div>`;
+
+    // Items Table (exact #invoiceCaptureArea style)
+    html += `<table style="border-collapse:collapse; width:100%; table-layout:fixed; font-size:${fontPx}px;">
+        <thead>
+            <tr>
+                <th style="width:52%; text-align:left; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">ទំនិញ</th>
+                <th style="width:20%; text-align:center; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">ចំនួន</th>
+                <th style="width:28%; text-align:right; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">សរុប</th>
+            </tr>
+        </thead>
+        <tbody>`;
+
+    (inv.items || []).forEach((it, idx) => {
+        if (!it) return;
+        const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+        const unitPrice = parseFloat(it.price) || 0;
+        const pRiel = parseFloat(it.riel) || 0;
+        let uStr = '', lStr = '';
+        if (unitPrice > 0 || it.isCombo || it.isFoc) {
+            uStr = fM(unitPrice);
+            lStr = fM(unitPrice * qty);
+        } else if (pRiel > 0) {
+            uStr = pRiel.toLocaleString() + '៛';
+            lStr = Math.round(pRiel * qty).toLocaleString() + '៛';
+        } else {
+            uStr = fM(0);
+            lStr = fM(0);
+        }
+        const safeName = esc(it.name || 'ទំនិញ') + (it.isTakeaway ? ' <b>[ខ្ចប់]</b>' : '');
+        const safeUnit = esc(it.unit || '');
+        const extraMeta = [
+            it.serialNo ? `S/N: ${esc(it.serialNo)}` : '',
+            it.phBatchLabel ? `Lot/EXP: ${esc(it.phBatchLabel)}` : '',
+            it.kitchenNote ? `📝 ${esc(it.kitchenNote)}` : ''
+        ].filter(Boolean).map(x => `<div style="font-size:${Math.max(9, fontPx - 2)}px; color:#333; margin-top:1px;">${x}</div>`).join('');
+
+        html += `<tr>
+            <td style="padding:6px 4px; vertical-align:top; word-break:break-word;">
+                <div style="font-weight:700;">${idx + 1}. ${safeName}</div>
+                <div style="font-size:${Math.max(9, fontPx - 2)}px; color:#444;">${uStr}${safeUnit ? ' / ' + safeUnit : ''}</div>
+                ${extraMeta}
+            </td>
+            <td style="padding:6px 4px; text-align:center; vertical-align:top; font-weight:700;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td style="padding:6px 4px; text-align:right; vertical-align:top; font-weight:800;">${lStr}</td>
+        </tr>`;
+    });
+
+    html += `</tbody></table>`;
+
+    // Totals Section
+    html += `<div style="border-top:1px dashed #000; margin-top:6px; padding-top:6px;">
+        <table style="border-collapse:collapse; width:100%; font-size:${fontPx}px;">`;
+    const discVal = parseFloat(inv.discount) || 0;
+    const discType = inv.discountType || '%';
+    const taxRate = parseFloat(inv.taxRate) || 0;
+    if (discVal > 0) {
+        html += `<tr><td style="padding:3px 4px;">បញ្ចុះតម្លៃ:</td><td style="padding:3px 4px; text-align:right; font-weight:700;">${discType === '%' ? discVal + '%' : fM(discVal)}</td></tr>`;
+    }
+    if (taxRate > 0) {
+        html += `<tr><td style="padding:3px 4px;">VAT (${taxRate}%):</td><td style="padding:3px 4px; text-align:right;">បូកបញ្ចូល</td></tr>`;
+    }
+    html += `<tr>
+        <td style="padding:5px 4px 2px; font-weight:900; font-size:${fontPx + 2}px;">សរុបប្រាក់ (Total):</td>
+        <td style="padding:5px 4px 2px; text-align:right; font-weight:900; font-size:${fontPx + 2}px;">${fM(totalUsd)}</td>
+    </tr>`;
+    if (totalRiel > 0) {
+        html += `<tr>
+            <td style="padding:0 4px 4px;"></td>
+            <td style="padding:0 4px 4px; text-align:right; font-weight:800; font-size:${fontPx + 1}px;">${totalRiel.toLocaleString()} ៛</td>
+        </tr>`;
+    }
+
+    const rUsd = parseFloat(inv.receivedUsd) || 0;
+    const rRiel = parseFloat(inv.receivedRiel) || 0;
+    const cUsd = parseFloat(inv.changeUsd) || 0;
+    const cRiel = parseFloat(inv.changeRiel) || 0;
+
+    if (status === 'paid' && (rUsd > 0 || rRiel > 0)) {
+        const rParts = [];
+        if (rUsd > 0) rParts.push(fM(rUsd));
+        if (rRiel > 0) rParts.push(Math.round(rRiel).toLocaleString() + ' ៛');
+        const cParts = (cUsd > 0 || cRiel > 0)
+            ? [fM(cUsd), Math.round(cRiel).toLocaleString() + ' ៛']
+            : ['$0.00'];
+        html += `<tr><td style="padding:4px 4px 2px;">ប្រាក់ទទួល:</td><td style="padding:4px 4px 2px; text-align:right;">${rParts.join(' | ')}</td></tr>`;
+        html += `<tr><td style="padding:2px 4px;">ប្រាក់អាប់:</td><td style="padding:2px 4px; text-align:right; font-weight:700;">${cParts.join(' | ')}</td></tr>`;
+    } else if (status === 'preorder') {
+        const paidAmt = parseFloat(inv.paidUsd || inv.paidAmount || 0) || (rUsd + rRiel / rate);
+        const remUsd = Math.max(0, totalUsd - paidAmt);
+        html += `<tr><td style="padding:4px 4px 2px;">ប្រាក់កក់មុន:</td><td style="padding:4px 4px 2px; text-align:right; font-weight:700;">${fM(paidAmt)}</td></tr>`;
+        html += `<tr><td style="padding:2px 4px; font-weight:800;">ប្រាក់នៅខ្វះ:</td><td style="padding:2px 4px; text-align:right; font-weight:800;">${fM(remUsd)}</td></tr>`;
+    }
+    html += `</table></div>`;
+
+    // Payment QR (Dynamic Bakong KHQR or Static Shop QR)
+    const rcptBakongId = (window.sysSettings && window.sysSettings.bakongId) ? String(window.sysSettings.bakongId).trim() : '';
+    const rcptBakongName = (window.sysSettings && window.sysSettings.bakongName) ? window.sysSettings.bakongName : shopNm;
+    const rcptQrUrl = (rcptBakongId && navigator.onLine && totalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
+        ? window.getBakongQrImageUrl(rcptBakongId, rcptBakongName, totalUsd, 'USD')
+        : (window.shopQR || window.sysSettings?.menuQR || '');
+
+    if (rcptQrUrl) {
+        const qrTitle = (rcptBakongId && navigator.onLine && totalUsd > 0)
+            ? 'ស្កេន Bakong KHQR (លោតលុយអូតូ)'
+            : 'ស្កេនទូទាត់ប្រាក់ (Scan to Pay)';
+        html += `<div style="text-align:center; margin-top:10px; border-top:1px dashed #000; padding-top:10px;">
+            <p style="font-size:${fontPx}px; margin:0 0 6px; font-weight:800;">${qrTitle}</p>
+            <img class="receipt-qr" crossorigin="anonymous" src="${rcptQrUrl}" style="width:${qrPx}px; height:${qrPx}px; object-fit:contain; display:block; margin:0 auto;">
+        </div>`;
+    }
+
+    const footerText = (window.sysSettings && window.sysSettings.receiptFooter)
+        ? esc(window.sysSettings.receiptFooter).replace(/\n/g, '<br>')
+        : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។';
+
+    html += `<p style="text-align:center; font-size:${Math.max(9, fontPx - 2)}px; color:#333; margin:10px 0 4px;">(Rate: 1$ = ${rate.toLocaleString()}៛)</p>`;
+    html += `<p style="text-align:center; font-size:${fontPx}px; font-weight:800; margin:0;">${footerText}</p>`;
+    html += `</div>`;
+    return html;
+};
+
+window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
+    const h2c = await window._skmEnsureHtml2Canvas();
+    if (document.fonts && document.fonts.ready) {
+        try { await document.fonts.ready; } catch (_) {}
+    }
+
+    const cfg = (typeof window.getActiveReceiptConfig === 'function')
+        ? window.getActiveReceiptConfig()
+        : { downloadWidthPx: 380, downloadScale: 2, fontPx: 12 };
+
+    const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile|wv/i.test(navigator.userAgent || '')
+        || (window.innerWidth <= 820 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
+
+    const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || 380, isMobileDevice ? 480 : 860));
+    let safeScale = Math.max(2, parseInt(cfg.downloadScale) || 2);
+    if (isMobileDevice) safeScale = Math.min(safeScale, 2);
+    else safeScale = Math.min(safeScale, 3);
+
+    const offscreenHost = document.createElement('div');
+    offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:18px; box-sizing:border-box; z-index:-1; font-family:'Kantumruy Pro','Battambang',sans-serif;`;
+
+    try {
+        if (typeof nodeOrHtml === 'string') {
+            const inner = document.createElement('div');
+            inner.style.cssText = 'width:100%; background:#ffffff; color:#000000;';
+            inner.innerHTML = nodeOrHtml;
+            offscreenHost.appendChild(inner);
+        } else {
+            const clone = nodeOrHtml.cloneNode(true);
+            clone.removeAttribute('id');
+            clone.style.cssText = 'width:100%; max-width:100%; background:#ffffff !important; color:#000000 !important; border:none !important; box-shadow:none !important; padding:0 !important; margin:0 !important; overflow:visible !important;';
+            offscreenHost.appendChild(clone);
+        }
+
+        offscreenHost.querySelectorAll('*').forEach(el => {
+            if (el.tagName !== 'IMG') el.style.color = '#000000';
+            if (el.tagName === 'TABLE') {
+                el.style.borderCollapse = 'collapse';
+                el.style.width = '100%';
+            }
+        });
+
+        document.body.appendChild(offscreenHost);
+
+        const imgs = Array.from(offscreenHost.querySelectorAll('img'));
+        await Promise.all(imgs.map(im => window._skmInlineImageForCanvas(im)));
+
+        const estHeight = Math.max(120, offscreenHost.scrollHeight || 600);
+        if (estHeight * safeScale > 4200) {
+            safeScale = Math.max(1, Math.floor((4200 / estHeight) * 10) / 10);
+        }
+
+        const canvas = await h2c(offscreenHost, {
+            backgroundColor: '#ffffff',
+            scale: safeScale,
+            useCORS: true,
+            allowTaint: false,
+            logging: false,
+            imageTimeout: 1800,
+            width: targetWidth,
+            height: estHeight,
+            windowWidth: targetWidth,
+            scrollX: 0,
+            scrollY: 0
+        });
+
+        return {
+            dataUrl: canvas.toDataURL('image/png'),
+            width: canvas.width,
+            height: canvas.height
+        };
+    } finally {
+        if (offscreenHost && offscreenHost.parentNode) {
+            offscreenHost.parentNode.removeChild(offscreenHost);
+        }
+    }
+};
+
+window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt') {
+    const urls = (Array.isArray(pngDataUrls) ? pngDataUrls : [pngDataUrls]).filter(Boolean);
+    if (!urls.length) return false;
+
+    const cfg = (typeof window.getActiveReceiptConfig === 'function')
+        ? window.getActiveReceiptConfig()
+        : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380 };
+
+    const isA4 = cfg.mode === 'A4' || cfg.paperMm >= 150;
+    const pageCss = isA4
+        ? `@page { size: A4 portrait; margin: ${Math.max(4, cfg.padMm || 8)}mm; }`
+        : `@page { size: ${cfg.paperMm || 80}mm auto; margin: 0; }`;
+
+    const imgWrapStyle = isA4
+        ? `width: 100%; max-width: ${cfg.bodyMm || 190}mm; margin: 0 auto; text-align: center;`
+        : `width: 100%; max-width: ${cfg.bodyMm || cfg.paperMm || 76}mm; margin: 0 auto; padding: ${Math.max(1, Math.min(3, (cfg.padMm || 2) / 2))}mm; box-sizing: border-box;`;
+
+    const pagesHtml = urls.map((u, idx) =>
+        `<div class="skm-png-page" style="${imgWrapStyle}${idx < urls.length - 1 ? ' page-break-after: always; break-after: page;' : ''}"><img src="${u}" style="width:100%; height:auto; display:block; margin:0 auto;" /></div>`
+    ).join('');
+
+    // If PC Desktop Silent App is active, print the exact PNG via Desktop Bridge
+    const sys = window.sysSettings || {};
+    if (window.SKMDesktopBridge && window.SKMDesktopBridge.isDesktopApp && (sys.silentPrintMode === 'desktop_silent' || sys.silentPrintMode === 'bridge')) {
+        try {
+            window.SKMDesktopBridge.printSilentHtml({
+                html: pagesHtml,
+                deviceName: (sys.cashierWinPrinter || '').trim(),
+                paperMm: cfg.paperMm || 80,
+                title: customTitle
+            });
+            return true;
+        } catch (_) {}
+    }
+
+    // Standard Hidden Iframe Print (Works on iPad Safari, Android Chrome, Windows/Mac Chrome & Edge)
+    const oldFrame = document.getElementById('skmHiddenPrintFrame');
+    if (oldFrame) oldFrame.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'skmHiddenPrintFrame';
+    iframe.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0; visibility:hidden;';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${customTitle}</title><style>
+        ${pageCss}
+        html, body { width: 100%; margin: 0; padding: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        img { image-rendering: -webkit-optimize-contrast; max-width: 100%; height: auto; display: block; }
+    </style></head><body>${pagesHtml}</body></html>`);
+    doc.close();
+
+    let printed = false;
+    const doPrint = () => {
+        if (printed) return;
+        printed = true;
+        try {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+        } catch (e) {
+            window.print();
+        }
+    };
+
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    Promise.all(imgs.map(im => new Promise(res => {
+        if (im.complete) return res();
+        im.onload = res;
+        im.onerror = res;
+    }))).then(() => setTimeout(doPrint, 80));
+    setTimeout(doPrint, 700);
+    return true;
+};
+
+// 🖨️ Override Reprint Button inside Invoice View Modal -> Prints EXACT #invoiceCaptureArea as PNG!
+window.reprintInvoice = async function() {
+    const captureArea = document.getElementById('invoiceCaptureArea');
+    if (!captureArea) {
+        if (typeof window.showToast === 'function') window.showToast('❌ រកមិនឃើញផ្ទាំងវិក្កយបត្រទេ!', true);
+        return;
+    }
+
+    const invIdTxt = (document.getElementById('viewInvoiceIdDisplay')?.innerText || 'Receipt').trim();
+    if (window.SKMWebBtPrinter && window.SKMWebBtPrinter.isEnabled() && window.SKMWebBtPrinter.isConnected()) {
+        window.SKMWebBtPrinter.printHtml(captureArea.innerHTML, { title: invIdTxt, isPaid: false });
+        return;
+    }
+
+    if (typeof window.showToast === 'function') window.showToast('🖨️ កំពុងរៀបចំបោះពុម្ពឱ្យដូចរូបភាព PNG...');
+    try {
+        const png = await window._skmCaptureNodeOrHtmlToPng(captureArea);
+        if (png && png.dataUrl) {
+            window._skmPrintPngDataUrls([png.dataUrl], `Receipt - ${invIdTxt}`);
+            return;
+        }
+    } catch (err) {
+        console.warn('[SKM Reprint PNG Fallback]', err);
+    }
+
+    // Safe fallback to HTML print if html2canvas fails offline
+    if (typeof window.executePrint === 'function') {
+        window.executePrint(captureArea.innerHTML, `Receipt - ${invIdTxt}`, { skipPngRaster: true });
     }
 };

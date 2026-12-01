@@ -1133,13 +1133,33 @@ window.getActiveReceiptConfig = function() {
     return defaults[sizeKey] || defaults['80mm'];
 };
 
-window.executePrint = function(htmlContent, customTitle = 'Print Receipt') {
+window.executePrint = async function(htmlContent, customTitle = 'Print Receipt', opts = {}) {
     // 🔵 Direct Web Bluetooth ESC/POS Reprint (when connected & enabled)
     if (window.SKMWebBtPrinter && window.SKMWebBtPrinter.isEnabled() && window.SKMWebBtPrinter.isConnected() && !window.__skmBypassWebBtOnce) {
         window.SKMWebBtPrinter.printHtml(htmlContent, { title: customTitle, isPaid: false });
         return;
     }
     window.__skmBypassWebBtOnce = false;
+
+    // 🖼️ Print-Exact-Like-PNG Mode (v12.23): Captures receipt to crisp PNG identical to Download PNG!
+    if (!opts.skipPngRaster && typeof window._skmCaptureNodeOrHtmlToPng === 'function' && typeof window._skmPrintPngDataUrls === 'function') {
+        try {
+            const segments = String(htmlContent || '').split('<div class="skm-page-break"></div>').map(s => s.trim()).filter(Boolean);
+            if (segments.length > 0) {
+                const pngUrls = [];
+                for (const seg of segments) {
+                    const png = await window._skmCaptureNodeOrHtmlToPng(seg);
+                    if (png && png.dataUrl) pngUrls.push(png.dataUrl);
+                }
+                if (pngUrls.length > 0) {
+                    window._skmPrintPngDataUrls(pngUrls, customTitle);
+                    return;
+                }
+            }
+        } catch (pngErr) {
+            console.warn('[SKM Print-As-PNG fallback -> HTML]', pngErr);
+        }
+    }
     const cfg = window.getActiveReceiptConfig();
     const isLarge = cfg.paperMm >= 150 || cfg.mode === 'A4';
     const winFeatures = isLarge ? 'width=850,height=900' : 'width=380,height=650';
@@ -1501,7 +1521,9 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     if(typeof window.renderDashboard === 'function') window.renderDashboard();
     if(typeof window.refreshFloorPlanStatus === 'function') window.refreshFloorPlanStatus();
     
-    let combinedPrintHTML = receiptHTML;
+    let combinedPrintHTML = (typeof window._skmBuildPngStyledReceiptHTML === 'function')
+        ? window._skmBuildPngStyledReceiptHTML(newInvoice)
+        : receiptHTML;
     if (window.sysSettings && window.sysSettings.toggleMultiPrinter && Object.keys(printerJobs).length > 0) {
         window.__skmLastPosMultiPrintTs = Date.now();
         const extraTickets = window.buildKitchenTicketsHTML ? window.buildKitchenTicketsHTML(newInvoice, printerJobs) : '';
@@ -1896,7 +1918,15 @@ window.dispatchSilentOrBrowserPrint = async function(order, printerJobs, fallbac
                 });
             } else {
                 hasCashierUsb = true;
-                const cashierOnlyHtml = fallbackHTML.split('<div class="skm-page-break"></div>')[0] || fallbackHTML;
+                let cashierOnlyHtml = fallbackHTML.split('<div class="skm-page-break"></div>')[0] || fallbackHTML;
+                if (typeof window._skmCaptureNodeOrHtmlToPng === 'function') {
+                    try {
+                        const pngObj = await window._skmCaptureNodeOrHtmlToPng(cashierOnlyHtml);
+                        if (pngObj && pngObj.dataUrl) {
+                            cashierOnlyHtml = `<div style="width:100%;margin:0 auto;text-align:center;"><img src="${pngObj.dataUrl}" style="width:100%;height:auto;display:block;margin:0 auto;"></div>`;
+                        }
+                    } catch (_) {}
+                }
                 usbTasks.push(window.SKMDesktopBridge.printSilentHtml({
                     html: cashierOnlyHtml,
                     deviceName: (sys.cashierWinPrinter || '').trim(),
