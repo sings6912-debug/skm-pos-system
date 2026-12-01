@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.16';
+window.SKM.version = '12.17';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -566,10 +566,26 @@ if (document.readyState === 'loading') {
 // ==========================================
 // 1. BIND UTILS & CONFIGS TO WINDOW
 // ==========================================
+// 📅 Always format dates as DD/MM/YYYY (ថ្ងៃ/ខែ/ឆ្នាំ) — immune to US browser locale & timezone shifts
+window.formatDateDMY = function(dateVal) {
+    if (!dateVal) return '';
+    const s = String(dateVal).trim();
+    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) {
+        return `${m[3].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[1]}`;
+    }
+    const d = dateVal instanceof Date ? dateVal : new Date(dateVal);
+    if (isNaN(d.getTime())) return s;
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
+};
+
 if (typeof window.fDate !== 'function') {
     window.fDate = function() { 
         const d = new Date(); 
-        return d.toLocaleDateString('km-KH') + ' ' + d.toLocaleTimeString('km-KH'); 
+        return window.formatDateDMY(d) + ' ' + d.toLocaleTimeString('km-KH'); 
     };
 }
 
@@ -771,6 +787,7 @@ window.sysI18n = {
         statusExpired: '❌ ផុតកំណត់ហើយ',
         statusNearExpiry: '⚠️ សល់ ',
         daysUnit: ' ថ្ងៃទៀត',
+        daysAgoUnit: ' ថ្ងៃមុន',
 
         searchInvPlh: '🔍 ស្វែងរកទូទៅ (លេខកូដ, ឈ្មោះ)...',
         allCats: 'គ្រប់ប្រភេទ',
@@ -1079,6 +1096,7 @@ window.sysI18n = {
         statusExpired: '❌ Expired',
         statusNearExpiry: '⚠️ ',
         daysUnit: ' days left',
+        daysAgoUnit: ' days ago',
 
         searchInvPlh: '🔍 Search product name, SKU...',
         allCats: 'All Categories',
@@ -1387,6 +1405,7 @@ window.sysI18n = {
         statusExpired: '❌ 已过期',
         statusNearExpiry: '⚠️ 剩余 ',
         daysUnit: ' 天',
+        daysAgoUnit: ' 天前',
 
         searchInvPlh: '🔍 搜索商品名称、条形码...',
         allCats: '全部分类',
@@ -3585,9 +3604,9 @@ window.renderDashboard = function() {
                 expTbody.innerHTML = expItems.map(p => {
                     let catStr = p.category ? p.category : '-';
                     let nameStr = p.name ? String(p.name).replace(/'/g, "\\'") : '';
-                    let expDateFormatted = new Date(p.expiry).toLocaleDateString(lang === 'km' ? 'km-KH' : (lang === 'zh' ? 'zh-CN' : 'en-US'));
+                    let expDateFormatted = window.formatDateDMY(p.expiry);
                     let statusBadge = p.diffDays < 0 
-                        ? `<span class="badge" style="background:rgba(225,29,72,0.15); color:var(--danger); border:1px solid var(--danger);">${d.statusExpired || '❌ ផុតកំណត់ហើយ'} (${Math.abs(p.diffDays)}${d.daysUnit || ' ថ្ងៃ'})</span>`
+                        ? `<span class="badge" style="background:rgba(225,29,72,0.15); color:var(--danger); border:1px solid var(--danger);">${d.statusExpired || '❌ ផុតកំណត់ហើយ'} (${Math.abs(p.diffDays)}${d.daysAgoUnit || ' ថ្ងៃមុន'})</span>`
                         : `<span class="badge" style="background:rgba(245,158,11,0.15); color:var(--warning); border:1px solid var(--warning);">${d.statusNearExpiry || '⚠️ សល់ '}${p.diffDays}${d.daysUnit || ' ថ្ងៃទៀត'}</span>`;
                     return `<tr>
                         <td style="font-weight:bold;">${p.name}</td>
@@ -4045,7 +4064,7 @@ window.printZReport = function() {
     const fromTime = (dateFrom && dateFrom.value) ? new Date(dateFrom.value).getTime() : startOfDay; 
     const toTime = (dateTo && dateTo.value) ? new Date(dateTo.value).getTime() : endOfDay;
     
-    let reportDateStr = (dateFrom && dateFrom.value) ? `${new Date(fromTime).toLocaleDateString('km-KH')} - ${new Date(toTime).toLocaleDateString('km-KH')}` : window.fDate().split(' ')[0];
+    let reportDateStr = (dateFrom && dateFrom.value) ? `${window.formatDateDMY(new Date(fromTime))} - ${window.formatDateDMY(new Date(toTime))}` : window.formatDateDMY(new Date());
 
     (window.invoices || []).forEach(inv => { 
         if (!inv) return;
