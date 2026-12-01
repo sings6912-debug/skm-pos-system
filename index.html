@@ -412,7 +412,10 @@
                 <div id="expiryAlertSection" style="margin-bottom: 25px; display: none;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
                         <h3 style="margin-bottom: 0; color: var(--danger); font-size: var(--fs-18);">🚨 ថ្នាំជិតផុតកំណត់ (Expired / Near Expiry Alert)</h3>
-                        <button class="btn btn-outline" style="padding: 4px 10px; font-size: 12px;" onclick="window.toggleSection('expiryAlertTableContainer')">🔽 បិទ/បើក</button>
+                        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-outline" style="padding: 4px 10px; font-size: 12px; border-color: #0284c7; color: #0284c7;" onclick="window.sendExpiryTelegramAlert && window.sendExpiryTelegramAlert(false)">📲 ផ្ញើ Telegram</button>
+                            <button class="btn btn-outline" style="padding: 4px 10px; font-size: 12px;" onclick="window.toggleSection('expiryAlertTableContainer')">🔽 បិទ/បើក</button>
+                        </div>
                     </div>
                     <div id="expiryAlertTableContainer" style="transition: all 0.3s ease; overflow: hidden;">
                         <div class="table-responsive">
@@ -959,6 +962,7 @@
                                 <button type="button" class="btn" style="background: #06b6d4; color: #fff; padding: 14px; justify-content: center;" onclick="window.open('admin_settings.html?branch=' + (window.SHOP_BRANCH_ID || 'branch_1'), '_blank')">⚙️ គ្រប់គ្រង Digital Menu</button>
                                 <button type="button" class="btn" style="background: #0284c7; color: #fff; padding: 14px; justify-content: center;" onclick="window.open('menu.html?branch=' + (window.SHOP_BRANCH_ID || 'branch_1'), '_blank')">🍔 បើកមើល Digital Menu</button>
                                 <button type="button" class="btn" style="background: #10b981; color: #fff; padding: 14px; justify-content: center;" onclick="window.open('menu_app.html?branch=' + (window.SHOP_BRANCH_ID || 'branch_1'), '_blank')">📱 បើក App Menu Pro (ជំនាន់ថ្មី)</button>
+                                <button type="button" class="btn" style="background: #ec4899; color: #fff; padding: 14px; justify-content: center;" onclick="window.open('demo_hub.html?branch=' + (window.SHOP_BRANCH_ID || 'branch_1'), '_blank')">🎯 បើក Demo Hub គ្រប់វិស័យ</button>
                                 <button type="button" class="btn" style="background: #8b5cf6; color: #fff; padding: 14px; justify-content: center;" onclick="window.open('skm_ultimate_qr_generator.html?branch=' + (window.SHOP_BRANCH_ID || 'branch_1'), '_blank')">🔳 បង្កើតកាត QR ម៉ឺនុយ & តុ</button>
                                 <button type="button" class="btn" style="background: #f59e0b; color: #000; padding: 14px; justify-content: center;" onclick="window.open('skm_pos_52_advanced_themes.html', '_blank')">🎨 រចនា Poster (52 Themes)</button>
                             </div>
@@ -1438,7 +1442,7 @@
     <script src="pos.js?v=12.18"></script>
     <script src="finance.js"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.19"></script>
+    <script src="main.js?v=12.21"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>

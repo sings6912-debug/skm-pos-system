@@ -10,6 +10,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js" defer></script>
     <style>
         :root {
             --brand: #059669;
@@ -416,6 +417,42 @@
             backdrop-filter: blur(4px); display: none; align-items: center; justify-content: center; padding: 18px;
         }
         .center-modal-overlay.open { display: flex; }
+        /* Live Order Progress Tracker */
+        .ord-track-steps {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+            margin: 8px 0 10px; position: relative;
+        }
+        .ord-step {
+            text-align: center; padding: 6px 4px; border-radius: 10px;
+            background: var(--surface-2); border: 1px solid var(--border);
+            font-size: 10.5px; font-weight: 700; color: var(--muted);
+        }
+        .ord-step.done {
+            background: var(--brand-soft); border-color: var(--brand); color: var(--brand-dark);
+        }
+        .ord-step.current {
+            background: var(--brand); border-color: var(--brand); color: #fff;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.14);
+        }
+        .ord-status-pill {
+            display: inline-flex; align-items: center; gap: 4px;
+            padding: 3px 9px; border-radius: 999px; font-size: 10.5px; font-weight: 800;
+        }
+        .ord-status-pill.pending { background: rgba(245,158,11,0.16); color: #b45309; }
+        .ord-status-pill.ready { background: rgba(2,132,199,0.15); color: #0369a1; }
+        .ord-status-pill.paid { background: rgba(16,185,129,0.16); color: #047857; }
+        .ord-status-pill.preorder { background: rgba(139,92,246,0.16); color: #6d28d9; }
+        /* Live Camera QR Scanner Modal */
+        .qr-video-wrap {
+            position: relative; width: 100%; aspect-ratio: 1 / 1; background: #0f172a;
+            border-radius: 16px; overflow: hidden; margin-bottom: 12px;
+        }
+        .qr-video-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .qr-scan-frame {
+            position: absolute; inset: 16%; border: 3px solid #10b981;
+            border-radius: 16px; box-shadow: 0 0 0 9999px rgba(15,23,42,0.45);
+            pointer-events: none;
+        }
         .center-modal-box {
             width: 100%; max-width: 380px; background: var(--surface); border-radius: 22px;
             padding: 20px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.28);
@@ -522,7 +559,8 @@
     <section id="page-orders" class="page-view">
         <div class="home-wrap">
             <div class="section-head" style="margin-bottom:0;">
-                <h2 class="section-title">🧾 ប្រវត្តិការកុម្ម៉ង់លើទូរស័ព្ទនេះ</h2>
+                <h2 class="section-title">🧾 តាមដាន &amp; ប្រវត្តិការកុម្ម៉ង់</h2>
+                <button type="button" class="mode-chip active" style="padding:5px 11px; font-size:11px;" onclick="refreshLiveOrderStatuses(true)">🔄 ផ្ទៀងផ្ទាត់ផ្ទាល់</button>
             </div>
             <div id="orderHistoryList" style="display:flex; flex-direction:column; gap:10px;"></div>
         </div>
@@ -597,6 +635,22 @@
 <!-- CENTER MODAL: EXIT GUARD / PROMO DETAIL / BRANCH SWITCH / IMAGE ZOOM -->
 <div id="centerModal" class="center-modal-overlay" onclick="if(event.target===this) closeCenterModal()">
     <div class="center-modal-box" id="centerModalBox"></div>
+</div>
+
+<!-- LIVE CAMERA QR TABLE SCANNER MODAL -->
+<div id="qrScannerModal" class="center-modal-overlay" onclick="if(event.target===this) closeTableQrScanner()">
+    <div class="center-modal-box" style="max-width:400px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <strong style="font-size:15px;">📷 ស្កេន QR Code លើតុ</strong>
+            <button type="button" class="sheet-close" onclick="closeTableQrScanner()">✕</button>
+        </div>
+        <div class="qr-video-wrap">
+            <video id="qrScanVideo" playsinline autoplay muted></video>
+            <div class="qr-scan-frame"></div>
+        </div>
+        <div id="qrScanStatus" style="font-size:12px; color:var(--muted); margin-bottom:10px; font-weight:700;">ដាក់កាមេរ៉ាឱ្យចំកាត QR លើតុរបស់អ្នក...</div>
+        <button type="button" class="btn-outline-full" style="width:100%;" onclick="closeTableQrScanner()">បិទកាមេរ៉ា</button>
+    </div>
 </div>
 
 <script>
@@ -791,6 +845,12 @@ let sheetState = null;
 let appliedPromo = null;
 let redeemPointsChecked = false;
 let exchangeRate = 4000;
+let scannedTableName = TABLE_FROM_URL;
+let liveOrderStatusMap = {};
+let orderPollTimer = null;
+let cloudPointsCache = {};
+let qrScanStream = null;
+let qrScanRafId = null;
 
 function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>'"]/g, t => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[t]));
@@ -1019,7 +1079,7 @@ function renderHeaderAndHome() {
             <div class="cta-title">${esc(c1.title)}</div>
             <div class="cta-sub">${esc(c1.sub)}</div>
         </button>
-        <button type="button" class="cta-card" onclick="startOrderingWithMode('${c2.mode}')">
+        <button type="button" class="cta-card" onclick="${c2.mode === 'dinein' ? 'openDineInChoiceOrMenu()' : `startOrderingWithMode('${c2.mode}')`}">
             <div class="cta-ico">${c2.icon}</div>
             <div class="cta-title">${esc(c2.title)}</div>
             <div class="cta-sub">${esc(c2.sub)}</div>
@@ -1171,8 +1231,18 @@ function switchAppPage(page) {
     const tgt = document.getElementById('page-' + page);
     if (tgt) tgt.classList.add('active');
     document.querySelectorAll('.bnav-btn').forEach(b => b.classList.toggle('active', b.getAttribute('data-page') === page));
-    if (page === 'orders') renderOrderHistory();
-    if (page === 'rewards') renderRewardsPage();
+    clearInterval(orderPollTimer);
+    if (page === 'orders') {
+        renderOrderHistory();
+        refreshLiveOrderStatuses(false);
+        orderPollTimer = setInterval(() => {
+            if (currentPage === 'orders' && !document.hidden) refreshLiveOrderStatuses(false);
+        }, 15000);
+    }
+    if (page === 'rewards') {
+        renderRewardsPage();
+        syncCloudPointsForSavedPhone();
+    }
     window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
@@ -1200,9 +1270,10 @@ function getCategoryIcon(catName) {
 function renderModeChips() {
     const wrap = document.getElementById('modeChipsWrap');
     if (!wrap) return;
+    const hasDineIn = activeProfile.modes.some(m => m.id === 'dinein');
     wrap.innerHTML = activeProfile.modes.map(m => `
-        <button type="button" class="mode-chip ${currentMode === m.id ? 'active' : ''}" onclick="setOrderMode('${m.id}')">${m.icon} ${esc(m.label)}</button>
-    `).join('');
+        <button type="button" class="mode-chip ${currentMode === m.id ? 'active' : ''}" onclick="setOrderMode('${m.id}')">${m.icon} ${esc(m.label)}${m.id === 'dinein' && scannedTableName ? ' (' + esc(scannedTableName) + ')' : ''}</button>
+    `).join('') + (hasDineIn ? `<button type="button" class="mode-chip" style="border-color:var(--brand); color:var(--brand-dark);" onclick="openTableQrScanner()">📷 ស្កេនតុ</button>` : '');
 }
 
 function setOrderMode(mode) {
@@ -1559,23 +1630,73 @@ function getCartStorageKey() { return `skm_appmenu_${BRANCH_ID}_cart`; }
 function saveCartLocal() { try { localStorage.setItem(getCartStorageKey(), JSON.stringify(cart)); } catch(_) {} }
 function loadCartLocal() { try { const a = JSON.parse(localStorage.getItem(getCartStorageKey()) || '[]'); cart = Array.isArray(a) ? a : []; } catch(_) { cart = []; } }
 
+function normPhone(phone) {
+    return String(phone || '').replace(/\s+/g, '').trim();
+}
 function getCustomerPoints(phone) {
-    const clean = String(phone || '').replace(/\s+/g, '');
+    const clean = normPhone(phone);
     if (!clean) return 0;
+    if (cloudPointsCache[clean] !== undefined) return cloudPointsCache[clean];
     try {
         const db = JSON.parse(localStorage.getItem(`skm_appmenu_${BRANCH_ID}_points`) || '{}');
         return parseInt(db[clean]) || 0;
     } catch(_) { return 0; }
 }
 function setCustomerPoints(phone, pts) {
-    const clean = String(phone || '').replace(/\s+/g, '');
+    const clean = normPhone(phone);
     if (!clean) return;
+    const safePts = Math.max(0, parseInt(pts) || 0);
+    cloudPointsCache[clean] = safePts;
     try {
         const key = `skm_appmenu_${BRANCH_ID}_points`;
         const db = JSON.parse(localStorage.getItem(key) || '{}');
-        db[clean] = Math.max(0, parseInt(pts) || 0);
+        db[clean] = safePts;
         localStorage.setItem(key, JSON.stringify(db));
     } catch(_) {}
+}
+async function fetchCloudCustomerPoints(phone) {
+    const clean = normPhone(phone);
+    if (!clean || !sb || !navigator.onLine) return getCustomerPoints(clean);
+    try {
+        const { data, error } = await sb
+            .from('pos_customers')
+            .select('id, name, phone, points')
+            .eq('branch_id', BRANCH_ID);
+        if (!error && Array.isArray(data)) {
+            const match = data.find(c => normPhone(c.phone) === clean);
+            if (match && match.points != null) {
+                setCustomerPoints(clean, parseInt(match.points) || 0);
+                return parseInt(match.points) || 0;
+            }
+        }
+    } catch(_) {}
+    return getCustomerPoints(clean);
+}
+async function syncCloudPointsDelta(phone, name, delta) {
+    const clean = normPhone(phone);
+    if (!clean) return 0;
+    const localNext = Math.max(0, getCustomerPoints(clean) + (parseInt(delta) || 0));
+    setCustomerPoints(clean, localNext);
+    if (!sb || !navigator.onLine) return localNext;
+    try {
+        const { data: rpcPts, error: rpcErr } = await sb.rpc('upsert_customer_points', {
+            p_branch_id: BRANCH_ID,
+            p_phone: clean,
+            p_name: name || clean,
+            p_delta: parseInt(delta) || 0
+        });
+        if (!rpcErr && rpcPts !== null && rpcPts !== undefined) {
+            setCustomerPoints(clean, parseInt(rpcPts) || 0);
+            return parseInt(rpcPts) || 0;
+        }
+    } catch(_) {}
+    return localNext;
+}
+async function syncCloudPointsForSavedPhone() {
+    const savedCust = JSON.parse(localStorage.getItem('skm_appmenu_customer_info') || '{}');
+    if (!savedCust.phone || sysSettings.appMenuLoyaltyEnabled !== true) return;
+    await fetchCloudCustomerPoints(savedCust.phone);
+    renderRewardsPage();
 }
 
 function calcCartSummary(phoneVal = '') {
@@ -1627,11 +1748,17 @@ function buildTablesOptionsHtml() {
     const total = parseInt(sysSettings.totalTables) || 20;
     const prefix = sysSettings.tablePrefix || 'តុលេខ';
     const custom = String(sysSettings.customTables || 'VIP 1, VIP 2, VIP 3').split(',').map(s => s.trim()).filter(Boolean);
+    const activeTbl = scannedTableName || TABLE_FROM_URL || '';
+    const allNames = [...custom];
+    for (let i = 1; i <= total; i++) allNames.push(`${prefix} ${i}`);
     let html = '<option value="">-- ជ្រើសរើសលេខតុ --</option>';
-    custom.forEach(t => { html += `<option value="${esc(t)}" ${TABLE_FROM_URL === t ? 'selected' : ''}>🌟 ${esc(t)}</option>`; });
+    if (activeTbl && !allNames.includes(activeTbl)) {
+        html += `<option value="${esc(activeTbl)}" selected>📷 ${esc(activeTbl)}</option>`;
+    }
+    custom.forEach(t => { html += `<option value="${esc(t)}" ${activeTbl === t ? 'selected' : ''}>🌟 ${esc(t)}</option>`; });
     for (let i = 1; i <= total; i++) {
         const tn = `${prefix} ${i}`;
-        html += `<option value="${esc(tn)}" ${TABLE_FROM_URL === tn ? 'selected' : ''}>🪑 ${esc(tn)}</option>`;
+        html += `<option value="${esc(tn)}" ${activeTbl === tn ? 'selected' : ''}>🪑 ${esc(tn)}</option>`;
     }
     return html;
 }
@@ -1642,7 +1769,7 @@ function renderCartSheetBody() {
     const curPhone = document.getElementById('chkCustPhone')?.value ?? (savedCust.phone || '');
     const curAddr = document.getElementById('chkCustAddr')?.value ?? (savedCust.addr || '');
     const curPickup = document.getElementById('chkPickupTime')?.value ?? 'ភ្លាមៗ (15-20 នាទី)';
-    const curTable = document.getElementById('chkTableSel')?.value ?? TABLE_FROM_URL;
+    const curTable = document.getElementById('chkTableSel')?.value || scannedTableName || TABLE_FROM_URL;
     const curPay = document.getElementById('chkPayMethod')?.value ?? 'khqr';
 
     const sum = calcCartSummary(curPhone);
@@ -1683,8 +1810,8 @@ function renderCartSheetBody() {
         html += `<div><div class="opt-group-label"><span>⏰ ម៉ោងមកយក (Pickup Time)</span></div>
             <select id="chkPickupTime" class="inp-field">${times.map(t => `<option value="${t}" ${curPickup===t?'selected':''}>${t}</option>`).join('')}</select></div>`;
     } else if (currentMode === 'dinein') {
-        html += `<div><div class="opt-group-label"><span>🪑 ជ្រើសរើសលេខតុ / VIP</span></div>
-            <select id="chkTableSel" class="inp-field">${buildTablesOptionsHtml()}</select></div>`;
+        html += `<div><div class="opt-group-label"><span>🪑 ជ្រើសរើសលេខតុ / VIP</span><button type="button" style="border:none;background:var(--brand-soft);color:var(--brand-dark);padding:3px 9px;border-radius:999px;font-size:11px;font-weight:800;cursor:pointer;" onclick="openTableQrScanner(true)">📷 ស្កេន QR តុ</button></div>
+            <select id="chkTableSel" class="inp-field" onchange="scannedTableName=this.value; renderModeChips();">${buildTablesOptionsHtml()}</select></div>`;
     } else if (currentMode === 'delivery') {
         html += `<div><div class="opt-group-label"><span>📍 អាសយដ្ឋានដឹកជញ្ជូន</span></div>
             <input type="text" id="chkCustAddr" class="inp-field" placeholder="ផ្ទះលេខ ផ្លូវ សង្កាត់ ខណ្ឌ..." value="${esc(curAddr)}"></div>`;
@@ -1693,7 +1820,7 @@ function renderCartSheetBody() {
     // Customer Name + Phone
     html += `<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
         <div><label style="font-size:11.5px;font-weight:800;display:block;margin-bottom:4px;">👤 ឈ្មោះអតិថិជន *</label><input type="text" id="chkCustName" class="inp-field" placeholder="ឈ្មោះរបស់អ្នក" value="${esc(curName)}"></div>
-        <div><label style="font-size:11.5px;font-weight:800;display:block;margin-bottom:4px;">📞 លេខទូរស័ព្ទ *</label><input type="tel" id="chkCustPhone" class="inp-field" placeholder="012 345 678" value="${esc(curPhone)}" onchange="renderCartSheetBody()"></div>
+        <div><label style="font-size:11.5px;font-weight:800;display:block;margin-bottom:4px;">📞 លេខទូរស័ព្ទ *</label><input type="tel" id="chkCustPhone" class="inp-field" placeholder="012 345 678" value="${esc(curPhone)}" onchange="fetchCloudCustomerPoints(this.value).then(() => renderCartSheetBody())"></div>
     </div>`;
 
     // Promo Code Input
@@ -1846,10 +1973,10 @@ async function submitCustomerOrder() {
             }).catch(() => {});
         }
 
-        // Update local loyalty points
+        // Sync loyalty points to Cloud (pos_customers) + Local
         if (sysSettings.appMenuLoyaltyEnabled === true && phone) {
-            const nextPts = Math.max(0, getCustomerPoints(phone) - sum.pointsUsed) + sum.earnPts;
-            setCustomerPoints(phone, nextPts);
+            const netDelta = (parseInt(sum.earnPts) || 0) - (parseInt(sum.pointsUsed) || 0);
+            await syncCloudPointsDelta(phone, finalCustName, netDelta);
         }
 
         // Save to local Order History
@@ -1897,9 +2024,13 @@ function renderRewardsPage() {
     let html = '';
     if (sysSettings.appMenuLoyaltyEnabled === true) {
         html += `<div class="hero-card">
-            <div class="hero-badge">🎁 សមាជិក ${esc(sName)}</div>
+            <div class="hero-badge">🎁 សមាជិក Cloud • ${esc(sName)}</div>
             <div style="font-size:32px; font-weight:900; margin:4px 0;">${pts.toLocaleString()} <span style="font-size:15px; font-weight:700;">ពិន្ទុ</span></div>
-            <p class="hero-desc">${phone ? `គណនី៖ ${esc(phone)} • រាល់ $1 = ${sysSettings.appMenuPointsPerUsd || 10} ពិន្ទុ • 100 ពិន្ទុ = $${sysSettings.appMenuRedeemPer100 || 1}` : 'បញ្ចូលលេខទូរស័ព្ទពេលកុម្ម៉ង់ ដើម្បីចាប់ផ្តើមសន្សំពិន្ទុភ្លាមៗ!'}</p>
+            <p class="hero-desc">${phone ? `គណនី៖ ${esc(phone)} • រាល់ $1 = ${sysSettings.appMenuPointsPerUsd || 10} ពិន្ទុ • 100 ពិន្ទុ = $${sysSettings.appMenuRedeemPer100 || 1}` : 'វាយលេខទូរស័ព្ទខាងក្រោមដើម្បីឆែកពិន្ទុពី Cloud (ដូរទូរស័ព្ទក៏មិនបាត់ពិន្ទុ)!'}</p>
+            <div style="display:flex; gap:6px; margin-top:10px;">
+                <input type="tel" id="rewPhoneLookup" value="${esc(phone)}" placeholder="វាយលេខទូរស័ព្ទឆែកពិន្ទុ..." style="flex:1; border:none; border-radius:10px; padding:8px 11px; font-size:12.5px; outline:none; color:#0f172a;">
+                <button type="button" onclick="lookupCloudPointsByPhone()" style="border:none; border-radius:10px; padding:8px 13px; background:rgba(15,23,42,0.85); color:#fff; font-size:12px; font-weight:800; cursor:pointer; white-space:nowrap;">🔍 ឆែក Cloud</button>
+            </div>
         </div>`;
     }
 
@@ -1926,6 +2057,69 @@ function renderRewardsPage() {
     wrap.innerHTML = html;
 }
 
+async function lookupCloudPointsByPhone() {
+    const inp = document.getElementById('rewPhoneLookup');
+    const ph = normPhone(inp ? inp.value : '');
+    if (!ph) return showToast('សូមបញ្ចូលលេខទូរស័ព្ទជាមុនសិន!', true);
+    showToast('⏳ កំពុងឆែកពិន្ទុពី Cloud...');
+    const saved = JSON.parse(localStorage.getItem('skm_appmenu_customer_info') || '{}');
+    saved.phone = ph;
+    localStorage.setItem('skm_appmenu_customer_info', JSON.stringify(saved));
+    const pts = await fetchCloudCustomerPoints(ph);
+    renderRewardsPage();
+    showToast(`🎁 លេខ ${ph} មាន ${pts.toLocaleString()} ពិន្ទុ!`);
+}
+
+async function refreshLiveOrderStatuses(showFeedback = false) {
+    const hist = JSON.parse(localStorage.getItem(`skm_appmenu_${BRANCH_ID}_history`) || '[]');
+    const ids = hist.map(o => o && o.id).filter(Boolean).slice(0, 20);
+    if (!ids.length || !sb || !navigator.onLine) return;
+    try {
+        const { data, error } = await sb
+            .from('pos_orders')
+            .select('id, status, paid_amount, total_amount')
+            .eq('branch_id', BRANCH_ID)
+            .in('id', ids);
+        if (!error && Array.isArray(data)) {
+            data.forEach(row => {
+                liveOrderStatusMap[String(row.id)] = {
+                    status: String(row.status || 'unpaid').toLowerCase(),
+                    paid: parseFloat(row.paid_amount) || 0,
+                    total: parseFloat(row.total_amount) || 0
+                };
+            });
+            renderOrderHistory();
+            if (showFeedback) showToast('✅ បានផ្ទៀងផ្ទាត់ស្ថានភាពកុម្ម៉ង់ផ្ទាល់!');
+        }
+    } catch (_) {
+        if (showFeedback) showToast('⚠️ មិនអាចទាញស្ថានភាពផ្ទាល់បានទេ!', true);
+    }
+}
+
+function buildOrderStatusTrackerHtml(ordId) {
+    const live = liveOrderStatusMap[String(ordId)];
+    const st = live ? live.status : 'unpaid';
+    let pillCls = 'pending', pillTxt = '🟡 កំពុងរៀបចំ / រង់ចាំ';
+    let s1 = 'done', s2 = 'current', s3 = '';
+    if (st === 'ready') {
+        pillCls = 'ready'; pillTxt = '🔵 រួចរាល់ — សូមទទួលទំនិញ';
+        s1 = 'done'; s2 = 'done'; s3 = 'current';
+    } else if (st === 'paid') {
+        pillCls = 'paid'; pillTxt = '🟢 ទូទាត់ & បញ្ចប់រួចរាល់';
+        s1 = 'done'; s2 = 'done'; s3 = 'done';
+    } else if (st === 'preorder') {
+        pillCls = 'preorder'; pillTxt = '🟣 បានកក់ទុកមុន (Pre-order)';
+        s1 = 'done'; s2 = 'current'; s3 = '';
+    }
+    return `
+        <div style="margin-bottom:6px;"><span class="ord-status-pill ${pillCls}">${pillTxt}</span></div>
+        <div class="ord-track-steps">
+            <div class="ord-step ${s1}">📝 បានផ្ញើ</div>
+            <div class="ord-step ${s2}">👨‍🍳 កំពុងរៀបចំ</div>
+            <div class="ord-step ${s3}">${st === 'paid' ? '✅ ទូទាត់រួច' : '🛎️ រួចរាល់'}</div>
+        </div>`;
+}
+
 function renderOrderHistory() {
     const hist = JSON.parse(localStorage.getItem(`skm_appmenu_${BRANCH_ID}_history`) || '[]');
     const wrap = document.getElementById('orderHistoryList');
@@ -1939,6 +2133,7 @@ function renderOrderHistory() {
                 <strong style="font-size:13px; color:var(--brand-dark);">${esc(ord.id)}</strong>
                 <span style="font-size:11px; color:var(--muted);">${esc(ord.date)}</span>
             </div>
+            ${buildOrderStatusTrackerHtml(ord.id)}
             <div style="font-size:11.5px; color:var(--muted); margin-bottom:6px;">${esc(ord.mode || '')}</div>
             <div style="font-size:12.5px; line-height:1.5; margin-bottom:8px;">${(ord.items || []).map(it => `• ${esc(it.name)} ×${it.qty}`).join('<br>')}</div>
             <div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px dashed var(--border);">
@@ -1946,6 +2141,118 @@ function renderOrderHistory() {
                 <button type="button" class="mode-chip active" onclick="reorderFromHistory(${idx})">🔁 កុម្ម៉ង់ម្តងទៀត</button>
             </div>
         </div>`).join('');
+}
+
+// =========================================================================
+// LIVE CAMERA QR TABLE SCANNER (BarcodeDetector + jsQR fallback)
+// =========================================================================
+function openDineInChoiceOrMenu() {
+    const box = document.getElementById('centerModalBox');
+    box.innerHTML = `
+        <div style="font-size:38px; margin-bottom:6px;">🪑</div>
+        <h3 style="margin:0 0 6px; font-size:16px;">ញ៉ាំនៅក្នុងហាង (Dine-in)</h3>
+        <p style="margin:0 0 14px; font-size:13px; color:var(--muted);">ស្កេនកាត QR លើតុរបស់អ្នក ឬចូលម៉ឺនុយហើយរើសលេខតុដោយដៃ</p>
+        <div style="display:flex; flex-direction:column; gap:8px;">
+            <button type="button" class="btn-primary-full" onclick="closeCenterModal(); openTableQrScanner(false);">📷 បើកកាមេរ៉ាស្កេន QR លើតុ</button>
+            <button type="button" class="btn-outline-full" onclick="closeCenterModal(); startOrderingWithMode('dinein');">📋 ចូលមើលម៉ឺនុយ (រើសតុដោយដៃ)</button>
+        </div>`;
+    document.getElementById('centerModal').classList.add('open');
+}
+
+function handleScannedTableQrText(rawText, fromCheckout) {
+    const txt = String(rawText || '').trim();
+    if (!txt) return;
+    let detectedTable = '';
+    try {
+        if (/^https?:\/\//i.test(txt)) {
+            const u = new URL(txt);
+            detectedTable = (u.searchParams.get('table') || u.searchParams.get('t') || '').trim();
+        }
+    } catch (_) {}
+    if (!detectedTable) {
+        const m = txt.match(/(?:table|តុលេខ|តុ|vip)[\s:=#-]*([\w\u1780-\u17FF\s-]{1,20})/i);
+        detectedTable = m ? txt.slice(0, 32).trim() : txt.slice(0, 28).trim();
+    }
+    if (!detectedTable) return;
+    scannedTableName = detectedTable;
+    currentMode = 'dinein';
+    closeTableQrScanner();
+    renderModeChips();
+    if (fromCheckout) {
+        renderCartSheetBody();
+    } else {
+        switchAppPage('menu');
+    }
+    showToast(`✅ ស្កេនតុជោគជ័យ៖ ${detectedTable}`);
+}
+
+async function openTableQrScanner(fromCheckout = false) {
+    const modal = document.getElementById('qrScannerModal');
+    const video = document.getElementById('qrScanVideo');
+    const statusEl = document.getElementById('qrScanStatus');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('⚠️ ឧបករណ៍នេះមិនអាចបើកកាមេរ៉ាបានទេ — សូមរើសតុដោយដៃ!', true);
+        if (!fromCheckout) startOrderingWithMode('dinein');
+        return;
+    }
+    modal.classList.add('open');
+    statusEl.textContent = '⏳ កំពុងបើកកាមេរ៉ា...';
+
+    try {
+        qrScanStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+            audio: false
+        });
+        video.srcObject = qrScanStream;
+        await video.play();
+        statusEl.textContent = '📷 ដាក់កាមេរ៉ាឱ្យចំកាត QR លើតុរបស់អ្នក...';
+
+        const detector = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+        const scanLoop = async () => {
+            if (!qrScanStream) return;
+            try {
+                if (video.readyState >= 2 && video.videoWidth > 0) {
+                    if (detector) {
+                        const codes = await detector.detect(video);
+                        if (codes && codes.length && codes[0].rawValue) {
+                            handleScannedTableQrText(codes[0].rawValue, fromCheckout);
+                            return;
+                        }
+                    } else if (typeof window.jsQR === 'function') {
+                        canvas.width = video.videoWidth;
+                        canvas.height = video.videoHeight;
+                        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                        const decoded = window.jsQR(imgData.data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' });
+                        if (decoded && decoded.data) {
+                            handleScannedTableQrText(decoded.data, fromCheckout);
+                            return;
+                        }
+                    }
+                }
+            } catch (_) {}
+            qrScanRafId = requestAnimationFrame(scanLoop);
+        };
+        qrScanRafId = requestAnimationFrame(scanLoop);
+    } catch (err) {
+        console.warn('QR Camera Error:', err);
+        statusEl.textContent = '❌ មិនអាចបើកកាមេរ៉ាបានទេ (សូមអនុញ្ញាតសិទ្ធិ Camera)';
+    }
+}
+
+function closeTableQrScanner() {
+    if (qrScanRafId) { cancelAnimationFrame(qrScanRafId); qrScanRafId = null; }
+    if (qrScanStream) {
+        try { qrScanStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+        qrScanStream = null;
+    }
+    const video = document.getElementById('qrScanVideo');
+    if (video) video.srcObject = null;
+    const modal = document.getElementById('qrScannerModal');
+    if (modal) modal.classList.remove('open');
 }
 
 function reorderFromHistory(idx) {

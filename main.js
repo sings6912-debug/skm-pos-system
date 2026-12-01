@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.19';
+window.SKM.version = '12.21';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -2320,7 +2320,7 @@ window.manualCloudSync = async function(isAuto = false) {
             let { data: custData, error: custErr } = await window.supabaseClient.from('pos_customers').select('*').eq('branch_id', branchId);
             if (!custErr && Array.isArray(custData)) {
                 let deletedCust = JSON.parse(localStorage.getItem('deleted_customers_tracker')) || [];
-                let mappedCust = custData.map(c => ({ id: c.id, name: c.name, phone: c.phone }));
+                let mappedCust = custData.map(c => ({ id: c.id, name: c.name, phone: c.phone, points: parseInt(c.points) || 0 }));
                 window.customers = mappedCust.filter(c => !deletedCust.includes(String(c.id)));
                 window.SKM.safeSetItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
                 hasChanges = true;
@@ -4046,6 +4046,12 @@ window.onload = async () => {
             window.runSmartDatabaseMaintenance();
         }
     }, 5000);
+
+    setTimeout(() => {
+        if(typeof window.sendExpiryTelegramAlert === 'function') {
+            window.sendExpiryTelegramAlert(true);
+        }
+    }, 8500);
 };
 
 // ==========================================
@@ -4572,5 +4578,111 @@ window.downloadInvoicePNG = async function() {
         if (offscreenHost && offscreenHost.parentNode) {
             offscreenHost.parentNode.removeChild(offscreenHost);
         }
+    }
+};
+
+
+// ==========================================
+// 22. AUTO & MANUAL PHARMACY EXPIRY TELEGRAM ALERT (v12.21)
+// Sends daily DD/MM/YYYY summary of Expired & Near-Expiry items to Owner Telegram
+// ==========================================
+window.sendExpiryTelegramAlert = async function(isAuto = false) {
+    try {
+        const sys = window.sysSettings || {};
+        const pf = sys.proFeatures || {};
+        if (sys.expiry === false) return false;
+        if (isAuto && !(pf.pharmacyPro === true || pf.expiryAlerts === true)) return false;
+
+        const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const autoGuardKey = `ks2_${branchId}_expiry_tg_last_date`;
+        if (isAuto && localStorage.getItem(autoGuardKey) === todayIso) return false;
+
+        const botToken = String(sys.orderTelegramBotToken || sys.telegramBotToken || window.telegramBotToken || '').trim();
+        const chatId = String(sys.antiFraudTelegramChatId || sys.orderTelegramChatId || sys.telegramChatId || window.telegramChatId || '').trim();
+        if (!botToken || !chatId) {
+            if (!isAuto && typeof window.showToast === 'function') {
+                window.showToast('⚠️ សូមដាក់ Bot Token និង Chat ID ក្នុងការកំណត់ហាងជាមុនសិន!', true);
+            }
+            return false;
+        }
+        if (!navigator.onLine) {
+            if (!isAuto && typeof window.showToast === 'function') window.showToast('⚠️ គ្មានអ៊ីនធឺណិតទេ!', true);
+            return false;
+        }
+
+        const warnDays = Math.max(1, parseInt(sys.expiryWarnDays) || 30);
+        const nowMs = Date.now();
+        const expiredList = [];
+        const nearList = [];
+
+        (window.inventory || []).forEach(p => {
+            if (!p || !p.expiry) return;
+            const dObj = new Date(p.expiry);
+            if (isNaN(dObj.getTime())) return;
+            const expEndMs = new Date(p.expiry + 'T23:59:59').getTime();
+            const diffDays = Math.ceil((expEndMs - nowMs) / 86400000);
+            if (diffDays < 0) expiredList.push({ p, diffDays });
+            else if (diffDays <= warnDays) nearList.push({ p, diffDays });
+        });
+
+        expiredList.sort((a, b) => a.diffDays - b.diffDays);
+        nearList.sort((a, b) => a.diffDays - b.diffDays);
+
+        if (expiredList.length === 0 && nearList.length === 0) {
+            if (!isAuto && typeof window.showToast === 'function') {
+                window.showToast('✅ គ្មានថ្នាំ ឬទំនិញផុតកំណត់ ឬជិតផុតកំណត់ទេ!');
+            }
+            return false;
+        }
+
+        const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>]/g, t => ({ '&':'&amp;','<':'&lt;','>':'&gt;' }[t]));
+        const fmt = (d) => (typeof window.formatDateDMY === 'function' ? window.formatDateDMY(d) : d);
+        const shopTitle = window.shopName || branchId;
+
+        const lines = [
+            `🚨 <b>របាយការណ៍ដាស់តឿនទំនិញផុតកំណត់ (${escHtml(shopTitle)})</b>`,
+            `📅 កាលបរិច្ឆេទ៖ <b>${fmt(new Date())}</b> | កម្រិតដាស់តឿន៖ ≤ ${warnDays} ថ្ងៃ`,
+            `❌ ផុតកំណត់ហើយ៖ <b>${expiredList.length} មុខ</b> | ⚠️ ជិតផុតកំណត់៖ <b>${nearList.length} មុខ</b>`,
+            `──────────────`
+        ];
+
+        if (expiredList.length > 0) {
+            lines.push(`<b>❌ ផុតកំណត់ហើយ (ហាមលក់)៖</b>`);
+            expiredList.slice(0, 15).forEach(({ p, diffDays }, idx) => {
+                lines.push(`${idx + 1}. <b>${escHtml(p.name)}</b> — ${fmt(p.expiry)} (ហួស ${Math.abs(diffDays)} ថ្ងៃ | ស្តុក: ${p.qty || 0})`);
+            });
+            if (expiredList.length > 15) lines.push(`... និង ${expiredList.length - 15} មុខទៀត`);
+        }
+
+        if (nearList.length > 0) {
+            lines.push(``);
+            lines.push(`<b>⚠️ ជិតផុតកំណត់ (≤ ${warnDays} ថ្ងៃ)៖</b>`);
+            nearList.slice(0, 15).forEach(({ p, diffDays }, idx) => {
+                lines.push(`${idx + 1}. <b>${escHtml(p.name)}</b> — ${fmt(p.expiry)} (សល់ ${diffDays} ថ្ងៃ | ស្តុក: ${p.qty || 0})`);
+            });
+            if (nearList.length > 15) lines.push(`... និង ${nearList.length - 15} មុខទៀត`);
+        }
+
+        const resp = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, text: lines.join('\n'), parse_mode: 'HTML' })
+        });
+        const resJson = await resp.json().catch(() => ({}));
+        if (resp.ok && resJson.ok) {
+            localStorage.setItem(autoGuardKey, todayIso);
+            if (!isAuto && typeof window.showToast === 'function') {
+                window.showToast(`📲 ផ្ញើរបាយការណ៍ផុតកំណត់ (${expiredList.length + nearList.length} មុខ) ចូល Telegram ជោគជ័យ!`);
+            }
+            return true;
+        } else if (!isAuto && typeof window.showToast === 'function') {
+            window.showToast('❌ Telegram Error: ' + (resJson.description || 'Check Bot Token / Chat ID'), true);
+        }
+        return false;
+    } catch (err) {
+        console.warn('Expiry Telegram Alert error:', err);
+        if (!isAuto && typeof window.showToast === 'function') window.showToast('❌ ផ្ញើ Telegram បរាជ័យ!', true);
+        return false;
     }
 };
