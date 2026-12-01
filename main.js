@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.18';
+window.SKM.version = '12.19';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -4296,3 +4296,281 @@ window.addEventListener('DOMContentLoaded', () => {
 window.addEventListener('visibilitychange', function() {
     if (!document.hidden) setTimeout(window.updateReceiptDropdownOptions, 500);
 });
+
+
+// ==========================================
+// 21. MOBILE-FIRST BULLETPROOF INVOICE PNG EXPORT ENGINE (v12.19)
+// Fixes: CORS Tainted Canvas (Supabase/QR URLs), Mobile Scroll Clipping,
+// Mobile Canvas OOM, Android/iOS/WebView Download Block & Native Share API
+// ==========================================
+window._skmEnsureHtml2Canvas = function() {
+    if (typeof window.html2canvas === 'function') return Promise.resolve(window.html2canvas);
+    const urls = [
+        'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+        'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'
+    ];
+    return new Promise((resolve, reject) => {
+        let idx = 0;
+        const tryNext = () => {
+            if (typeof window.html2canvas === 'function') return resolve(window.html2canvas);
+            if (idx >= urls.length) return reject(new Error('មិនអាចផ្ទុកបណ្ណាល័យ html2canvas បានទេ'));
+            const sc = document.createElement('script');
+            sc.src = urls[idx++];
+            sc.async = true;
+            sc.onload = () => {
+                if (typeof window.html2canvas === 'function') resolve(window.html2canvas);
+                else tryNext();
+            };
+            sc.onerror = tryNext;
+            document.head.appendChild(sc);
+        };
+        tryNext();
+    });
+};
+
+window._skmInlineImageForCanvas = async function(imgEl) {
+    const src = imgEl ? (imgEl.getAttribute('src') || imgEl.src || '').trim() : '';
+    if (!src || src.startsWith('data:') || src.startsWith('blob:')) return true;
+    const cs = window.getComputedStyle(imgEl);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return true;
+
+    // Method A: Fetch with CORS -> DataURL (works for Supabase Storage & api.qrserver.com)
+    try {
+        const resp = await fetch(src, { mode: 'cors', credentials: 'omit' });
+        if (resp.ok) {
+            const blob = await resp.blob();
+            const dataUrl = await new Promise((res, rej) => {
+                const fr = new FileReader();
+                fr.onload = () => res(fr.result);
+                fr.onerror = rej;
+                fr.readAsDataURL(blob);
+            });
+            if (dataUrl) {
+                imgEl.removeAttribute('crossorigin');
+                imgEl.src = dataUrl;
+                return true;
+            }
+        }
+    } catch (_) {}
+
+    // Method B: Fresh Image with crossOrigin="anonymous" + cache-bust -> temp canvas
+    try {
+        const sep = src.includes('?') ? '&' : '?';
+        const dataUrl = await new Promise((res, rej) => {
+            const im = new Image();
+            im.crossOrigin = 'anonymous';
+            im.onload = () => {
+                try {
+                    const c = document.createElement('canvas');
+                    c.width = im.naturalWidth || im.width || 200;
+                    c.height = im.naturalHeight || im.height || 200;
+                    c.getContext('2d').drawImage(im, 0, 0);
+                    res(c.toDataURL('image/png'));
+                } catch (err) { rej(err); }
+            };
+            im.onerror = rej;
+            im.src = src + sep + '_skmcors=' + Date.now();
+        });
+        if (dataUrl) {
+            imgEl.removeAttribute('crossorigin');
+            imgEl.src = dataUrl;
+            return true;
+        }
+    } catch (_) {}
+
+    // Fallback: Hide un-exportable third-party image in clone so canvas NEVER taints/crashes
+    imgEl.style.display = 'none';
+    return false;
+};
+
+window._skmTriggerBlobDownload = function(blob, dataUrl, fileName) {
+    try {
+        // Native Android APK Bridge if present
+        if (window.SKMAndroidBridge && typeof window.SKMAndroidBridge.saveBase64Image === 'function') {
+            window.SKMAndroidBridge.saveBase64Image(dataUrl, fileName);
+            return true;
+        }
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = fileName;
+        a.rel = 'noopener';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            a.remove();
+            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+        }, 15000);
+        return true;
+    } catch (err) {
+        console.warn('Blob download fallback:', err);
+        return false;
+    }
+};
+
+window._skmOpenMobilePngSaveModal = function(blob, dataUrl, fileName) {
+    let modal = document.getElementById('skmMobilePngSaveModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'skmMobilePngSaveModal';
+        modal.style.cssText = 'position:fixed; inset:0; z-index:1000010; background:rgba(15,23,42,0.82); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:14px;';
+        modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+        modal.innerHTML = `
+            <div style="background:var(--bg-card,#ffffff); color:var(--text-main,#0f172a); width:100%; max-width:430px; max-height:92vh; border-radius:18px; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(0,0,0,0.45); border:1px solid var(--border,#cbd5e1);">
+                <div style="padding:13px 16px; border-bottom:1px solid var(--border,#e2e8f0); display:flex; align-items:center; justify-content:space-between;">
+                    <strong style="font-size:15px;">🖼️ រូបវិក្កយបត្រ (PNG)</strong>
+                    <button type="button" onclick="document.getElementById('skmMobilePngSaveModal').style.display='none'" style="border:none; background:rgba(148,163,184,0.2); color:inherit; width:32px; height:32px; border-radius:50%; font-size:16px; font-weight:800; cursor:pointer;">✕</button>
+                </div>
+                <div style="padding:14px; overflow-y:auto; flex:1; text-align:center; background:#cbd5e1;">
+                    <img id="skmMobilePngImg" src="" alt="Invoice PNG" style="max-width:100%; height:auto; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,0.22); background:#fff; display:block; margin:0 auto; -webkit-touch-callout:default;">
+                    <div style="margin-top:10px; font-size:12px; color:#1e293b; font-weight:700; background:rgba(255,255,255,0.88); padding:8px 10px; border-radius:10px;">
+                        💡 <b>គន្លឹះលើទូរស័ព្ទ៖</b> ចុចប៊ូតុង <b>«ចែករំលែក / រក្សាទុក»</b> ខាងក្រោម ឬ <b>ចុចសង្កត់លើរូបភាព ➔ ទាញយករូបភាព (Save Image)</b>
+                    </div>
+                </div>
+                <div style="padding:12px 14px; border-top:1px solid var(--border,#e2e8f0); display:flex; flex-direction:column; gap:8px;">
+                    <button type="button" id="skmMobilePngShareBtn" class="btn btn-success" style="width:100%; padding:12px; font-size:14px; font-weight:800; justify-content:center;">📤 ចែករំលែក / រក្សាទុកចូលទូរស័ព្ទ (Share / Save)</button>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" id="skmMobilePngDlBtn" class="btn btn-primary" style="flex:1.4; padding:10px; font-size:13px; justify-content:center;">⬇️ ទាញយក PNG</button>
+                        <button type="button" class="btn btn-outline" style="flex:1; padding:10px; font-size:13px; justify-content:center;" onclick="document.getElementById('skmMobilePngSaveModal').style.display='none'">បិទ</button>
+                    </div>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+
+    window.__skmLastPngExport = { blob, dataUrl, fileName };
+    const imgEl = document.getElementById('skmMobilePngImg');
+    if (imgEl) imgEl.src = dataUrl;
+
+    const shareBtn = document.getElementById('skmMobilePngShareBtn');
+    const canShareFiles = Boolean(navigator.share && typeof File === 'function' && (!navigator.canShare || (() => {
+        try { return navigator.canShare({ files: [new File([blob], fileName, { type: 'image/png' })] }); } catch (_) { return false; }
+    })()));
+
+    if (shareBtn) {
+        shareBtn.style.display = canShareFiles ? 'flex' : 'none';
+        shareBtn.onclick = async () => {
+            const cur = window.__skmLastPngExport;
+            if (!cur) return;
+            try {
+                const file = new File([cur.blob], cur.fileName, { type: 'image/png' });
+                await navigator.share({ files: [file], title: cur.fileName });
+            } catch (e) {
+                if (e && e.name !== 'AbortError' && typeof window.showToast === 'function') {
+                    window.showToast('💡 សូមចុចសង្កត់លើរូបភាព ➔ ទាញយករូបភាព!', false);
+                }
+            }
+        };
+    }
+
+    const dlBtn = document.getElementById('skmMobilePngDlBtn');
+    if (dlBtn) {
+        dlBtn.onclick = () => {
+            const cur = window.__skmLastPngExport;
+            if (!cur) return;
+            window._skmTriggerBlobDownload(cur.blob, cur.dataUrl, cur.fileName);
+            if (typeof window.showToast === 'function') window.showToast('⬇️ កំពុងទាញយក ' + cur.fileName);
+        };
+    }
+
+    modal.style.display = 'flex';
+};
+
+window.downloadInvoicePNG = async function() {
+    const captureArea = document.getElementById('invoiceCaptureArea');
+    if (!captureArea) {
+        if (typeof window.showToast === 'function') window.showToast('❌ រកមិនឃើញផ្ទាំងវិក្កយបត្រទេ!', true);
+        return;
+    }
+
+    if (typeof window.showToast === 'function') window.showToast('⏳ កំពុងបង្កើតរូបភាពវិក្កយបត្រ PNG...');
+
+    let offscreenHost = null;
+    try {
+        const h2c = await window._skmEnsureHtml2Canvas();
+        if (document.fonts && document.fonts.ready) {
+            try { await document.fonts.ready; } catch (_) {}
+        }
+
+        const cfg = (typeof window.getActiveReceiptConfig === 'function')
+            ? window.getActiveReceiptConfig()
+            : { downloadWidthPx: 380, downloadScale: 2, fontPx: 12 };
+
+        const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile|wv/i.test(navigator.userAgent || '')
+            || (window.innerWidth <= 820 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
+
+        const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || 380, isMobileDevice ? 480 : 900));
+        let safeScale = parseInt(cfg.downloadScale) || 2;
+        if (isMobileDevice) safeScale = Math.min(safeScale, 2);
+
+        // Clone offscreen so mobile scroll containers & narrow viewports NEVER clip the receipt!
+        offscreenHost = document.createElement('div');
+        offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:18px; box-sizing:border-box; z-index:-1;`;
+        const clone = captureArea.cloneNode(true);
+        clone.removeAttribute('id');
+        clone.style.cssText = 'width:100%; max-width:100%; background:#ffffff !important; color:#000000 !important; border:none !important; box-shadow:none !important; padding:0 !important; margin:0 !important; overflow:visible !important;';
+        clone.querySelectorAll('*').forEach(el => {
+            if (el.tagName !== 'IMG') el.style.color = '#000000';
+        });
+        offscreenHost.appendChild(clone);
+        document.body.appendChild(offscreenHost);
+
+        // Pre-inline all external images (Supabase Logo, QR Code, Dynamic KHQR) to eliminate CORS tainted canvas
+        const imgs = Array.from(clone.querySelectorAll('img'));
+        await Promise.all(imgs.map(im => window._skmInlineImageForCanvas(im)));
+
+        // Clamp canvas scale if receipt is very tall so mobile browsers never crash with OOM
+        const estHeight = offscreenHost.scrollHeight || 600;
+        if (estHeight * safeScale > 4000) {
+            safeScale = Math.max(1, Math.floor((4000 / estHeight) * 10) / 10);
+        }
+
+        const canvas = await h2c(offscreenHost, {
+            backgroundColor: '#ffffff',
+            scale: safeScale,
+            useCORS: true,
+            allowTaint: false,
+            logging: false,
+            width: targetWidth,
+            height: estHeight,
+            windowWidth: targetWidth,
+            scrollX: 0,
+            scrollY: 0
+        });
+
+        const invIdTxt = (document.getElementById('viewInvoiceIdDisplay')?.innerText || '')
+            .replace(/[^a-zA-Z0-9_-]/g, '')
+            .slice(-24) || String(Date.now());
+        const fileName = `SKM_Receipt_${invIdTxt}.png`;
+
+        const dataUrl = canvas.toDataURL('image/png');
+        const blob = await new Promise((resolve) => {
+            if (canvas.toBlob) {
+                canvas.toBlob((b) => resolve(b), 'image/png');
+            } else {
+                resolve(null);
+            }
+        }) || await (await fetch(dataUrl)).blob();
+
+        if (isMobileDevice) {
+            // Try direct download + always open Mobile Preview/Share Modal (100% reliable on Android/iOS/WebView)
+            window._skmTriggerBlobDownload(blob, dataUrl, fileName);
+            window._skmOpenMobilePngSaveModal(blob, dataUrl, fileName);
+            if (typeof window.showToast === 'function') window.showToast('✅ បង្កើតរូប PNG រួចរាល់ — អាចចែករំលែក ឬរក្សាទុកបានភ្លាម!');
+        } else {
+            const ok = window._skmTriggerBlobDownload(blob, dataUrl, fileName);
+            if (!ok) window._skmOpenMobilePngSaveModal(blob, dataUrl, fileName);
+            else if (typeof window.showToast === 'function') window.showToast('✅ ទាញយករូបវិក្កយបត្រ PNG ជោគជ័យ!');
+        }
+    } catch (err) {
+        console.error('[SKM PNG Export Error]', err);
+        if (typeof window.showToast === 'function') {
+            window.showToast('❌ មិនអាចបង្កើតរូប PNG បានទេ៖ ' + (err?.message || 'Error'), true);
+        }
+    } finally {
+        if (offscreenHost && offscreenHost.parentNode) {
+            offscreenHost.parentNode.removeChild(offscreenHost);
+        }
+    }
+};

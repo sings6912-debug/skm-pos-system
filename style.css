@@ -15,6 +15,8 @@ ROOT VARIABLES & THEMES
 --success: #10b981;
 --warning: #f59e0b;
 --border: #334155;
+--bg-input: #0f172a;
+--bg-alt: #0f172a;
 
 --fs-10: 10px; --fs-11: 11px; --fs-12: 12px; --fs-13: 13px; 
 --fs-14: 14px; --fs-15: 15px; --fs-16: 16px; --fs-18: 18px; 
@@ -27,6 +29,7 @@ ROOT VARIABLES & THEMES
 :root.light-theme {
 --bg-dark: #f8fafc; --bg-card: #ffffff;
 --text-main: #0f172a; --border: #cbd5e1;
+--bg-input: #ffffff; --bg-alt: #f1f5f9;
 }
 :root.light-theme body { background: var(--bg-dark); color: var(--text-main); }
 :root.light-theme .header { background: var(--primary); border-bottom: none; }
@@ -970,4 +973,24 @@ html.skm-light-surface .toolbar .form-control {
     font-size: clamp(16px, 1.35vw, 21px) !important;
     line-height: 1.35 !important;
     word-break: keep-all;
+}
+
+
+/* 🧮 Mini Calculator High-Contrast Display Fix (iPad Safari + Dark/Light + 52 Luxury Themes) */
+#calcDisplay,
+#miniCalcDisplay,
+#skmCalcDisplay,
+#calculatorDisplay,
+[id*="calc" i] input[type="text"],
+[id*="calc" i] input[readonly],
+[class*="calc" i] input[type="text"],
+[class*="calc" i] input[readonly],
+.skm-calc-display-fixed {
+    background: #0f172a !important;
+    background-color: #0f172a !important;
+    color: #f8fafc !important;
+    -webkit-text-fill-color: #f8fafc !important;
+    opacity: 1 !important;
+    border: 1.5px solid #334155 !important;
+    caret-color: #10b981 !important;
 }

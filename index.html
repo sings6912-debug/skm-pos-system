@@ -14,7 +14,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
-    <link rel="stylesheet" href="style.css?v=12.8">
+    <link rel="stylesheet" href="style.css?v=12.20">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script id="skm-all-luxury-themes-script" src="all_luxury_themes.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
@@ -1354,7 +1354,7 @@
             <div class="modal-body" style="background: #e2e8f0;">
                 <div id="invoiceCaptureArea">
                     <div style="text-align: center; margin-bottom: 10px;">
-                        <img id="viewInvoiceLogo" src="" style="width: 120px; height: 120px; object-fit: cover; border-radius: 50%; display: none; margin: 0 auto 5px;">
+                        <img id="viewInvoiceLogo" crossorigin="anonymous" src="" style="width: 120px; height: 120px; object-fit: cover; border-radius: 50%; display: none; margin: 0 auto 5px;">
                         <h3 style="margin-bottom: 5px; color: #000; font-size: var(--fs-18); font-weight:bold;" id="viewShopName">SKM INTEGRATE</h3>
                         <div id="viewShopContact" style="font-size: 12px; color: #555; margin-bottom: 5px;"></div>
                         <p id="viewInvoiceType" style="text-align:center; font-size: var(--fs-14); font-weight:bold; color: #000; margin-top: 10px; margin-bottom: 5px;">វិក្កយបត្រ / Invoice</p>
@@ -1438,7 +1438,7 @@
     <script src="pos.js?v=12.18"></script>
     <script src="finance.js"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.18"></script>
+    <script src="main.js?v=12.19"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>
@@ -2577,6 +2577,67 @@
                 return lum > 0.62;
             }
             let timer = null;
+            function getLuminance(rgb) {
+                if (!rgb) return -1;
+                return (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+            }
+            function fixMiniCalcAndInputContrast() {
+                // 1. Detect Mini Calculator floating modal & enforce crisp dark LCD + bright white digits
+                document.querySelectorAll('body > div').forEach(el => {
+                    if (!el || el.id === 'appSidebar' || el.classList.contains('main-content')) return;
+                    const txt = (el.textContent || '');
+                    if (!/Calculator/i.test(txt) || txt.length > 400) return;
+                    const csBox = window.getComputedStyle(el);
+                    if (csBox.display === 'none') return;
+                    el.querySelectorAll('input, [id*="calc" i][id*="disp" i], [id*="calc" i][id*="screen" i]').forEach(inp => {
+                        if (inp.tagName === 'BUTTON') return;
+                        inp.classList.add('skm-calc-display-fixed');
+                        inp.style.setProperty('background', '#0f172a', 'important');
+                        inp.style.setProperty('background-color', '#0f172a', 'important');
+                        inp.style.setProperty('color', '#f8fafc', 'important');
+                        inp.style.setProperty('-webkit-text-fill-color', '#f8fafc', 'important');
+                        inp.style.setProperty('opacity', '1', 'important');
+                        inp.style.setProperty('border', '1.5px solid #334155', 'important');
+                    });
+                    // Also handle div-based white display box right below Calculator header
+                    el.querySelectorAll('div').forEach(box => {
+                        if (box.querySelector('button')) return;
+                        const cs = window.getComputedStyle(box);
+                        const bgRgb = parseRgb(cs.backgroundColor);
+                        const fgRgb = parseRgb(cs.color);
+                        const bgLum = getLuminance(bgRgb);
+                        const fgLum = getLuminance(fgRgb);
+                        if (bgLum > 0.72 && (fgLum > 0.65 || box.offsetHeight >= 36)) {
+                            box.classList.add('skm-calc-display-fixed');
+                            box.style.setProperty('background', '#0f172a', 'important');
+                            box.style.setProperty('background-color', '#0f172a', 'important');
+                            box.style.setProperty('color', '#f8fafc', 'important');
+                            box.style.setProperty('-webkit-text-fill-color', '#f8fafc', 'important');
+                            box.style.setProperty('opacity', '1', 'important');
+                            box.style.setProperty('border', '1.5px solid #334155', 'important');
+                        }
+                    });
+                });
+
+                // 2. Universal Guard: Fix ANY visible input/textarea with white-on-white or dark-on-dark text
+                document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]), textarea').forEach(inp => {
+                    if (inp.classList.contains('glass-input') || inp.classList.contains('skm-calc-display-fixed')) return;
+                    const cs = window.getComputedStyle(inp);
+                    if (cs.display === 'none' || cs.visibility === 'hidden') return;
+                    const bgRgb = parseRgb(cs.backgroundColor) || getEffectiveBg(inp);
+                    const fgRgb = parseRgb(cs.color);
+                    const bgLum = getLuminance(bgRgb);
+                    const fgLum = getLuminance(fgRgb);
+                    if (bgLum > 0.68 && fgLum > 0.65) {
+                        inp.style.setProperty('color', '#0f172a', 'important');
+                        inp.style.setProperty('-webkit-text-fill-color', '#0f172a', 'important');
+                    } else if (bgLum >= 0 && bgLum < 0.30 && fgLum >= 0 && fgLum < 0.32) {
+                        inp.style.setProperty('color', '#f8fafc', 'important');
+                        inp.style.setProperty('-webkit-text-fill-color', '#f8fafc', 'important');
+                    }
+                });
+            }
+
             window.skmSyncAdaptiveContrast = function () {
                 const hdr = document.getElementById('topHeaderBar');
                 if (hdr) {
@@ -2588,6 +2649,7 @@
                     const bRgb = getEffectiveBg(surfEl);
                     document.documentElement.classList.toggle('skm-light-surface', isLightColor(bRgb));
                 }
+                fixMiniCalcAndInputContrast();
             };
             function scheduleSync() {
                 clearTimeout(timer);
@@ -2603,7 +2665,7 @@
                 const obs = new MutationObserver(scheduleSync);
                 obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
                 obs.observe(document.head, { childList: true, subtree: true });
-                if (document.body) obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
+                if (document.body) obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'], childList: true });
             } catch (_) {}
         })();
     </script>
