@@ -17,6 +17,18 @@ ROOT VARIABLES & THEMES
 --border: #334155;
 --bg-input: #0f172a;
 --bg-alt: #0f172a;
+--bg-main: #0f172a;
+--bg-body: #0f172a;
+--bg-surface: #1e293b;
+--bg-secondary: #1e293b;
+--bg-hover: #334155;
+--bg-muted: #1e293b;
+--surface: #1e293b;
+--surface-2: #0f172a;
+--card-bg: #1e293b;
+--input-bg: #0f172a;
+--border-color: #334155;
+--text-dark: #f8fafc;
 
 --fs-10: 10px; --fs-11: 11px; --fs-12: 12px; --fs-13: 13px; 
 --fs-14: 14px; --fs-15: 15px; --fs-16: 16px; --fs-18: 18px; 
@@ -30,6 +42,10 @@ ROOT VARIABLES & THEMES
 --bg-dark: #f8fafc; --bg-card: #ffffff;
 --text-main: #0f172a; --border: #cbd5e1;
 --bg-input: #ffffff; --bg-alt: #f1f5f9;
+--bg-main: #f8fafc; --bg-body: #f8fafc; --bg-surface: #ffffff;
+--bg-secondary: #f1f5f9; --bg-hover: #e2e8f0; --bg-muted: #f1f5f9;
+--surface: #ffffff; --surface-2: #f1f5f9; --card-bg: #ffffff;
+--input-bg: #ffffff; --border-color: #cbd5e1; --text-dark: #0f172a;
 }
 :root.light-theme body { background: var(--bg-dark); color: var(--text-main); }
 :root.light-theme .header { background: var(--primary); border-bottom: none; }
@@ -993,4 +1009,92 @@ html.skm-light-surface .toolbar .form-control {
     opacity: 1 !important;
     border: 1.5px solid #334155 !important;
     caret-color: #10b981 !important;
+}
+
+
+/* ==========================================================================
+13. v12.22 IPAD / TABLET DATE BAR & FLOATING PLUGIN MODAL POLISH
+========================================================================== */
+/* Never clip iPad Safari verbose date inputs inside 42px max-height! */
+.toolbar-date-range,
+#tab-unpaid .toolbar > .toolbar-date-range,
+#tab-expenses .toolbar > .toolbar-date-range,
+#tab-history .toolbar > .toolbar-date-range {
+    height: auto !important;
+    min-height: 42px !important;
+    max-height: none !important;
+    padding: 3px 10px !important;
+    flex-wrap: wrap !important;
+}
+.toolbar-date-range input[type="date"] {
+    width: 148px !important;
+    min-width: 138px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    max-height: none !important;
+    padding: 4px 6px !important;
+    font-size: 13px !important;
+    font-weight: 700 !important;
+}
+.toolbar-date-range input[type="datetime-local"] {
+    width: auto !important;
+    min-width: 175px !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 36px !important;
+    max-height: none !important;
+    padding: 4px 6px !important;
+    line-height: 1.25 !important;
+}
+
+/* Clean balanced layout for Dashboard toolbar buttons on iPad & Desktop */
+#tab-dashboard .toolbar {
+    justify-content: flex-start !important;
+    align-items: center !important;
+    gap: 10px !important;
+}
+#tab-dashboard .toolbar > div:first-child {
+    flex: 1 1 auto;
+}
+#tab-dashboard .toolbar .btn,
+#tab-dashboard .toolbar > button {
+    height: auto !important;
+    min-height: 40px !important;
+    max-height: none !important;
+    padding: 8px 14px !important;
+    white-space: nowrap;
+}
+@media (max-width: 768px) {
+    .toolbar-date-range input[type="date"],
+    .toolbar-date-range input[type="datetime-local"] {
+        width: 100% !important;
+        min-width: 0 !important;
+    }
+    #tab-dashboard .toolbar .btn,
+    #tab-dashboard .toolbar > button {
+        white-space: normal !important;
+    }
+}
+
+/* Sleek Dark-Mode Plugin Modal Polish (Change Helper, Calculators, Quick Tools) */
+.skm-plugin-dark-input {
+    background: #0f172a !important;
+    background-color: #0f172a !important;
+    color: #f8fafc !important;
+    -webkit-text-fill-color: #f8fafc !important;
+    border: 1.5px solid #334155 !important;
+}
+.skm-plugin-dark-btn {
+    background: #334155 !important;
+    background-color: #334155 !important;
+    color: #f8fafc !important;
+    -webkit-text-fill-color: #f8fafc !important;
+    border: 1px solid #475569 !important;
+}
+.skm-plugin-dark-pill {
+    background: rgba(15, 23, 42, 0.78) !important;
+    background-color: rgba(15, 23, 42, 0.78) !important;
+    color: #fde047 !important;
+    -webkit-text-fill-color: #fde047 !important;
+    border: 1px solid rgba(253, 224, 71, 0.35) !important;
 }

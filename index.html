@@ -14,7 +14,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
-    <link rel="stylesheet" href="style.css?v=12.20">
+    <link rel="stylesheet" href="style.css?v=12.22">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script id="skm-all-luxury-themes-script" src="all_luxury_themes.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
@@ -104,11 +104,11 @@
             padding: 0 8px !important;
             border-radius: 8px !important;
             border: 1px solid var(--border) !important;
-            height: 42px !important;
+            height: auto !important;
             min-height: 42px !important;
-            max-height: 42px !important;
+            max-height: none !important;
             box-sizing: border-box !important;
-            flex-wrap: nowrap !important;
+            flex-wrap: wrap !important;
         }
         :root.light-theme .toolbar-date-range {
             background: #ffffff;
@@ -389,9 +389,9 @@
                     <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                         <span style="font-size: var(--fs-14); font-weight:bold; color: var(--text-main);">📅 ជ្រើសរើសកាលបរិច្ឆេទបង្ហាញ៖ </span>
                         <div class="toolbar-date-range">
-                            <input type="datetime-local" step="1" id="dashDateFrom" class="form-control" onchange="window.renderDashboard()" title="ចាប់ពីថ្ងៃទី និងម៉ោង">
+                            <input type="date" id="dashDateFrom" class="form-control" onchange="window.renderDashboard()" title="ចាប់ពីថ្ងៃទី">
                             <span style="color: var(--text-muted); font-size: var(--fs-13);">ដល់</span>
-                            <input type="datetime-local" step="1" id="dashDateTo" class="form-control" onchange="window.renderDashboard()" title="ដល់ថ្ងៃទី និងម៉ោង">
+                            <input type="date" id="dashDateTo" class="form-control" onchange="window.renderDashboard()" title="ដល់ថ្ងៃទី">
                         </div>
                         <button class="btn btn-outline" style="padding: 8px 14px; font-size: var(--fs-12);" onclick="window.resetDashboardDate()">បង្ហាញទាំងអស់</button>
                     </div>
@@ -1442,7 +1442,7 @@
     <script src="pos.js?v=12.18"></script>
     <script src="finance.js"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.21"></script>
+    <script src="main.js?v=12.22"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>
@@ -2623,16 +2623,69 @@
                     });
                 });
 
-                // 2. Universal Guard: Fix ANY visible input/textarea with white-on-white or dark-on-dark text
+                // 2. Floating Plugin Modal Contrast Guard (Fixes Change Helper "គណនាប្រាក់អាប់" & ALL Dark-Mode Plugin Modals)
+                const isDarkApp = !document.documentElement.classList.contains('light-theme') && !document.documentElement.classList.contains('skm-light-surface');
+                document.querySelectorAll('body > div').forEach(rootEl => {
+                    if (!rootEl || rootEl.id === 'appSidebar' || rootEl.id === 'invoiceViewModal' || rootEl.id === 'skmMobilePngSaveModal' || rootEl.classList.contains('main-content')) return;
+                    const rootCs = window.getComputedStyle(rootEl);
+                    if (rootCs.display === 'none' || rootCs.visibility === 'hidden') return;
+                    if (rootCs.position !== 'fixed' && rootCs.position !== 'absolute') return;
+
+                    // Fix visible buttons, spans, divs with white-on-white or dark-on-dark text inside floating modals
+                    rootEl.querySelectorAll('button, span, div, p').forEach(el => {
+                        if (el.id === 'invoiceCaptureArea' || el.closest('#invoiceCaptureArea')) return;
+                        if (el.children.length > 0 && el.tagName !== 'BUTTON') return;
+                        if (!(el.textContent || '').trim()) return;
+                        const cs = window.getComputedStyle(el);
+                        if (cs.display === 'none' || cs.visibility === 'hidden') return;
+                        const ownBg = parseRgb(cs.backgroundColor);
+                        if (!ownBg) return;
+                        const bgLum = getLuminance(ownBg);
+                        const fgLum = getLuminance(parseRgb(cs.color));
+
+                        // White/light text on white/light background (invisible pill or close button!)
+                        if (bgLum > 0.68 && fgLum > 0.56) {
+                            if (isDarkApp) {
+                                if (el.tagName === 'BUTTON') {
+                                    el.classList.add('skm-plugin-dark-btn');
+                                } else {
+                                    el.classList.add('skm-plugin-dark-pill');
+                                }
+                            } else {
+                                el.style.setProperty('color', '#0f172a', 'important');
+                                el.style.setProperty('-webkit-text-fill-color', '#0f172a', 'important');
+                            }
+                        } else if (bgLum >= 0 && bgLum < 0.30 && fgLum >= 0 && fgLum < 0.34) {
+                            el.style.setProperty('color', '#f8fafc', 'important');
+                            el.style.setProperty('-webkit-text-fill-color', '#f8fafc', 'important');
+                        }
+                    });
+
+                    // Convert glaring solid-white inputs inside DARK floating plugin modals to sleek dark inputs
+                    if (isDarkApp) {
+                        rootEl.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea').forEach(inp => {
+                            if (inp.classList.contains('glass-input') || inp.classList.contains('skm-calc-display-fixed') || inp.closest('#invoiceCaptureArea')) return;
+                            const cs = window.getComputedStyle(inp);
+                            if (cs.display === 'none' || cs.visibility === 'hidden') return;
+                            const parentBg = getEffectiveBg(inp.parentElement);
+                            const ownBg = parseRgb(cs.backgroundColor);
+                            if (parentBg && getLuminance(parentBg) < 0.32 && ownBg && getLuminance(ownBg) > 0.72) {
+                                inp.classList.add('skm-plugin-dark-input');
+                            }
+                        });
+                    }
+                });
+
+                // 3. Universal Guard: Fix ANY remaining visible input/textarea with white-on-white or dark-on-dark text
                 document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]), textarea').forEach(inp => {
-                    if (inp.classList.contains('glass-input') || inp.classList.contains('skm-calc-display-fixed')) return;
+                    if (inp.classList.contains('glass-input') || inp.classList.contains('skm-calc-display-fixed') || inp.classList.contains('skm-plugin-dark-input')) return;
                     const cs = window.getComputedStyle(inp);
                     if (cs.display === 'none' || cs.visibility === 'hidden') return;
                     const bgRgb = parseRgb(cs.backgroundColor) || getEffectiveBg(inp);
                     const fgRgb = parseRgb(cs.color);
                     const bgLum = getLuminance(bgRgb);
                     const fgLum = getLuminance(fgRgb);
-                    if (bgLum > 0.68 && fgLum > 0.65) {
+                    if (bgLum > 0.68 && fgLum > 0.62) {
                         inp.style.setProperty('color', '#0f172a', 'important');
                         inp.style.setProperty('-webkit-text-fill-color', '#0f172a', 'important');
                     } else if (bgLum >= 0 && bgLum < 0.30 && fgLum >= 0 && fgLum < 0.32) {

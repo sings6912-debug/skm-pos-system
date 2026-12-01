@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.21';
+window.SKM.version = '12.22';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -3536,8 +3536,16 @@ window.renderDashboard = function() {
         
         const dateFrom = document.getElementById('dashDateFrom');
         const dateTo = document.getElementById('dashDateTo'); 
-        const fromTime = (dateFrom && dateFrom.value) ? new Date(dateFrom.value).getTime() : 0; 
-        const toTime = (dateTo && dateTo.value) ? new Date(dateTo.value).getTime() : Infinity;
+        const parseBoundMs = (val, isEnd) => {
+            if (!val) return isEnd ? Infinity : 0;
+            const s = String(val).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+                return new Date(s + (isEnd ? 'T23:59:59.999' : 'T00:00:00.000')).getTime();
+            }
+            return new Date(s).getTime();
+        };
+        const fromTime = parseBoundMs(dateFrom && dateFrom.value, false);
+        const toTime = parseBoundMs(dateTo && dateTo.value, true);
         let totalSalesRevenue = 0, totalUnpaid = 0, totalExpenses = 0, totalCOGS = 0, salesMap = {};
         
         (window.invoices || []).forEach(inv => { 
@@ -3581,8 +3589,8 @@ window.renderDashboard = function() {
 
         let netProfit = totalSalesRevenue - totalCOGS - totalExpenses;
         
-        if(document.getElementById('dashTotalItems')) document.getElementById('dashTotalItems').innerText = tItems; 
-        if(document.getElementById('dashTotalQty')) document.getElementById('dashTotalQty').innerText = tQty; 
+        if(document.getElementById('dashTotalItems')) document.getElementById('dashTotalItems').innerText = tItems.toLocaleString(); 
+        if(document.getElementById('dashTotalQty')) document.getElementById('dashTotalQty').innerText = tQty.toLocaleString(); 
         if(document.getElementById('dashEstRevenue')) document.getElementById('dashEstRevenue').innerText = typeof window.fMoney==='function'?window.fMoney(estRev):`$${estRev}`; 
         if(document.getElementById('dashTotalRevenue')) document.getElementById('dashTotalRevenue').innerText = typeof window.fMoney==='function'?window.fMoney(totalSalesRevenue):`$${totalSalesRevenue}`; 
         if(document.getElementById('dashTotalExpenses')) document.getElementById('dashTotalExpenses').innerText = typeof window.fMoney==='function'?window.fMoney(totalExpenses):`$${totalExpenses}`;
@@ -4068,8 +4076,16 @@ window.printZReport = function() {
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
 
-    const fromTime = (dateFrom && dateFrom.value) ? new Date(dateFrom.value).getTime() : startOfDay; 
-    const toTime = (dateTo && dateTo.value) ? new Date(dateTo.value).getTime() : endOfDay;
+    const parseZBound = (val, fallback, isEnd) => {
+        if (!val) return fallback;
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+            return new Date(s + (isEnd ? 'T23:59:59.999' : 'T00:00:00.000')).getTime();
+        }
+        return new Date(s).getTime();
+    };
+    const fromTime = parseZBound(dateFrom && dateFrom.value, startOfDay, false);
+    const toTime = parseZBound(dateTo && dateTo.value, endOfDay, true);
     
     let reportDateStr = (dateFrom && dateFrom.value) ? `${window.formatDateDMY(new Date(fromTime))} - ${window.formatDateDMY(new Date(toTime))}` : window.formatDateDMY(new Date());
 
