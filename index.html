@@ -14,7 +14,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
-    <link rel="stylesheet" href="style.css?v=12.24">
+    <link rel="stylesheet" href="style.css?v=12.25">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script id="skm-all-luxury-themes-script" src="all_luxury_themes.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
@@ -1442,7 +1442,7 @@
     <script src="pos.js?v=12.23"></script>
     <script src="finance.js"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.24"></script>
+    <script src="main.js?v=12.25"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>
@@ -2548,7 +2548,7 @@
     <script src="all_pos_plugins_2.js" defer></script>
     <script src="all_pos_plugins_3.js" defer></script>
 
-    <!-- Adaptive Contrast Auto-Guard (Fixes white-on-white header & dark-on-dark date bar on ALL Light/Pharmacy/Luxury Themes) -->
+    <!-- Adaptive Contrast Auto-Guard v12.25 (Ultra-Light, Zero-Lag on iPad/iOS Safari) -->
     <script>
         (function () {
             function parseRgb(bgStr) {
@@ -2560,84 +2560,66 @@
                 return { r: parseInt(m[1], 10), g: parseInt(m[2], 10), b: parseInt(m[3], 10), a };
             }
             function getEffectiveBg(el) {
-                let cur = el;
-                while (cur && cur.nodeType === 1) {
+                let cur = el, depth = 0;
+                while (cur && cur.nodeType === 1 && depth < 6) {
                     const cs = window.getComputedStyle(cur);
                     const rgb = parseRgb(cs.backgroundColor);
                     if (rgb) return rgb;
-                    // Also inspect linear-gradient hex/rgb stops if backgroundColor is transparent
                     const bgImg = cs.backgroundImage || '';
                     if (bgImg && bgImg !== 'none') {
                         const gm = bgImg.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
                         if (gm) return { r: parseInt(gm[1], 10), g: parseInt(gm[2], 10), b: parseInt(gm[3], 10), a: 1 };
                     }
                     cur = cur.parentElement;
+                    depth++;
                 }
                 return null;
             }
-            function isLightColor(rgb) {
-                if (!rgb) return false;
-                const lum = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
-                return lum > 0.62;
-            }
-            let timer = null;
             function getLuminance(rgb) {
                 if (!rgb) return -1;
                 return (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
             }
-            function fixMiniCalcAndInputContrast() {
-                // 1. Detect Mini Calculator floating modal & enforce crisp dark LCD + bright white digits
-                document.querySelectorAll('body > div').forEach(el => {
-                    if (!el || el.id === 'appSidebar' || el.classList.contains('main-content')) return;
-                    const txt = (el.textContent || '');
-                    if (!/Calculator/i.test(txt) || txt.length > 400) return;
-                    const csBox = window.getComputedStyle(el);
-                    if (csBox.display === 'none') return;
-                    el.querySelectorAll('input, [id*="calc" i][id*="disp" i], [id*="calc" i][id*="screen" i]').forEach(inp => {
-                        if (inp.tagName === 'BUTTON') return;
-                        inp.classList.add('skm-calc-display-fixed');
-                        inp.style.setProperty('background', '#0f172a', 'important');
-                        inp.style.setProperty('background-color', '#0f172a', 'important');
-                        inp.style.setProperty('color', '#f8fafc', 'important');
-                        inp.style.setProperty('-webkit-text-fill-color', '#f8fafc', 'important');
-                        inp.style.setProperty('opacity', '1', 'important');
-                        inp.style.setProperty('border', '1.5px solid #334155', 'important');
-                    });
-                    // Also handle div-based white display box right below Calculator header
-                    el.querySelectorAll('div').forEach(box => {
-                        if (box.querySelector('button')) return;
-                        const cs = window.getComputedStyle(box);
-                        const bgRgb = parseRgb(cs.backgroundColor);
-                        const fgRgb = parseRgb(cs.color);
-                        const bgLum = getLuminance(bgRgb);
-                        const fgLum = getLuminance(fgRgb);
-                        if (bgLum > 0.72 && (fgLum > 0.65 || box.offsetHeight >= 36)) {
-                            box.classList.add('skm-calc-display-fixed');
-                            box.style.setProperty('background', '#0f172a', 'important');
-                            box.style.setProperty('background-color', '#0f172a', 'important');
-                            box.style.setProperty('color', '#f8fafc', 'important');
-                            box.style.setProperty('-webkit-text-fill-color', '#f8fafc', 'important');
-                            box.style.setProperty('opacity', '1', 'important');
-                            box.style.setProperty('border', '1.5px solid #334155', 'important');
-                        }
-                    });
-                });
+            function isLightColor(rgb) {
+                return rgb ? getLuminance(rgb) > 0.62 : false;
+            }
 
-                // 2. Floating Plugin Modal Contrast Guard (Fixes Daily Summary, Change Helper & ALL Dark-Mode Plugin Modals)
+            let timer = null;
+            let isApplying = false;
+
+            function fixFloatingModalsContrast() {
                 const isDarkApp = !document.documentElement.classList.contains('light-theme') && !document.documentElement.classList.contains('skm-light-surface');
-                document.querySelectorAll('body > div').forEach(rootEl => {
-                    if (!rootEl || rootEl.id === 'appSidebar' || rootEl.id === 'invoiceViewModal' || rootEl.id === 'skmMobilePngSaveModal' || rootEl.id === 'imageZoomModal' || rootEl.id === 'skmMsScannerModal' || rootEl.classList.contains('main-content')) return;
-                    const rootCs = window.getComputedStyle(rootEl);
-                    if (rootCs.display === 'none' || rootCs.visibility === 'hidden') return;
-                    if (rootCs.position !== 'fixed' && rootCs.position !== 'absolute') return;
+                const skipIds = new Set(['appSidebar', 'invoiceViewModal', 'skmMobilePngSaveModal', 'imageZoomModal', 'skmMsScannerModal', 'skmMsPhotoModal', 'toastNotification', 'authScreen', 'licenseLockScreen']);
 
-                    // 2A. In Dark Mode, convert glaring white/light inner cards inside a DARK modal box into sleek dark cards
+                // Scan ONLY visible floating direct children of body (exits in <0.5ms when no plugin popup is open!)
+                const bodyKids = document.body ? document.body.children : [];
+                for (let i = 0; i < bodyKids.length; i++) {
+                    const rootEl = bodyKids[i];
+                    if (!rootEl || rootEl.tagName !== 'DIV' || skipIds.has(rootEl.id) || rootEl.classList.contains('main-content') || rootEl.classList.contains('sidebar-overlay')) continue;
+                    const inlineDisp = rootEl.style.display;
+                    if (inlineDisp === 'none') continue;
+                    const rootCs = window.getComputedStyle(rootEl);
+                    if (rootCs.display === 'none' || rootCs.visibility === 'hidden') continue;
+                    if (rootCs.position !== 'fixed' && rootCs.position !== 'absolute') continue;
+
+                    // Mini Calculator Display Fix
+                    const txt = (rootEl.textContent || '');
+                    if (/Calculator/i.test(txt) && txt.length <= 400) {
+                        rootEl.querySelectorAll('input, [id*="calc" i][id*="disp" i], [id*="calc" i][id*="screen" i]').forEach(inp => {
+                            if (inp.tagName === 'BUTTON' || inp.classList.contains('skm-calc-display-fixed')) return;
+                            inp.classList.add('skm-calc-display-fixed');
+                        });
+                    }
+
+                    // Skip re-scanning an already-processed modal under the same theme mode
+                    const modeTag = isDarkApp ? 'dark' : 'light';
+                    if (rootEl.dataset.skmContrastMode === modeTag) continue;
+
                     if (isDarkApp) {
                         rootEl.querySelectorAll('div').forEach(card => {
                             if (card.id === 'invoiceCaptureArea' || card.closest('#invoiceCaptureArea')) return;
                             if (card.classList.contains('skm-plugin-dark-card') || card.classList.contains('skm-calc-display-fixed')) return;
                             const cs = window.getComputedStyle(card);
-                            if (cs.display === 'none' || cs.visibility === 'hidden') return;
+                            if (cs.display === 'none') return;
                             const ownBg = parseRgb(cs.backgroundColor);
                             if (!ownBg || getLuminance(ownBg) <= 0.74) return;
                             if (card.querySelector('img[src*="qr"], img[id*="qr" i], canvas')) return;
@@ -2646,10 +2628,19 @@
                                 card.classList.add('skm-plugin-dark-card');
                             }
                         });
+                        rootEl.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea').forEach(inp => {
+                            if (inp.classList.contains('glass-input') || inp.classList.contains('skm-calc-display-fixed') || inp.classList.contains('skm-plugin-dark-input') || inp.closest('#invoiceCaptureArea')) return;
+                            const cs = window.getComputedStyle(inp);
+                            if (cs.display === 'none') return;
+                            const ownBg = parseRgb(cs.backgroundColor);
+                            const pBg = getEffectiveBg(inp.parentElement);
+                            if (pBg && getLuminance(pBg) < 0.32 && ownBg && getLuminance(ownBg) > 0.72) {
+                                inp.classList.add('skm-plugin-dark-input');
+                            }
+                        });
                     }
 
-                    // 2B. Fix ANY visible text/button with white-on-white or dark-on-dark contrast (checks effective parent bg too!)
-                    rootEl.querySelectorAll('button, span, div, p, strong, b, small, h1, h2, h3, h4, td, th, label').forEach(el => {
+                    rootEl.querySelectorAll('button, span, div, p, strong, b, small, h2, h3, label').forEach(el => {
                         if (el.id === 'invoiceCaptureArea' || el.closest('#invoiceCaptureArea')) return;
                         if (el.tagName !== 'BUTTON' && el.children.length > 0) {
                             const hasDirectTxt = Array.from(el.childNodes).some(n => n.nodeType === 3 && n.textContent.trim().length > 0);
@@ -2657,20 +2648,15 @@
                         }
                         if (!(el.textContent || '').trim()) return;
                         const cs = window.getComputedStyle(el);
-                        if (cs.display === 'none' || cs.visibility === 'hidden') return;
+                        if (cs.display === 'none') return;
                         const ownBg = parseRgb(cs.backgroundColor);
                         const effBg = ownBg || getEffectiveBg(el.parentElement);
                         if (!effBg) return;
                         const bgLum = getLuminance(effBg);
                         const fgLum = getLuminance(parseRgb(cs.color));
-
                         if (bgLum > 0.68 && fgLum > 0.56) {
                             if (isDarkApp && ownBg) {
-                                if (el.tagName === 'BUTTON') {
-                                    el.classList.add('skm-plugin-dark-btn');
-                                } else {
-                                    el.classList.add('skm-plugin-dark-pill');
-                                }
+                                el.classList.add(el.tagName === 'BUTTON' ? 'skm-plugin-dark-btn' : 'skm-plugin-dark-pill');
                             } else {
                                 el.style.setProperty('color', '#0f172a', 'important');
                                 el.style.setProperty('-webkit-text-fill-color', '#0f172a', 'important');
@@ -2681,70 +2667,54 @@
                         }
                     });
 
-                    // Convert glaring solid-white inputs inside DARK floating plugin modals to sleek dark inputs
-                    if (isDarkApp) {
-                        rootEl.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]), select, textarea').forEach(inp => {
-                            if (inp.classList.contains('glass-input') || inp.classList.contains('skm-calc-display-fixed') || inp.closest('#invoiceCaptureArea')) return;
-                            const cs = window.getComputedStyle(inp);
-                            if (cs.display === 'none' || cs.visibility === 'hidden') return;
-                            const parentBg = getEffectiveBg(inp.parentElement);
-                            const ownBg = parseRgb(cs.backgroundColor);
-                            if (parentBg && getLuminance(parentBg) < 0.32 && ownBg && getLuminance(ownBg) > 0.72) {
-                                inp.classList.add('skm-plugin-dark-input');
-                            }
-                        });
-                    }
-                });
-
-                // 3. Universal Guard: Fix ANY remaining visible input/textarea with white-on-white or dark-on-dark text
-                document.querySelectorAll('input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]), textarea').forEach(inp => {
-                    if (inp.classList.contains('glass-input') || inp.classList.contains('skm-calc-display-fixed') || inp.classList.contains('skm-plugin-dark-input')) return;
-                    const cs = window.getComputedStyle(inp);
-                    if (cs.display === 'none' || cs.visibility === 'hidden') return;
-                    const bgRgb = parseRgb(cs.backgroundColor) || getEffectiveBg(inp);
-                    const fgRgb = parseRgb(cs.color);
-                    const bgLum = getLuminance(bgRgb);
-                    const fgLum = getLuminance(fgRgb);
-                    if (bgLum > 0.68 && fgLum > 0.62) {
-                        inp.style.setProperty('color', '#0f172a', 'important');
-                        inp.style.setProperty('-webkit-text-fill-color', '#0f172a', 'important');
-                    } else if (bgLum >= 0 && bgLum < 0.30 && fgLum >= 0 && fgLum < 0.32) {
-                        inp.style.setProperty('color', '#f8fafc', 'important');
-                        inp.style.setProperty('-webkit-text-fill-color', '#f8fafc', 'important');
-                    }
-                });
+                    rootEl.dataset.skmContrastMode = modeTag;
+                }
             }
 
             window.skmSyncAdaptiveContrast = function () {
-                const hdr = document.getElementById('topHeaderBar');
-                if (hdr) {
-                    const hRgb = getEffectiveBg(hdr);
-                    hdr.classList.toggle('skm-light-header', isLightColor(hRgb));
+                if (isApplying) return;
+                isApplying = true;
+                try {
+                    const hdr = document.getElementById('topHeaderBar');
+                    if (hdr) {
+                        const hLight = isLightColor(getEffectiveBg(hdr));
+                        if (hdr.classList.contains('skm-light-header') !== hLight) hdr.classList.toggle('skm-light-header', hLight);
+                    }
+                    const surfEl = document.querySelector('.content-body') || document.body;
+                    if (surfEl) {
+                        const bLight = isLightColor(getEffectiveBg(surfEl));
+                        if (document.documentElement.classList.contains('skm-light-surface') !== bLight) {
+                            document.documentElement.classList.toggle('skm-light-surface', bLight);
+                        }
+                    }
+                    fixFloatingModalsContrast();
+                } finally {
+                    isApplying = false;
                 }
-                const surfEl = document.querySelector('.content-body') || document.body;
-                if (surfEl) {
-                    const bRgb = getEffectiveBg(surfEl);
-                    document.documentElement.classList.toggle('skm-light-surface', isLightColor(bRgb));
-                }
-                fixMiniCalcAndInputContrast();
             };
-            function scheduleSync() {
+
+            function scheduleSync(delayMs = 220) {
+                if (isApplying) return;
                 clearTimeout(timer);
-                timer = setTimeout(window.skmSyncAdaptiveContrast, 60);
+                timer = setTimeout(window.skmSyncAdaptiveContrast, delayMs);
             }
-            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', scheduleSync);
-            else scheduleSync();
-            window.addEventListener('load', scheduleSync);
-            setTimeout(window.skmSyncAdaptiveContrast, 250);
-            setTimeout(window.skmSyncAdaptiveContrast, 900);
-            setTimeout(window.skmSyncAdaptiveContrast, 2200);
+
+            if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => scheduleSync(120));
+            else scheduleSync(120);
+            window.addEventListener('load', () => scheduleSync(300));
+
             try {
-                const obs = new MutationObserver(scheduleSync);
-                obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] });
-                obs.observe(document.head, { childList: true, subtree: true });
-                if (document.body) obs.observe(document.body, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'], childList: true });
-                document.addEventListener('click', () => { scheduleSync(); setTimeout(window.skmSyncAdaptiveContrast, 220); }, true);
+                const obs = new MutationObserver(() => scheduleSync(260));
+                obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-pos-lux-theme', 'data-theme'] });
+                if (document.body) obs.observe(document.body, { childList: true });
             } catch (_) {}
+
+            // Lightweight click hook: only checks if a plugin button opened a floating popup
+            document.addEventListener('click', (e) => {
+                if (e.target && e.target.closest('button, .nav-item, [onclick]')) {
+                    scheduleSync(280);
+                }
+            }, { passive: true });
         })();
     </script>
 </body>
