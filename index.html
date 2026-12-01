@@ -958,6 +958,7 @@
                             <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;">
                                 <button type="button" class="btn" style="background: #06b6d4; color: #fff; padding: 14px; justify-content: center;" onclick="window.open('admin_settings.html?branch=' + (window.SHOP_BRANCH_ID || 'branch_1'), '_blank')">⚙️ គ្រប់គ្រង Digital Menu</button>
                                 <button type="button" class="btn" style="background: #0284c7; color: #fff; padding: 14px; justify-content: center;" onclick="window.open('menu.html?branch=' + (window.SHOP_BRANCH_ID || 'branch_1'), '_blank')">🍔 បើកមើល Digital Menu</button>
+                                <button type="button" class="btn" style="background: #10b981; color: #fff; padding: 14px; justify-content: center;" onclick="window.open('menu_app.html?branch=' + (window.SHOP_BRANCH_ID || 'branch_1'), '_blank')">📱 បើក App Menu Pro (ជំនាន់ថ្មី)</button>
                                 <button type="button" class="btn" style="background: #8b5cf6; color: #fff; padding: 14px; justify-content: center;" onclick="window.open('skm_ultimate_qr_generator.html?branch=' + (window.SHOP_BRANCH_ID || 'branch_1'), '_blank')">🔳 បង្កើតកាត QR ម៉ឺនុយ & តុ</button>
                                 <button type="button" class="btn" style="background: #f59e0b; color: #000; padding: 14px; justify-content: center;" onclick="window.open('skm_pos_52_advanced_themes.html', '_blank')">🎨 រចនា Poster (52 Themes)</button>
                             </div>
@@ -1272,7 +1273,7 @@
                 <input type="hidden" id="pId">
                 <div class="form-row">
                     <div style="flex: 2;"><label>ឈ្មោះទំនិញ *</label><input type="text" id="pName" class="form-control" style="width: 100%;"></div>
-                    <div><label>ប្រភេទ (Category)</label><input type="text" id="pCategory" class="form-control" list="catList" style="width: 100%;"><datalist id="catList"></datalist></div>
+                    <div><label>ប្រភេទ (Category)</label><input type="text" id="pCategory" class="form-control" list="catList" autocomplete="off" style="width: 100%;"><datalist id="catList"></datalist></div>
                 </div>
                 <div class="form-row">
                     <div id="costPriceContainer"><label>តម្លៃដើម (Cost) $</label><input type="number" id="pCost" class="form-control" placeholder="0.00" style="width: 100%;"></div>
@@ -1287,7 +1288,7 @@
                         </div>
                         <input type="text" id="pCustomId" class="form-control" placeholder="ស្កេន ឬ ដាក់លេខកូដ..." style="width: 100%;">
                     </div>
-                    <div><label>ខ្នាត/ឯកតា (Unit)</label><input type="text" id="pUnit" class="form-control" list="unitList" placeholder="ឧ. កេះ, បេ" style="width: 100%;"><datalist id="unitList"></datalist></div>
+                    <div><label>ខ្នាត/ឯកតា (Unit)</label><input type="text" id="pUnit" class="form-control" list="unitList" autocomplete="off" placeholder="ឧ. ប្រអប់, បន្ទះ, ដប" style="width: 100%;"><datalist id="unitList"></datalist></div>
                 </div>
                 
                 <div class="form-row" style="margin-top: 15px;">
@@ -1433,11 +1434,11 @@
     <script src="config.js"></script>
     <script src="theme.js"></script>
     <script src="auth.js"></script>
-    <script src="inventory.js?v=12.17"></script>
-    <script src="pos.js?v=12.17"></script>
+    <script src="inventory.js?v=12.18"></script>
+    <script src="pos.js?v=12.18"></script>
     <script src="finance.js"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.17"></script>
+    <script src="main.js?v=12.18"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>

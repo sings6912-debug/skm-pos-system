@@ -314,6 +314,7 @@ window.openProductModal = function() {
         if(document.getElementById('pExpiry')) document.getElementById('pExpiry').value = '';
     }
 
+    if (typeof window.updateCategories === 'function') window.updateCategories();
     document.getElementById('productModal').style.display = 'flex'; 
 };
 
@@ -540,6 +541,7 @@ window.editProduct = function(id) {
     }
 
     document.getElementById('modalTitle').innerText = 'កែប្រែទំនិញ'; 
+    if (typeof window.updateCategories === 'function') window.updateCategories();
     document.getElementById('productModal').style.display = 'flex'; 
 };
 

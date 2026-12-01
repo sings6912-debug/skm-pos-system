@@ -159,6 +159,86 @@ window.setPosCategory = function(cat) {
     window.renderPOSProducts(); 
 };
 
+window.SKM_BUSINESS_UNIT_PRESETS = {
+    pharmacy: {
+        units: ['ប្រអប់', 'បន្ទះ', 'គ្រាប់', 'ដប', 'កំប៉ុង', 'បំពង់', 'កញ្ចប់', 'ស៊ីរ៉ាំង', 'ដើម', 'ឈុត', 'កេះ'],
+        placeholder: 'ឧ. ប្រអប់, បន្ទះ, គ្រាប់, ដប'
+    },
+    cafe: {
+        units: ['កែវ', 'ដប', 'កំប៉ុង', 'កញ្ចប់', 'ប្រអប់', 'ឈុត'],
+        placeholder: 'ឧ. កែវ, ដប, កំប៉ុង, ឈុត'
+    },
+    restaurant: {
+        units: ['ចាន', 'ឈុត', 'ឆ្នាំង', 'ចង្កាក់', 'កែវ', 'ដប', 'កំប៉ុង', 'គីឡូ', 'ខាំ', 'កេះ'],
+        placeholder: 'ឧ. ចាន, ឈុត, កែវ, គីឡូ'
+    },
+    spicy_noodle: {
+        units: ['ចាន', 'ឈុត', 'ចង្កាក់', 'កែវ', 'ដប', 'កំប៉ុង', 'ថាស'],
+        placeholder: 'ឧ. ចាន, ឈុត, កែវ, ដប'
+    },
+    mart: {
+        units: ['កេះ', 'ឡូ', 'យួរ', 'ប្រអប់', 'កញ្ចប់', 'ដប', 'កំប៉ុង', 'បេ', 'គីឡូ', 'ឯកតា'],
+        placeholder: 'ឧ. កេះ, ឡូ, ប្រអប់, ដប'
+    },
+    electronics: {
+        units: ['គ្រឿង', 'ប្រអប់', 'ឈុត', 'ខ្សែ', 'ដុំ', 'គូ', 'កេះ'],
+        placeholder: 'ឧ. គ្រឿង, ប្រអប់, ឈុត, ដុំ'
+    },
+    retail_figure: {
+        units: ['ប្រអប់', 'តួ', 'ឈុត', 'គូ', 'ដុំ', 'កញ្ចប់', 'ឯកតា'],
+        placeholder: 'ឧ. ប្រអប់, តួ, ឈុត, គូ'
+    },
+    service: {
+        units: ['ដង', 'ម៉ោង', 'ថ្ងៃ', 'ខែ', 'វគ្គ', 'កញ្ចប់', 'បន្ទប់'],
+        placeholder: 'ឧ. ដង, ម៉ោង, ខែ, កញ្ចប់'
+    }
+};
+
+window.detectBranchBusinessProfile = function() {
+    const sys = window.sysSettings || {};
+    const explicit = String(sys.businessProfile || sys.appMenuStyle || '').trim().toLowerCase();
+    if (explicit && explicit !== 'auto' && window.SKM_BUSINESS_UNIT_PRESETS[explicit]) return explicit;
+    const pf = (sys.proFeatures && typeof sys.proFeatures === 'object') ? sys.proFeatures : {};
+    const p2 = (sys.pos2Enabled && typeof sys.pos2Enabled === 'object') ? sys.pos2Enabled : {};
+    const p3 = (sys.pos3Enabled && typeof sys.pos3Enabled === 'object') ? sys.pos3Enabled : {};
+    if (pf.pharmacyPro === true) return 'pharmacy';
+    if (pf.spicyNoodlePro === true) return 'spicy_noodle';
+    if (pf.restaurantPro === true) return 'restaurant';
+    if (sys.toggleCafeAddons === true || pf.posModifiers === true) return 'cafe';
+    if (pf.serialImei === true || p3.serialWarranty === true) return 'electronics';
+    if (p3.memberPassBooking === true || p3.rentalBilling === true) return 'service';
+    if (p2.multiUnitWholesale === true || p3.landedAvgCost === true) return 'mart';
+    return 'retail_figure';
+};
+
+window.getSmartUnitsForBranch = function(activeItems) {
+    const sys = window.sysSettings || {};
+    const profKey = window.detectBranchBusinessProfile();
+    const preset = window.SKM_BUSINESS_UNIT_PRESETS[profKey] || window.SKM_BUSINESS_UNIT_PRESETS.retail_figure;
+
+    const customRaw = String(sys.customUnitsList || '').trim();
+    const baseUnits = customRaw
+        ? customRaw.split(/[,،\n]+/).map(s => s.trim()).filter(Boolean)
+        : preset.units.slice();
+
+    const seen = new Set(baseUnits.map(u => u.toLowerCase()));
+    const merged = [...baseUnits];
+    (activeItems || []).forEach(p => {
+        const u = String(p && p.unit ? p.unit : '').trim();
+        // Skip junk 1-char Latin typos (like "B") unless admin explicitly added them
+        if (!u || (/^[a-zA-Z0-9]$/.test(u))) return;
+        const low = u.toLowerCase();
+        if (!seen.has(low)) {
+            seen.add(low);
+            merged.push(u);
+        }
+    });
+    const ph = customRaw
+        ? ('ឧ. ' + baseUnits.slice(0, 4).join(', '))
+        : preset.placeholder;
+    return { units: merged, placeholder: ph, profile: profKey };
+};
+
 window.updateCategories = function() {
     let activeItems = (window.inventory || []).filter(p => p !== null && typeof p === 'object');
     const cats = [...new Set(activeItems.filter(p => p.category).map(p => p.category))];
@@ -169,9 +249,11 @@ window.updateCategories = function() {
     const catList = document.getElementById('catList');
     if(catList) catList.innerHTML = cats.map(c => `<option value="${window.escapeHTML(c)}">${window.escapeHTML(c)}</option>`).join('');
     
-    const units = [...new Set(activeItems.filter(p => p.unit).map(p => p.unit))];
+    const smartU = window.getSmartUnitsForBranch(activeItems);
     const unitList = document.getElementById('unitList');
-    if(unitList) unitList.innerHTML = units.map(u => `<option value="${window.escapeHTML(u)}">${window.escapeHTML(u)}</option>`).join('');
+    if(unitList) unitList.innerHTML = smartU.units.map(u => `<option value="${window.escapeHTML(u)}">${window.escapeHTML(u)}</option>`).join('');
+    const pUnitInp = document.getElementById('pUnit');
+    if(pUnitInp) pUnitInp.placeholder = smartU.placeholder;
     
     const posTabs = document.getElementById('posCategoryTabs');
     if(posTabs) { 

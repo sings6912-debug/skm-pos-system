@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.17';
+window.SKM.version = '12.18';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -2310,6 +2310,7 @@ window.manualCloudSync = async function(isAuto = false) {
                 if(window.SKM && typeof window.SKM.loadActiveProPlugins === 'function') window.SKM.loadActiveProPlugins();
                 if(typeof window.loadSettingsToUI === 'function') window.loadSettingsToUI();
                 if(typeof window.applyPermissions === 'function') window.applyPermissions();
+                if(typeof window.updateCategories === 'function') window.updateCategories();
                 if(typeof window.renderUsersList === 'function') window.renderUsersList();
                 
                 hasChanges = true;

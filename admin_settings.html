@@ -621,6 +621,11 @@
                             <button type="button" class="lux-seg-btn" data-menu-layout="magazine" onclick="setAdminMenuLayout('magazine')">📰 Magazine</button>
                         </div>
                     </div>
+                    <div style="margin-top:8px; padding-top:8px; border-top:1px dashed var(--border-color); display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+                        <button type="button" class="lux-card-btn apply-menu" style="padding:7px 6px; font-size:11px;" onclick="goToAppMenu()"><i class="fa-solid fa-mobile-screen-button"></i> បើក App Menu</button>
+                        <button type="button" class="lux-card-btn" style="padding:7px 6px; font-size:11px;" onclick="copyAppMenuLink()"><i class="fa-solid fa-copy"></i> Copy App Link</button>
+                        <button type="button" class="lux-card-btn" style="padding:7px 6px; font-size:11px; background:#10b981; color:#fff; border:none;" onclick="showAppMenuQR()"><i class="fa-solid fa-qrcode"></i> QR App</button>
+                    </div>
                     <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:4px;">
                         <select id="setSeasonalEffect" class="input-st" style="flex:1.4; margin-bottom:0; padding:8px 10px; font-size:12px;" onchange="saveAdminSettings()">
                             <option value="none">✨ គ្មាន Effect បុណ្យទាន</option>
@@ -1348,6 +1353,56 @@
                         <span>🏠 ផ្ទះជួល / បន្ទប់ជួល</span>
                         <small>កុងទ័រភ្លើង-ទឹក, វិក្កយបត្រ KHQR</small>
                     </button>
+                </div>
+            </div>
+
+            <!-- 🏪 BUSINESS TYPE + SMART UNITS + MODERN APP MENU PRO CONFIG (v12.18) -->
+            <div style="background:linear-gradient(135deg,rgba(16,185,129,0.08),rgba(6,182,212,0.07)); border:1.5px solid rgba(16,185,129,0.35); border-radius:14px; padding:14px 16px; margin-bottom:14px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <span style="font-size:13.5px; font-weight:900; color:#059669;"><i class="fa-solid fa-store"></i> ប្រភេទអាជីវកម្ម, បញ្ជីខ្នាត/ឯកតា (Units) &amp; App Menu Pro (menu_app.html)</span>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="t9-mini-btn" style="background:#10b981; color:#fff; border:none;" onclick="goToAppMenu()">📱 បើក App Menu</button>
+                        <button type="button" class="t9-mini-btn" onclick="copyAppMenuLink()">📋 Copy Link</button>
+                        <button type="button" class="t9-mini-btn" onclick="showAppMenuQR()">🔳 QR</button>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px;">
+                    <div>
+                        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🏪 ប្រភេទហាង &amp; រូបរាង App Menu:</label>
+                        <select id="setBusinessProfile" class="input-st" style="padding:8px 10px; font-size:12.5px; margin-bottom:0;" onchange="onBusinessProfileChange()">
+                            <option value="auto">✨ ស្វ័យប្រវត្តិ (តាមមុខងារ Pro កំពុងបើក)</option>
+                            <option value="pharmacy">💊 ឱសថស្ថាន (Clinical Pharmacy App)</option>
+                            <option value="cafe">☕ ហាងកាហ្វេ &amp; ភេសជ្ជៈ (BROWN-Style Café App)</option>
+                            <option value="restaurant">🍽️ ភោជនីយដ្ឋាន &amp; អាហារដ្ឋាន (Dining App)</option>
+                            <option value="spicy_noodle">🍜 ហាងមីហឹរ (Spicy Noodle App)</option>
+                            <option value="mart">🛒 ម៉ាត &amp; លក់ដុំ (Fast Mart/Wholesale App)</option>
+                            <option value="retail_figure">🧸 Figure / លក់រាយ / Online (Boutique Store)</option>
+                            <option value="electronics">📱 ទូរស័ព្ទ &amp; អេឡិចត្រូនិច (Tech Store)</option>
+                            <option value="service">🏋️ សេវាកម្ម / Gym / Spa / ផ្ទះជួល</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">📦 បញ្ជីខ្នាត/ឯកតា (Custom Units — ខណ្ឌដោយក្បៀស ,):</label>
+                        <div style="display:flex; gap:6px;">
+                            <input type="text" id="setCustomUnitsList" class="input-st" style="padding:8px 10px; font-size:12.5px; margin-bottom:0; flex:1;" placeholder="ទទេ = ប្រើខ្នាតស្វ័យប្រវត្តិតាមប្រភេទហាង..." onchange="saveAdminSettings()">
+                            <button type="button" class="t9-mini-btn" style="white-space:nowrap;" onclick="fillDefaultUnitsForSelectedProfile()" title="បំពេញខ្នាតគំរូតាមប្រភេទហាង">✨ គំរូ</button>
+                        </div>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:10px; margin-top:10px; padding-top:10px; border-top:1px dashed rgba(16,185,129,0.28);">
+                    <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:800; cursor:pointer; background:var(--card-bg); padding:8px 10px; border-radius:9px; border:1px solid var(--border-color);">
+                        <input type="checkbox" id="toggleAppMenuLoyalty" style="width:18px; height:18px; accent-color:#10b981;" onchange="saveAdminSettings()">
+                        <span>🎁 បើកប្រព័ន្ធសន្សំពិន្ទុតាមលេខទូរស័ព្ទ (Points)</span>
+                    </label>
+                    <div style="display:flex; gap:6px; align-items:center; background:var(--card-bg); padding:6px 10px; border-radius:9px; border:1px solid var(--border-color);">
+                        <span style="font-size:11.5px; font-weight:800; white-space:nowrap;">1$ =</span>
+                        <input type="number" id="setAppMenuPointsPerUsd" class="input-st" value="10" min="1" max="1000" style="width:62px; padding:5px 7px; font-size:12px; margin-bottom:0; text-align:center;" onchange="saveAdminSettings()">
+                        <span style="font-size:11.5px; font-weight:800; white-space:nowrap;">ពិន្ទុ | 100P = $</span>
+                        <input type="number" id="setAppMenuRedeemPer100" class="input-st" value="1.00" min="0.1" step="0.1" style="width:66px; padding:5px 7px; font-size:12px; margin-bottom:0; text-align:center;" onchange="saveAdminSettings()">
+                    </div>
+                    <div>
+                        <input type="text" id="setAppMenuBranchesList" class="input-st" style="padding:8px 10px; font-size:12px; margin-bottom:0;" placeholder="🏢 បញ្ជីសាខាប្តូរលើ App (ឧ. SAMPOVPICH:សាខា១, DEMO:សាខា២)" onchange="saveAdminSettings()">
+                    </div>
                 </div>
             </div>
 
@@ -2743,6 +2798,24 @@
         if (document.getElementById('setPresetDiscountsList')) {
             document.getElementById('setPresetDiscountsList').value = sys.presetDiscountsList || 'Student:5%, VIP:10%, Promo:15%, Nham24:18%, Grab:22%';
         }
+        if (document.getElementById('setBusinessProfile')) {
+            document.getElementById('setBusinessProfile').value = sys.businessProfile || sys.appMenuStyle || 'auto';
+        }
+        if (document.getElementById('setCustomUnitsList')) {
+            document.getElementById('setCustomUnitsList').value = sys.customUnitsList || '';
+        }
+        if (document.getElementById('toggleAppMenuLoyalty')) {
+            document.getElementById('toggleAppMenuLoyalty').checked = sys.appMenuLoyaltyEnabled === true;
+        }
+        if (document.getElementById('setAppMenuPointsPerUsd')) {
+            document.getElementById('setAppMenuPointsPerUsd').value = sys.appMenuPointsPerUsd || 10;
+        }
+        if (document.getElementById('setAppMenuRedeemPer100')) {
+            document.getElementById('setAppMenuRedeemPer100').value = sys.appMenuRedeemPer100 || 1;
+        }
+        if (document.getElementById('setAppMenuBranchesList')) {
+            document.getElementById('setAppMenuBranchesList').value = sys.appMenuBranchesList || '';
+        }
         if (document.getElementById('setWarehousesList')) {
             document.getElementById('setWarehousesList').value = sys.warehousesList || 'ហាងគោល (Main), ឃ្លាំង BKK, ឃ្លាំង TK';
         }
@@ -2977,6 +3050,13 @@
         sys.expiryWarnDays = parseInt(document.getElementById('setExpiryWarnDays')?.value) || 30;
         sys.masterBranchesList = document.getElementById('setMasterBranchesList')?.value.trim() || BRANCH;
         sys.presetDiscountsList = document.getElementById('setPresetDiscountsList')?.value.trim() || 'Student:5%, VIP:10%, Promo:15%, Nham24:18%, Grab:22%';
+        sys.businessProfile = document.getElementById('setBusinessProfile')?.value || 'auto';
+        sys.appMenuStyle = sys.businessProfile;
+        sys.customUnitsList = (document.getElementById('setCustomUnitsList')?.value || '').trim();
+        sys.appMenuLoyaltyEnabled = document.getElementById('toggleAppMenuLoyalty')?.checked === true;
+        sys.appMenuPointsPerUsd = Math.max(1, parseInt(document.getElementById('setAppMenuPointsPerUsd')?.value) || 10);
+        sys.appMenuRedeemPer100 = Math.max(0.05, parseFloat(document.getElementById('setAppMenuRedeemPer100')?.value) || 1);
+        sys.appMenuBranchesList = (document.getElementById('setAppMenuBranchesList')?.value || '').trim();
         sys.warehousesList = document.getElementById('setWarehousesList')?.value.trim() || 'ហាងគោល (Main), ឃ្លាំង BKK, ឃ្លាំង TK';
         sys.modifierSizesList = document.getElementById('setModifierSizesList')?.value.trim() || 'ធម្មតា (S):0, Size M:0.50, Size L:1.00';
         sys.modifierToppingsList = document.getElementById('setModifierToppingsList')?.value.trim() || 'ថែមគុជ:0.50, ថែមគ្រីម:0.50, ថែមឈីស:0.75, Extra Shot:0.75';
@@ -3064,6 +3144,44 @@
     function copyMenuLink() { copyTextSafe(getPageUrl('menu.html')); showToast('Copied Menu Link!'); }
     function showMenuQR() { const url = getPageUrl('menu.html'); const win = window.open('', '_blank', 'width=450,height=550'); if(!win) return; win.document.write(`<body style="text-align:center;font-family:sans-serif;padding:20px;"><h2>Menu QR Code</h2><img src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(url)}"><br><br><p>${url}</p><button onclick="window.print()">Print</button></body>`); win.document.close(); }
     function goToMenu() { window.open(getPageUrl('menu.html'), '_blank'); }
+    function copyAppMenuLink() { copyTextSafe(getPageUrl('menu_app.html')); showToast('📋 Copied App Menu Pro Link!'); }
+    function showAppMenuQR() { const url = getPageUrl('menu_app.html'); const win = window.open('', '_blank', 'width=450,height=550'); if(!win) return; win.document.write(`<body style="text-align:center;font-family:sans-serif;padding:20px;"><h2>📱 App Menu Pro QR Code</h2><img src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(url)}"><br><br><p style="word-break:break-all;">${url}</p><button onclick="window.print()">Print</button></body>`); win.document.close(); }
+    function goToAppMenu() { window.open(getPageUrl('menu_app.html'), '_blank'); }
+
+    const ADMIN_DEFAULT_UNITS_BY_PROFILE = {
+        pharmacy: 'ប្រអប់, បន្ទះ, គ្រាប់, ដប, កំប៉ុង, បំពង់, កញ្ចប់, ស៊ីរ៉ាំង, ដើម, ឈុត, កេះ',
+        cafe: 'កែវ, ដប, កំប៉ុង, កញ្ចប់, ប្រអប់, ឈុត',
+        restaurant: 'ចាន, ឈុត, ឆ្នាំង, ចង្កាក់, កែវ, ដប, កំប៉ុង, គីឡូ, ខាំ, កេះ',
+        spicy_noodle: 'ចាន, ឈុត, ចង្កាក់, កែវ, ដប, កំប៉ុង, ថាស',
+        mart: 'កេះ, ឡូ, យួរ, ប្រអប់, កញ្ចប់, ដប, កំប៉ុង, បេ, គីឡូ, ឯកតា',
+        electronics: 'គ្រឿង, ប្រអប់, ឈុត, ខ្សែ, ដុំ, គូ, កេះ',
+        retail_figure: 'ប្រអប់, តួ, ឈុត, គូ, ដុំ, កញ្ចប់, ឯកតា',
+        service: 'ដង, ម៉ោង, ថ្ងៃ, ខែ, វគ្គ, កញ្ចប់, បន្ទប់'
+    };
+
+    function fillDefaultUnitsForSelectedProfile() {
+        const prof = document.getElementById('setBusinessProfile')?.value || 'auto';
+        const resolved = prof === 'auto'
+            ? (document.getElementById('pfPharmacyPro')?.checked ? 'pharmacy'
+                : (document.getElementById('pfSpicyNoodlePro')?.checked ? 'spicy_noodle'
+                : (document.getElementById('pfRestaurantPro')?.checked ? 'restaurant'
+                : (document.getElementById('toggleCafeAddons')?.checked ? 'cafe' : 'retail_figure'))))
+            : prof;
+        const inp = document.getElementById('setCustomUnitsList');
+        if (inp) inp.value = ADMIN_DEFAULT_UNITS_BY_PROFILE[resolved] || ADMIN_DEFAULT_UNITS_BY_PROFILE.retail_figure;
+        saveAdminSettings();
+        showToast('✨ បានបំពេញបញ្ជីខ្នាត/ឯកតាតាមប្រភេទហាងរួចរាល់!');
+    }
+
+    function onBusinessProfileChange() {
+        const prof = document.getElementById('setBusinessProfile')?.value || 'auto';
+        const inp = document.getElementById('setCustomUnitsList');
+        if (prof !== 'auto' && inp && ADMIN_DEFAULT_UNITS_BY_PROFILE[prof]) {
+            inp.value = ADMIN_DEFAULT_UNITS_BY_PROFILE[prof];
+        }
+        saveAdminSettings();
+        showToast('✅ បានប្តូរប្រភេទអាជីវកម្ម & បញ្ជីខ្នាត!');
+    }
 
     async function testOrderTelegramBot() {
         const token = document.getElementById('setOrderTelegramBotToken').value.trim(); const chatId = document.getElementById('setOrderTelegramChatId').value.trim();
@@ -4540,6 +4658,20 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
             const el = document.getElementById(id);
             if (el) el.checked = onSet.has(id);
         });
+        const presetToProfile = {
+            basic_retail: 'retail_figure', figure_online: 'retail_figure',
+            spicy_noodle: 'spicy_noodle', restaurant_pro: 'restaurant',
+            cafe_drink: 'cafe', pharmacy_ws: 'pharmacy',
+            mart_wholesale: 'mart', electronics: 'electronics',
+            importer: 'mart', gym_spa: 'service', rental: 'service'
+        };
+        const mappedProf = presetToProfile[presetKey] || 'auto';
+        const profSel = document.getElementById('setBusinessProfile');
+        if (profSel) profSel.value = mappedProf;
+        const unitInp = document.getElementById('setCustomUnitsList');
+        if (unitInp && ADMIN_DEFAULT_UNITS_BY_PROFILE[mappedProf]) {
+            unitInp.value = ADMIN_DEFAULT_UNITS_BY_PROFILE[mappedProf];
+        }
         refreshTab9UIState();
         saveAdminSettings();
         showToast(`✅ បានកំណត់កញ្ចប់ "${preset.label}" (បើក ${onSet.size} / ${ALL_PRO_CHECKBOX_IDS.length} មុខងារ)!`);
