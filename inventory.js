@@ -596,7 +596,8 @@ window.exportCSV = function() {
     
     window.inventory.forEach(p => {
         if(!p) return;
-        let id = `"${p.customId || p.id || ''}"`;
+        let rawIdStr = String(p.customId || p.id || '').replace(/"/g, '""');
+        let id = /^\d{11,}$/.test(rawIdStr) ? ('"=""' + rawIdStr + '"""') : ('"' + rawIdStr + '"');
         let name = `"${(p.name || '').replace(/"/g, '""')}"`;
         let cat = `"${(p.category || '').replace(/"/g, '""')}"`;
         let cost = showCost ? (parseFloat(p.cost) || 0) : 0;
@@ -636,15 +637,19 @@ window.importCSV = function(directEvent) {
 
             let addedCount = 0;
             let updatedCount = 0;
+            let sciNotationCount = 0;
             const syncedItems = [];
+            const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+            const safeBr = String(branchId || 'br1').replace(/[^a-zA-Z0-9_-]/g, '_');
 
             for(let i = 1; i < lines.length; i++) {
                 const cols = parseCSVLineSafe(lines[i].replace(/\r$/, ''));
                 if(!cols || cols.length < 5) continue;
 
                 const clean = (str) => str ? String(str).trim() : '';
-                
-                const customId = clean(cols[0]);
+                // Strip Excel formula wrapper ="8848012901142" if exported by SKM POS
+                let customId = clean(cols[0]).replace(/^="?|"?$/g, '').trim();
+                if (/^[0-9]+\.?[0-9]*E\+[0-9]+$/i.test(customId)) sciNotationCount++;
                 const name = clean(cols[1]);
                 if(!name) continue;
 
@@ -665,24 +670,29 @@ window.importCSV = function(directEvent) {
                     description: descClean
                 };
 
-                const existingIdx = window.inventory.findIndex(p => p && p.customId === customId && customId !== '');
+                // Match by BOTH customId AND name so shared pharmacy barcodes NEVER overwrite different items!
+                const existingIdx = window.inventory.findIndex(p => p &&
+                    String(p.name || '').trim().toLowerCase() === name.toLowerCase() &&
+                    (!customId || String(p.customId || '').trim().toLowerCase() === customId.toLowerCase())
+                );
                 if (existingIdx !== -1) {
                     newObj.id = window.inventory[existingIdx].id;
                     window.inventory[existingIdx] = { ...window.inventory[existingIdx], ...newObj };
                     syncedItems.push(window.inventory[existingIdx]);
                     updatedCount++;
                 } else {
-                    newObj.id = 'P_' + Date.now() + '_' + Math.random().toString(36).substr(2, 5);
+                    newObj.id = `P_${safeBr}_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`;
                     window.inventory.push(newObj);
                     syncedItems.push(newObj);
                     addedCount++;
                 }
             }
 
-            const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
             const branchKey = typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${branchId}_inv_pro`;
-            localStorage.setItem(branchKey, JSON.stringify(window.inventory));
+            const _safeSet = (window.SKM && window.SKM.safeSetItem) ? window.SKM.safeSetItem : (k, v) => localStorage.setItem(k, v);
+            _safeSet(branchKey, JSON.stringify(window.inventory));
 
+            let cloudErrors = 0;
             if (syncedItems.length > 0 && window.supabaseClient && navigator.onLine) {
                 try {
                     const nowIso = new Date().toISOString();
@@ -706,13 +716,19 @@ window.importCSV = function(directEvent) {
                     for (let k = 0; k < payload.length; k += 100) {
                         const chunk = payload.slice(k, k + 100);
                         const { error } = await window.supabaseClient.from('pos_products').upsert(chunk, { onConflict: 'id' });
-                        if (error) console.error("Supabase CSV Import Sync Error:", error);
+                        if (error) { cloudErrors++; console.error("Supabase CSV Import Sync Error:", error); }
                     }
                 } catch (err) {
+                    cloudErrors++;
                     console.error("Failed to sync imported CSV products to cloud:", err);
                 }
             }
-            
+            if (sciNotationCount > 0 && typeof window.showToast === 'function') {
+                window.showToast(`⚠️ ប្រយ័ត្ន៖ មាន ${sciNotationCount} មុខជាប់លេខ E+12 ពី Excel (បាកូដអាចខូច)!`, true);
+            }
+            if (cloudErrors > 0 && typeof window.showToast === 'function') {
+                window.showToast(`⚠️ Sync Cloud មានបញ្ហា (${cloudErrors} ជុំ) — សូមពិនិត្យអ៊ីនធឺណិត!`, true);
+            }
             if (typeof window.touchCloudSync === 'function') await window.touchCloudSync(); else if (typeof window.saveData === 'function') await window.saveData(window.userAccounts); 
             window.renderInventory();
             window.ksMsg(`Import រួចរាល់!<br>ទំនិញថ្មី: ${addedCount}<br>កែប្រែ: ${updatedCount}`, 'ជោគជ័យ');

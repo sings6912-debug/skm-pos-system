@@ -66,6 +66,266 @@ window.toggleBranchThemeSync = async function(enabled) {
     }
 };
 
+
+// ==========================================
+// 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
+// ==========================================
+window.SKM = window.SKM || {};
+window.SKM.version = '12.16';
+
+window.SKM.getBranchId = function() {
+    return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
+};
+
+// 🛡️ Safe localStorage write (auto-recovers from QuotaExceededError without crashing POS checkout!)
+window.SKM.safeSetItem = function(key, value) {
+    try {
+        localStorage.setItem(key, value);
+        return true;
+    } catch (err) {
+        console.warn('[SKM Storage] Quota warning on', key, '-> running auto-cleanup...');
+        try {
+            const toRemove = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith('skm_auto_backup_')) toRemove.push(k);
+            }
+            toRemove.forEach(k => localStorage.removeItem(k));
+            localStorage.setItem(key, value);
+            return true;
+        } catch (err2) {
+            try {
+                const br = window.SKM.getBranchId();
+                const histKey = `ks2_${br}_hist_pro`;
+                if (Array.isArray(window.historyLog) && window.historyLog.length > 200) {
+                    window.historyLog = window.historyLog.slice(0, 200);
+                    localStorage.setItem(histKey, JSON.stringify(window.historyLog));
+                }
+                localStorage.setItem(key, value);
+                return true;
+            } catch (err3) {
+                console.error('[SKM Storage] Failed to persist key:', key, err3);
+                if (typeof window.showToast === 'function') {
+                    window.showToast('⚠️ ទំហំផ្ទុកក្នុង Browser ជិតពេញ — សូម Backup និងសម្អាតទិន្នន័យចាស់!', true);
+                }
+                return false;
+            }
+        }
+    }
+};
+window.skmSafeSetItem = window.SKM.safeSetItem;
+
+// 💾 Lightweight IndexedDB Store (50MB–1GB+ capacity for Daily Auto-Backups)
+window.SKM.idb = (function() {
+    const DB_NAME = 'SKM_POS_STORAGE';
+    const STORE = 'kv_store';
+    function openDb() {
+        return new Promise((resolve, reject) => {
+            if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = () => {
+                if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+    return {
+        async set(key, val) {
+            const db = await openDb();
+            return new Promise((res, rej) => {
+                const tx = db.transaction(STORE, 'readwrite');
+                tx.objectStore(STORE).put(val, key);
+                tx.oncomplete = () => res(true);
+                tx.onerror = () => rej(tx.error);
+            });
+        },
+        async get(key) {
+            const db = await openDb();
+            return new Promise((res, rej) => {
+                const tx = db.transaction(STORE, 'readonly');
+                const r = tx.objectStore(STORE).get(key);
+                r.onsuccess = () => res(r.result);
+                r.onerror = () => rej(r.error);
+            });
+        },
+        async keys() {
+            const db = await openDb();
+            return new Promise((res, rej) => {
+                const tx = db.transaction(STORE, 'readonly');
+                const r = tx.objectStore(STORE).getAllKeys();
+                r.onsuccess = () => res(r.result || []);
+                r.onerror = () => rej(r.error);
+            });
+        },
+        async del(key) {
+            const db = await openDb();
+            return new Promise((res, rej) => {
+                const tx = db.transaction(STORE, 'readwrite');
+                tx.objectStore(STORE).delete(key);
+                tx.oncomplete = () => res(true);
+                tx.onerror = () => rej(tx.error);
+            });
+        }
+    };
+})();
+
+// ⚡ Smart Conditional Pro-Plugin Lazy Loader (Loads ONLY plugins turned ON for this branch!)
+window.SKM._loadedPlugins = window.SKM._loadedPlugins || {};
+window.SKM.loadActiveProPlugins = function() {
+    const sys = window.sysSettings || {};
+    const pf = (sys.proFeatures && typeof sys.proFeatures === 'object') ? sys.proFeatures : {};
+
+    const specs = [
+        { id: 'skm-dinein-table-tabs', src: 'pos_dinein_table_tabs.js?v=12.8', on: Boolean(pf.restaurantPro || pf.spicyNoodlePro || pf.kitchenAutoPrint || sys.toggleTableFeature) },
+        { id: 'skm-spicy-noodle-pro',  src: 'pos_spicy_noodle_pro.js?v=12.8',  on: Boolean(pf.spicyNoodlePro) },
+        { id: 'skm-pharmacy-pro',      src: 'pos_pharmacy_pro.js',             on: Boolean(pf.pharmacyPro) },
+        { id: 'skm-mobile-speed-suite',src: 'pos_mobile_speed_suite.js?v=12.12', on: Boolean(pf.mobileSpeedSuite) },
+        { id: 'skm-web-bt-printer',    src: 'pos_web_bluetooth_printer.js',    on: Boolean(pf.webBluetoothPrinter || sys.silentPrintMode === 'web_bluetooth') },
+        { id: 'skm-anti-fraud-audit',  src: 'anti_fraud_audit.js',             on: Boolean(pf.antiFraudAudit || pf.antiFraudTelegram) },
+        { id: 'skm-expiry-imei-pro',   src: 'expiry_imei_pro.js',              on: Boolean(pf.expiryAlert || pf.serialImei || sys.expiry) }
+    ];
+
+    specs.forEach(sp => {
+        if (!sp.on) return;
+        if (window.SKM._loadedPlugins[sp.id] || document.getElementById(sp.id)) return;
+        window.SKM._loadedPlugins[sp.id] = 'loading';
+        const sc = document.createElement('script');
+        sc.id = sp.id;
+        sc.src = sp.src;
+        sc.async = false;
+        sc.onload = () => {
+            window.SKM._loadedPlugins[sp.id] = 'loaded';
+            if (typeof window.syncAdvancedPosButtons === 'function') {
+                try { window.syncAdvancedPosButtons(); } catch(_) {}
+            }
+        };
+        sc.onerror = () => { delete window.SKM._loadedPlugins[sp.id]; };
+        (document.body || document.head).appendChild(sc);
+    });
+};
+window.skmLoadActiveProPlugins = window.SKM.loadActiveProPlugins;
+
+// 🔄 Persistent Atomic Checkout Queue (Prevents lost orders & half-deducted stock on network drops)
+window.SKM.getOrderQueueKey = function() {
+    return `ks2_${window.SKM.getBranchId()}_pending_order_queue`;
+};
+
+window.SKM.readPendingOrderQueue = function() {
+    try {
+        const arr = JSON.parse(localStorage.getItem(window.SKM.getOrderQueueKey()) || '[]');
+        return Array.isArray(arr) ? arr : [];
+    } catch(e) { return []; }
+};
+
+window.SKM.writePendingOrderQueue = function(arr) {
+    window.SKM.safeSetItem(window.SKM.getOrderQueueKey(), JSON.stringify(arr || []));
+};
+
+window.SKM.enqueuePendingOrder = function(entry) {
+    if (!entry || !entry.order || !entry.order.id) return;
+    const q = window.SKM.readPendingOrderQueue();
+    if (!q.some(x => x && x.order && x.order.id === entry.order.id)) {
+        q.push(entry);
+        window.SKM.writePendingOrderQueue(q);
+    }
+};
+
+window.SKM._flushingQueue = false;
+window.SKM.flushPendingOrderQueue = async function() {
+    if (window.SKM._flushingQueue || !window.supabaseClient || !navigator.onLine) return { synced: 0, remaining: window.SKM.readPendingOrderQueue().length };
+    const queue = window.SKM.readPendingOrderQueue();
+    if (!queue.length) return { synced: 0, remaining: 0 };
+
+    window.SKM._flushingQueue = true;
+    let syncedCount = 0;
+    const remaining = [];
+
+    try {
+        for (let idx = 0; idx < queue.length; idx++) {
+            const job = queue[idx];
+            if (!job || !job.order || !job.order.id) continue;
+            const bId = job.order.branch_id || window.SKM.getBranchId();
+            const deducts = Array.isArray(job.stockDeductions) ? job.stockDeductions : [];
+            let jobOk = false;
+
+            try {
+                // Path A: Atomic PostgreSQL RPC (order insert + stock deduction inside 1 DB transaction!)
+                if (window.SKM._atomicRpcAvailable !== false) {
+                    const { error: rpcErr } = await window.supabaseClient.rpc('create_order_and_deduct_stock', {
+                        p_order: job.order,
+                        p_deductions: deducts,
+                        p_skip_stock: Boolean(job.skipStock)
+                    });
+                    if (!rpcErr) {
+                        jobOk = true;
+                    } else {
+                        const errMsg = String(rpcErr.message || rpcErr.code || '');
+                        if (rpcErr.code === '42883' || rpcErr.code === 'PGRST202' || /does not exist|Could not find the function/i.test(errMsg)) {
+                            window.SKM._atomicRpcAvailable = false;
+                        } else {
+                            throw rpcErr;
+                        }
+                    }
+                }
+
+                // Path B: Safe Idempotent Fallback (upsert pos_orders + deduct_stock_safely)
+                if (!jobOk) {
+                    const { error: ordErr } = await window.supabaseClient
+                        .from('pos_orders')
+                        .upsert([job.order], { onConflict: 'id' });
+                    if (ordErr) throw ordErr;
+
+                    if (!job.skipStock && !job.stockDone && deducts.length > 0) {
+                        for (const sd of deducts) {
+                            const deductQty = parseInt(sd.qty, 10) || 1;
+                            const { error: stockErr } = await window.supabaseClient.rpc('deduct_stock_safely', {
+                                p_product_id: sd.id,
+                                p_branch_id: bId,
+                                deduct_qty: deductQty
+                            });
+                            if (stockErr) {
+                                const localProd = (window.inventory || []).find(p => p && String(p.id) === String(sd.id));
+                                if (localProd) {
+                                    await window.supabaseClient.from('pos_products')
+                                        .update({ qty: Math.max(0, parseFloat(localProd.qty) || 0), updated_at: new Date().toISOString() })
+                                        .eq('id', String(localProd.id))
+                                        .eq('branch_id', bId);
+                                }
+                            }
+                        }
+                        job.stockDone = true;
+                    }
+                    jobOk = true;
+                }
+            } catch (err) {
+                console.warn('[SKM Queue] Retry scheduled for order', job.order.id, err?.message || err);
+            }
+
+            if (jobOk) syncedCount++;
+            else remaining.push(job);
+        }
+
+        window.SKM.writePendingOrderQueue(remaining);
+        if (syncedCount > 0 && typeof window.touchCloudSync === 'function') {
+            await window.touchCloudSync();
+        }
+    } finally {
+        window.SKM._flushingQueue = false;
+    }
+    return { synced: syncedCount, remaining: remaining.length };
+};
+window.flushPendingOrderQueue = window.SKM.flushPendingOrderQueue;
+
+window.addEventListener('online', () => {
+    setTimeout(async () => {
+        const res = await window.SKM.flushPendingOrderQueue();
+        if (res.synced > 0 && typeof window.showToast === 'function') {
+            window.showToast(`☁️ បាន Sync វិក្កយបត្រ Offline ចំនួន ${res.synced} សន្លឹកឡើង Cloud ជោគជ័យ!`);
+        }
+    }, 1200);
+});
+
 try {
     const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
     const sysKey = `ks2_${branchId}_sys_settings`;
@@ -76,6 +336,8 @@ try {
 } catch(e) {
     console.warn("Early sysSettings load skipped.");
 }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => window.SKM.loadActiveProPlugins());
+else window.SKM.loadActiveProPlugins();
 
 // ==========================================
 // 👑 ALL-IN-ONE LUXURY THEME LOADER FOR POS (Root File: all_luxury_themes.js)
@@ -1872,10 +2134,10 @@ window.setSyncStatus = function(status, text) {
 // ⚡ Ultra-Low-Egress Sync Trigger (~60 bytes): Updates branch_store.updated_at after table writes
 window.touchCloudSync = async function(renderAllCallback) {
     const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
-    if (window.inventory) localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
-    if (window.invoices) localStorage.setItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
-    if (window.expenses) localStorage.setItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
-    if (window.customers) localStorage.setItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
+    if (window.inventory) window.SKM.safeSetItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
+    if (window.invoices) window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
+    if (window.expenses) window.SKM.safeSetItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
+    if (window.customers) window.SKM.safeSetItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
 
     if (window.supabaseClient && navigator.onLine) {
         try {
@@ -1907,6 +2169,10 @@ window.manualCloudSync = async function(isAuto = false) {
     if (!isAuto) window.setSyncStatus('syncing');
 
     try {
+        // Flush any locally queued offline/failed checkout orders BEFORE pulling from Cloud
+        if (window.SKM && typeof window.SKM.flushPendingOrderQueue === 'function') {
+            await window.SKM.flushPendingOrderQueue();
+        }
         const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
         let hasChanges = false;
         let localLastUpdate = parseInt(localStorage.getItem(`ks2_${branchId}_last_update`)) || 0;
@@ -2022,6 +2288,7 @@ window.manualCloudSync = async function(isAuto = false) {
                 if(typeof window.applySidebarLogoSettings === 'function') window.applySidebarLogoSettings();
                 if(typeof window.loadTableSettingsForPOS === 'function') window.loadTableSettingsForPOS();
                 // POS Theme is strictly local per device (not overwritten by Cloud Sync)
+                if(window.SKM && typeof window.SKM.loadActiveProPlugins === 'function') window.SKM.loadActiveProPlugins();
                 if(typeof window.loadSettingsToUI === 'function') window.loadSettingsToUI();
                 if(typeof window.applyPermissions === 'function') window.applyPermissions();
                 if(typeof window.renderUsersList === 'function') window.renderUsersList();
@@ -2035,7 +2302,7 @@ window.manualCloudSync = async function(isAuto = false) {
                 let deletedCust = JSON.parse(localStorage.getItem('deleted_customers_tracker')) || [];
                 let mappedCust = custData.map(c => ({ id: c.id, name: c.name, phone: c.phone }));
                 window.customers = mappedCust.filter(c => !deletedCust.includes(String(c.id)));
-                localStorage.setItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
+                window.SKM.safeSetItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
                 hasChanges = true;
             }
 
@@ -2045,7 +2312,7 @@ window.manualCloudSync = async function(isAuto = false) {
                 let deletedExp = JSON.parse(localStorage.getItem('deleted_expenses_tracker')) || [];
                 let mappedExp = expData.map(e => ({ id: e.id, category: e.category, amount: e.amount, note: e.note, timestamp: e.timestamp, date: e.date }));
                 window.expenses = mappedExp.filter(e => !deletedExp.includes(String(e.id)));
-                localStorage.setItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
+                window.SKM.safeSetItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
                 hasChanges = true;
             }
 
@@ -2078,7 +2345,7 @@ window.manualCloudSync = async function(isAuto = false) {
                     description: p.description || p.desc || ''
                 }));
                 window.inventory = formattedProducts.filter(p => !deletedProd.includes(String(p.id)));
-                localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
+                window.SKM.safeSetItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
                 hasChanges = true;
             }
 
@@ -2115,7 +2382,7 @@ window.manualCloudSync = async function(isAuto = false) {
 
                 window.invoices = window.invoices.filter(i => !deletedInv.includes(String(i.id || i.invoiceNo).trim().toLowerCase()));
                 window.invoices.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-                localStorage.setItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
+                window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
                 hasChanges = true;
             }
             
@@ -2152,10 +2419,10 @@ window.saveData = async function(userAccountsRef, renderAllCallback) {
         localStorage.setItem(window.getBranchKey('auth_users_pro'), JSON.stringify(userAccountsRef));
     }
     
-    if (window.inventory) localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
-    if (window.invoices) localStorage.setItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
-    if (window.expenses) localStorage.setItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
-    if (window.customers) localStorage.setItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
+    if (window.inventory) window.SKM.safeSetItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
+    if (window.invoices) window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
+    if (window.expenses) window.SKM.safeSetItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
+    if (window.customers) window.SKM.safeSetItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
 
     if (!window.sysSettings) window.sysSettings = {};
     if (window.customPosScripts && Array.isArray(window.customPosScripts)) {
@@ -2323,6 +2590,7 @@ window.loadDataFromSupabase = async function(userAccountsRef) {
             if (typeof window.applySidebarLogoSettings === 'function') window.applySidebarLogoSettings();
             if (typeof window.loadTableSettingsForPOS === 'function') window.loadTableSettingsForPOS();
 
+            if (window.SKM && typeof window.SKM.loadActiveProPlugins === "function") window.SKM.loadActiveProPlugins();
             console.log("✅ Successfully loaded and mapped normalized data from Supabase!");
         }
     } catch (err) {
@@ -3606,41 +3874,52 @@ window.toggleLowStockSection = function() {
     }
 };
 
-window.runSmartDatabaseMaintenance = function() {
+window.runSmartDatabaseMaintenance = async function() {
     try {
+        // 1. Auto-purge legacy bloated skm_auto_backup_* keys from 5MB localStorage
+        const legacyKeys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('skm_auto_backup_')) legacyKeys.push(k);
+        }
+        legacyKeys.forEach(k => localStorage.removeItem(k));
+
+        // 2. Store daily auto-backup safely in IndexedDB (keeps last 7 days, 0 localStorage bloat!)
+        const br = window.SKM.getBranchId();
         const today = new Date().toISOString().split('T')[0];
-        const lastBackup = localStorage.getItem('skm_last_auto_backup_date');
-        
-        if (lastBackup !== today) {
+        const lastKey = `skm_${br}_last_idb_backup_date`;
+        if (localStorage.getItem(lastKey) !== today && window.SKM && window.SKM.idb) {
             const backupData = {
+                branchId: br,
                 inventory: window.inventory || [],
                 invoices: window.invoices || [],
                 customers: window.customers || [],
                 expenses: window.expenses || [],
-                historyLog: window.historyLog || [],
+                historyLog: (window.historyLog || []).slice(0, 300),
                 date: today
             };
-            localStorage.setItem(`skm_auto_backup_${today}`, JSON.stringify(backupData));
-            localStorage.setItem('skm_last_auto_backup_date', today);
-            
-            for (let i = 0; i < localStorage.length; i++) {
-                const key = localStorage.key(i);
-                if (key && key.startsWith('skm_auto_backup_')) {
-                    const bDateStr = key.replace('skm_auto_backup_', '');
-                    const bDate = new Date(bDateStr);
-                    const now = new Date();
-                    const diffDays = Math.ceil((now - bDate) / (1000 * 60 * 60 * 24));
-                    if (diffDays > 7) localStorage.removeItem(key);
+            await window.SKM.idb.set(`backup_${br}_${today}`, backupData);
+            localStorage.setItem(lastKey, today);
+
+            const allKeys = await window.SKM.idb.keys();
+            const now = Date.now();
+            for (const k of allKeys) {
+                if (typeof k === 'string' && k.startsWith(`backup_${br}_`)) {
+                    const dStr = k.slice(`backup_${br}_`.length);
+                    const ts = Date.parse(dStr);
+                    if (ts && ((now - ts) / 86400000) > 7) {
+                        await window.SKM.idb.del(k);
+                    }
                 }
             }
-            console.log("✅ Daily Auto-Backup Completed.");
+            console.log("✅ Daily IndexedDB Auto-Backup Completed (0 localStorage used).");
         }
 
         if (window.invoices && window.invoices.length > 3000) {
             if (window.currentRole === 'admin') {
                 setTimeout(() => {
                     const lang = localStorage.getItem('app_lang') || 'km';
-                    const msg = lang === 'en' ? "⚠️ Database is getting large (>3000 invoices). Please go to Settings > Backup & Restore to Archive old data and speed up the system." : "⚠️ ទិន្នន័យវិក្កយបត្រកើនឡើងដល់ជាង ៣០០០ កំណត់ត្រាហើយ! សូមចូលទៅកាន់ផ្ទាំង Settings > Backup & Restore ដើម្បី Archive (សម្អាត) ទិន្នន័យចាស់ៗចេញ ដើម្បីឱ្យប្រព័ន្ធដើរលឿន។";
+                    const msg = lang === 'en' ? "⚠️ Database is getting large (>3000 invoices). Please go to About > Backup & Restore to Archive old data and speed up the system." : "⚠️ ទិន្នន័យវិក្កយបត្រកើនឡើងដល់ជាង ៣០០០ កំណត់ត្រាហើយ! សូមចូលទៅកាន់ផ្ទាំង អំពីប្រព័ន្ធ > Backup ដើម្បីរក្សាទុកទិន្នន័យចាស់ៗ។";
                     if(typeof window.ksMsg === 'function') window.ksMsg(msg, "ប្រព័ន្ធជូនដំណឹង (Database Alert)");
                 }, 5000);
             }
@@ -3955,7 +4234,7 @@ window.realtimeCloudDeduct = async function(soldItems, invoiceId = null) {
             }
         }
         
-        localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
+        window.SKM.safeSetItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
         if (typeof window.renderInventory === 'function') window.renderInventory();
         if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
         

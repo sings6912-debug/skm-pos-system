@@ -209,6 +209,118 @@ window.setPOSView = function(mode, skipRender = false) {
     if (!skipRender) window.renderPOSProducts();
 };
 
+window._posRenderedItems = [];
+window._posRenderedCount = 0;
+window._POS_PAGE_SIZE = 60;
+
+window.getPosCartQtyMap = function() {
+    const map = Object.create(null);
+    (window.cart || []).forEach(c => {
+        if (!c) return;
+        const q = parseInt(c.cartQty) || 0;
+        const k1 = String(c.id);
+        map[k1] = (map[k1] || 0) + q;
+        if (c.isSpicyBowl && c.baseProdId) {
+            const k2 = String(c.baseProdId);
+            map[k2] = (map[k2] || 0) + q;
+        }
+    });
+    return map;
+};
+
+// ⚡ O(1) Fast Cart Badge Sync (Updates ONLY badge numbers without destroying/rebuilding 645+ product cards!)
+window.syncPosCartBadgesOnly = function() {
+    if (window.currentPOSView !== 'grid') return;
+    const container = document.getElementById('posProductGridContainer');
+    if (!container) return;
+    const qtyMap = window.getPosCartQtyMap();
+    const btns = container.querySelectorAll('.pos-add-btn[data-prod-id]');
+    btns.forEach(btn => {
+        const pid = btn.getAttribute('data-prod-id');
+        const q = qtyMap[pid] || 0;
+        if (q > 0) {
+            if (btn.textContent !== String(q)) btn.textContent = String(q);
+            if (!btn.classList.contains('added')) { btn.classList.add('added'); btn.classList.remove('empty'); }
+        } else {
+            if (btn.textContent !== '+') btn.textContent = '+';
+            if (!btn.classList.contains('empty')) { btn.classList.add('empty'); btn.classList.remove('added'); }
+        }
+    });
+};
+
+window._buildPosGridCardHtml = function(p, qtyMap, d, _isUnlFood) {
+    let pQty = parseFloat(p.qty) || 0;
+    let isUnlP = _isUnlFood(p);
+    let stockBadge = '';
+    if (isUnlP) stockBadge = '';
+    else if (pQty <= 0) stockBadge = `<div class="badge-cat" style="background: var(--danger); color: #fff; top: 8px; right: auto; left: 8px; padding: 3px 6px; font-size: 11px; border-radius: 4px;">${d.lblOutStock || '❌ អស់ស្តុក'}</div>`;
+    else stockBadge = `<div class="badge-cat" style="background: ${pQty<=5?'var(--warning)':'var(--primary)'}; color: ${pQty<=5?'#000':'#fff'}; top: 8px; right: auto; left: 8px; padding: 3px 6px; font-size: 11px; border-radius: 4px;">${d.lblStockLeft || '📦 សល់:'} ${pQty}</div>`;
+
+    let safeCondition = window.escapeHTML(p.condition);
+    let conditionBadge = (window.sysSettings && window.sysSettings.condition && p.condition) ? `<div class="badge-cat" style="background: #38bdf8; color: #fff; top: 8px; right: 8px; padding: 3px 6px; font-size: 10px; border-radius: 4px;">${safeCondition}</div>` : '';
+    let expiryBadge = (window.sysSettings && window.sysSettings.expiry && p.expiry) ? `<div style="font-size:10px; color:var(--warning); margin-top:2px;">📅 ផុតកំណត់: ${new Date(p.expiry).toLocaleDateString('km-KH')}</div>` : '';
+
+    let pidStr = String(p.id);
+    let qtyInCart = qtyMap[pidStr] || 0;
+    let btnHtml = qtyInCart > 0
+        ? `<div class="pos-add-btn added" data-prod-id="${window.escapeHTML(pidStr)}">${qtyInCart}</div>`
+        : `<div class="pos-add-btn empty" data-prod-id="${window.escapeHTML(pidStr)}">+</div>`;
+    let rielHtml = (parseFloat(p.riel)||0) > 0 ? `<span style="font-size:var(--fs-11); color:var(--text-muted); font-weight:normal;">| ${parseFloat(p.riel).toLocaleString()} ៛</span>` : '';
+    let itemOpacity = (!isUnlP && pQty <= 0) ? 'opacity: 0.6; filter: grayscale(50%);' : '';
+    let safeName = window.escapeHTML(p.name);
+
+    return `<div class="pos-item" data-prod-id="${window.escapeHTML(pidStr)}" style="${itemOpacity}" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')"><div class="pos-item-img-container">${stockBadge}${conditionBadge}<img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img'}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img';">${btnHtml}</div><div class="pos-item-details"><div class="pos-item-price">${window.fMoney(p.price)} ${rielHtml}</div><div class="pos-item-name" title="${safeName}">${safeName}</div>${expiryBadge}</div></div>`;
+};
+
+window.loadMorePOSProducts = function() {
+    const items = window._posRenderedItems || [];
+    if (window._posRenderedCount >= items.length) return;
+    const container = document.getElementById('posProductGridContainer');
+    if (!container) return;
+    const d = getPosI18n();
+    const _isUnlFood = (item) => typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(item);
+    const qtyMap = window.getPosCartQtyMap();
+
+    const start = window._posRenderedCount;
+    const nextBatch = items.slice(start, start + window._POS_PAGE_SIZE);
+    window._posRenderedCount += nextBatch.length;
+
+    if (window.currentPOSView === 'grid') {
+        const gridEl = container.querySelector('.pos-products');
+        if (gridEl) {
+            const fragHtml = nextBatch.map(p => window._buildPosGridCardHtml(p, qtyMap, d, _isUnlFood)).join('');
+            gridEl.insertAdjacentHTML('beforeend', fragHtml);
+        }
+    } else {
+        const tbody = container.querySelector('#mainPOSTable tbody');
+        if (tbody) {
+            const rowsHtml = nextBatch.map(p => {
+                let pQty = parseFloat(p.qty) || 0;
+                let isUnlP = _isUnlFood(p);
+                let stockText = isUnlP ? `<span style="color:var(--success); font-weight:bold;">🍳 ∞ ម្ហូប</span>` : (pQty <= 0 ? `<span style="color:var(--danger); font-weight:bold;">អស់ស្តុក</span>` : `<span style="color:${pQty<=5?'var(--warning)':'var(--success)'}">${pQty}</span> ${window.escapeHTML(p.unit)||''}`);
+                let rielHtml = (parseFloat(p.riel)||0) > 0 ? `<br><span style="font-size:var(--fs-11); color:var(--text-muted);">${parseFloat(p.riel).toLocaleString()} ៛</span>` : '';
+                let itemOpacity = (!isUnlP && pQty <= 0) ? 'opacity: 0.6;' : '';
+                let safeCondition = window.escapeHTML(p.condition);
+                let conditionBadge = (window.sysSettings && window.sysSettings.condition && p.condition) ? `<span style="font-size:10px; background:#38bdf8; color:#fff; padding:2px 4px; border-radius:4px; margin-left:4px;">${safeCondition}</span>` : '';
+                let expiryDisplay = (window.sysSettings && window.sysSettings.expiry && p.expiry) ? `<br><span style="color:var(--warning); font-size:10px;">📅 ផុតកំណត់: ${new Date(p.expiry).toLocaleDateString('km-KH')}</span>` : '';
+                let safeName = window.escapeHTML(p.name);
+                return `<tr data-id="${p.id}" style="${itemOpacity}"><td style="text-align:center; padding: 5px;"><img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width:45px; height:45px; object-fit:cover; border-radius:6px; border:1px solid var(--border);"></td><td data-sort="${String(p.name).replace(/"/g, '&quot;')}" style="padding: 5px 10px;"><div style="font-weight:bold; color:var(--text-main); margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName} ${conditionBadge}</div><div style="font-size:var(--fs-11); color:var(--text-muted);">ស្តុក: ${stockText} ${expiryDisplay}</div></td><td data-sort="${p.price}" style="text-align:right; font-weight:bold; color:var(--success); padding: 5px 10px;">${window.fMoney(p.price)}${rielHtml}</td><td style="text-align:center; padding: 5px;"><button class="btn btn-primary" style="padding: 6px 12px; font-size:var(--fs-12);" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')">${d.btnAddShort || '➕ បន្ថែម'}</button></td></tr>`;
+            }).join('');
+            tbody.insertAdjacentHTML('beforeend', rowsHtml);
+        }
+    }
+
+    const moreWrap = document.getElementById('posLoadMoreWrap');
+    if (moreWrap) {
+        const left = items.length - window._posRenderedCount;
+        if (left <= 0) moreWrap.remove();
+        else {
+            const btn = moreWrap.querySelector('button');
+            if (btn) btn.textContent = `⬇️ បង្ហាញបន្ថែម (${window._posRenderedCount} / ${items.length} មុខ)`;
+        }
+    }
+};
+
 window.renderPOSProducts = function() {
     const container = document.getElementById('posProductGridContainer'); 
     if(!container) return;
@@ -233,44 +345,29 @@ window.renderPOSProducts = function() {
             return String(b.id || '').localeCompare(String(a.id || '')); 
         });
 
+        window._posRenderedItems = availableItems;
+        window._posRenderedCount = 0;
+
         if (availableItems.length === 0) { 
             container.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 40px; background: rgba(0,0,0,0.05); border-radius: 8px;">${d.noPosItems || 'មិនមានទំនិញទេ'}</div>`; 
             return; 
         }
-        
+
+        const firstBatch = availableItems.slice(0, window._POS_PAGE_SIZE);
+        window._posRenderedCount = firstBatch.length;
+        const qtyMap = window.getPosCartQtyMap();
+        const remainingCount = availableItems.length - window._posRenderedCount;
+        const loadMoreHtml = remainingCount > 0
+            ? `<div id="posLoadMoreWrap" style="text-align:center; padding:14px 0 8px;"><button type="button" class="btn btn-outline" style="padding:8px 20px; font-size:13px; border-color:var(--primary); color:var(--primary);" onclick="window.loadMorePOSProducts()">⬇️ បង្ហាញបន្ថែម (${window._posRenderedCount} / ${availableItems.length} មុខ)</button></div>`
+            : '';
+
         if (window.currentPOSView === 'grid') {
-            let finalHtml = `<div class="pos-products">`;
-            availableItems.forEach(p => { 
-                if(!p) return;
-                let pQty = parseFloat(p.qty) || 0; 
-                let isUnlP = _isUnlFood(p);
-                let stockBadge = '';
-                if (isUnlP) stockBadge = '';
-                else if (pQty <= 0) stockBadge = `<div class="badge-cat" style="background: var(--danger); color: #fff; top: 8px; right: auto; left: 8px; padding: 3px 6px; font-size: 11px; border-radius: 4px;">${d.lblOutStock || '❌ អស់ស្តុក'}</div>`;
-                else stockBadge = `<div class="badge-cat" style="background: ${pQty<=5?'var(--warning)':'var(--primary)'}; color: ${pQty<=5?'#000':'#fff'}; top: 8px; right: auto; left: 8px; padding: 3px 6px; font-size: 11px; border-radius: 4px;">${d.lblStockLeft || '📦 សល់:'} ${pQty}</div>`;
-
-                let safeCondition = window.escapeHTML(p.condition);
-                let conditionBadge = (window.sysSettings && window.sysSettings.condition && p.condition) ? `<div class="badge-cat" style="background: #38bdf8; color: #fff; top: 8px; right: 8px; padding: 3px 6px; font-size: 10px; border-radius: 4px;">${safeCondition}</div>` : '';
-                let expiryBadge = (window.sysSettings && window.sysSettings.expiry && p.expiry) ? `<div style="font-size:10px; color:var(--warning); margin-top:2px;">📅 ផុតកំណត់: ${new Date(p.expiry).toLocaleDateString('km-KH')}</div>` : '';
-
-                let qtyInCart = (window.cart || []).reduce((sum, c) => {
-                    if (!c) return sum;
-                    const matchDirect = String(c.id) === String(p.id);
-                    const matchSplit = Boolean(c.isSpicyBowl && c.baseProdId && String(c.baseProdId) === String(p.id));
-                    return (matchDirect || matchSplit) ? (sum + (parseInt(c.cartQty) || 0)) : sum;
-                }, 0);
-                let btnHtml = qtyInCart > 0 ? `<div class="pos-add-btn added">${qtyInCart}</div>` : `<div class="pos-add-btn empty">+</div>`;
-                let rielHtml = (parseFloat(p.riel)||0) > 0 ? `<span style="font-size:var(--fs-11); color:var(--text-muted); font-weight:normal;">| ${parseFloat(p.riel).toLocaleString()} ៛</span>` : '';
-                let itemOpacity = (!isUnlP && pQty <= 0) ? 'opacity: 0.6; filter: grayscale(50%);' : '';
-                
-                let safeName = window.escapeHTML(p.name);
-                finalHtml += `<div class="pos-item" style="${itemOpacity}" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')"><div class="pos-item-img-container">${stockBadge}${conditionBadge}<img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img'}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img';">${btnHtml}</div><div class="pos-item-details"><div class="pos-item-price">${window.fMoney(p.price)} ${rielHtml}</div><div class="pos-item-name" title="${safeName}">${safeName}</div>${expiryBadge}</div></div>`; 
-            });
-            container.innerHTML = finalHtml + `</div>`;
+            const cardsHtml = firstBatch.map(p => window._buildPosGridCardHtml(p, qtyMap, d, _isUnlFood)).join('');
+            container.innerHTML = `<div class="pos-products">${cardsHtml}</div>${loadMoreHtml}`;
         } else {
             let tableHTML = `<div class="table-responsive" style="height: 100%;"><table id="mainPOSTable" style="font-size: var(--fs-13); width: 100%;"><thead><tr class="header-row"><th style="width: 60px; text-align:center;">${d.thImg || 'រូបភាព'}</th><th onclick="if(window.sortTable) window.sortTable('mainPOSTable', 1)">${d.thProdName || 'ឈ្មោះទំនិញ'} <span>⬍</span></th><th style="width: 120px; text-align:right;" onclick="if(window.sortTable) window.sortTable('mainPOSTable', 2, 'number')">${d.thPrice || 'តម្លៃលក់'} <span>⬍</span></th><th style="width: 90px; text-align:center;">${d.thAction || 'សកម្មភាព'}</th></tr><tr class="filter-row"><th></th><th><input type="text" class="col-filter" onkeyup="if(window.filterTable) window.filterTable('mainPOSTable')" placeholder="ស្វែងរកឈ្មោះ..."></th><th><input type="text" class="col-filter" onkeyup="if(window.filterTable) window.filterTable('mainPOSTable')" placeholder="ស្វែងរកតម្លៃ..."></th><th></th></tr></thead><tbody>`;
             
-            availableItems.forEach(p => {
+            firstBatch.forEach(p => {
                 if(!p) return;
                 let pQty = parseFloat(p.qty) || 0;
                 let isUnlP = _isUnlFood(p);
@@ -284,7 +381,19 @@ window.renderPOSProducts = function() {
 
                 tableHTML += `<tr data-id="${p.id}" style="${itemOpacity}"><td style="text-align:center; padding: 5px;"><img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width:45px; height:45px; object-fit:cover; border-radius:6px; border:1px solid var(--border);"></td><td data-sort="${String(p.name).replace(/"/g, '&quot;')}" style="padding: 5px 10px;"><div style="font-weight:bold; color:var(--text-main); margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName} ${conditionBadge}</div><div style="font-size:var(--fs-11); color:var(--text-muted);">ស្តុក: ${stockText} ${expiryDisplay}</div></td><td data-sort="${p.price}" style="text-align:right; font-weight:bold; color:var(--success); padding: 5px 10px;">${window.fMoney(p.price)}${rielHtml}</td><td style="text-align:center; padding: 5px;"><button class="btn btn-primary" style="padding: 6px 12px; font-size:var(--fs-12);" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')">${d.btnAddShort || '➕ បន្ថែម'}</button></td></tr>`;
             });
-            container.innerHTML = tableHTML + `</tbody></table></div>`;
+            container.innerHTML = tableHTML + `</tbody></table>${loadMoreHtml}</div>`;
+        }
+
+        // Bind infinite auto-scroll once on #posProductGridContainer
+        if (!container.__skmScrollBound) {
+            container.__skmScrollBound = true;
+            container.addEventListener('scroll', () => {
+                if (window._posRenderedCount < (window._posRenderedItems || []).length) {
+                    if (container.scrollTop + container.clientHeight >= container.scrollHeight - 260) {
+                        window.loadMorePOSProducts();
+                    }
+                }
+            }, { passive: true });
         }
     } catch(err) { 
         container.innerHTML = `<div style="text-align:center; padding:40px; color:var(--danger);">Error POS: ${err.message}</div>`; 
@@ -322,7 +431,7 @@ window.addToCart = function(id) {
             }); 
         } 
         window.renderCart(); 
-        window.renderPOSProducts();
+        window.syncPosCartBadgesOnly();
     };
     
     if (stockQty <= 0 && window.sysSettings && window.sysSettings.preorder) {
@@ -413,7 +522,7 @@ window.updateCartQty = function(id, change) {
     }
     
     window.renderCart(); 
-    window.renderPOSProducts();
+    window.syncPosCartBadgesOnly();
 };
 
 window.setCartQtyManually = function(id, val) {
@@ -442,7 +551,7 @@ window.setCartQtyManually = function(id, val) {
         cItem.qty = cItem.cartQty;
     }
     window.renderCart(); 
-    window.renderPOSProducts();
+    window.syncPosCartBadgesOnly();
 };
 
 window.openQuickEditCartPriceModal = function(cartId) {
@@ -777,12 +886,12 @@ window.clearCart = function() {
         window.ksMsg('តើអ្នកពិតជាចង់លុបទំនិញទាំងអស់ចេញពីកន្ត្រកមែនទេ?', 'បញ្ជាក់ការលុប', true, () => { 
             window.cart = []; 
             window.renderCart(); 
-            window.renderPOSProducts(); 
+            window.syncPosCartBadgesOnly(); 
         }); 
     } else {
         window.cart = []; 
         window.renderCart(); 
-        window.renderPOSProducts(); 
+        window.syncPosCartBadgesOnly(); 
     }
 };
 
@@ -1235,8 +1344,9 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     
     if(!window.invoices) window.invoices = [];
     window.invoices.unshift(newInvoice); 
-    localStorage.setItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
-    if (window.inventory) localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
+    const _safeSet = (window.SKM && window.SKM.safeSetItem) ? window.SKM.safeSetItem : (k, v) => localStorage.setItem(k, v);
+    _safeSet(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
+    if (window.inventory) _safeSet(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
     
     if(custNameInput && custNameInput !== selectedTable && typeof window.setAutoRegisterCustomer === 'function') {
         window.setAutoRegisterCustomer(custNameInput, custPhoneInput);
@@ -1303,7 +1413,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     if (dateToInput) dateToInput.value = '';
 
     window.renderCart(); 
-    window.renderPOSProducts(); 
+    window.syncPosCartBadgesOnly(); 
     if(typeof window.renderUnpaid === 'function') window.renderUnpaid();
     if(typeof window.renderCustomers === 'function') window.renderCustomers();
     if(typeof window.renderDashboard === 'function') window.renderDashboard();
@@ -1321,63 +1431,41 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         window.executePrint(combinedPrintHTML, `Receipt - ${newInvId}`);
     }
 
+    const bIdForOrder = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+    const orderCloudPayload = {
+        id: newInvId,
+        branch_id: bIdForOrder,
+        customer_name: newInvoice.customerName,
+        customer_phone: newInvoice.customerPhone,
+        total_amount: newInvoice.totalAmount,
+        paid_amount: newInvoice.paidUsd || 0,
+        status: newInvoice.status,
+        seller: newInvoice.seller,
+        order_data: newInvoice.items,
+        note: newInvoice.note,
+        timestamp: newInvoice.timestamp
+    };
+
+    // Enqueue immediately BEFORE async network call -> 0 lost invoices even if Wi-Fi drops or tab closes!
+    if (window.SKM && typeof window.SKM.enqueuePendingOrder === 'function') {
+        window.SKM.enqueuePendingOrder({
+            order: orderCloudPayload,
+            stockDeductions: stockDeductionsList,
+            skipStock: status === 'preorder',
+            queuedAt: Date.now()
+        });
+    }
+
     setTimeout(async () => {
-        if (window.supabaseClient && navigator.onLine) {
-            try {
-                const { error: orderError } = await window.supabaseClient
-                    .from('pos_orders')
-                    .insert([{
-                        id: newInvId,
-                        branch_id: window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1',
-                        customer_name: newInvoice.customerName,
-                        customer_phone: newInvoice.customerPhone,
-                        total_amount: newInvoice.totalAmount,
-                        paid_amount: newInvoice.paidUsd || 0,
-                        status: newInvoice.status,
-                        seller: newInvoice.seller,
-                        order_data: newInvoice.items,
-                        note: newInvoice.note,
-                        timestamp: newInvoice.timestamp
-                    }]);
-
-                if (orderError) throw orderError;
-                console.log("✅ វិក្កយបត្រត្រូវបានរក្សាទុកចូល pos_orders");
-
-                if (status !== 'preorder') {
-                    const bId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
-                    for (let sd of stockDeductionsList) {
-                        const deductQty = parseInt(sd.qty) || 1;
-                        const { error: stockError } = await window.supabaseClient.rpc('deduct_stock_safely', {
-                            p_product_id: sd.id,
-                            p_branch_id: bId,
-                            deduct_qty: deductQty
-                        });
-                        if (stockError) {
-                            console.warn("RPC deduct_stock_safely fallback -> direct update:", stockError);
-                            const localProd = (window.inventory || []).find(p => p && String(p.id) === String(sd.id));
-                            if (localProd) {
-                                await window.supabaseClient.from('pos_products')
-                                    .update({ qty: Math.max(0, parseFloat(localProd.qty) || 0), updated_at: new Date().toISOString() })
-                                    .eq('id', String(localProd.id))
-                                    .eq('branch_id', bId);
-                            }
-                        }
-                    }
-                }
-                
-                if (typeof window.touchCloudSync === 'function') window.touchCloudSync();
-                else if (typeof window.saveData === 'function') window.saveData(window.userAccounts);
-
-            } catch (err) {
-                console.error("Supabase Save Error:", err);
-                if (typeof window.touchCloudSync === 'function') window.touchCloudSync();
-                else if (typeof window.saveData === 'function') window.saveData(window.userAccounts);
+        if (window.SKM && typeof window.SKM.flushPendingOrderQueue === 'function' && navigator.onLine) {
+            const res = await window.SKM.flushPendingOrderQueue();
+            if (res.remaining > 0 && typeof window.showToast === 'function') {
+                window.showToast(`⏳ រក្សាទុកក្នុង Offline Queue (${res.remaining} វិក្កយបត្រ) — នឹង Sync អូតូពេលមានសេវា!`, true);
             }
-        } else {
-            if (typeof window.touchCloudSync === 'function') window.touchCloudSync();
-            else if (typeof window.saveData === 'function') window.saveData(window.userAccounts); 
+        } else if (typeof window.touchCloudSync === 'function') {
+            window.touchCloudSync();
         }
-    }, 100);
+    }, 80);
 };
 
 // 🔫 HARDWARE BARCODE SCANNER GUN ENGINE (USB / Wireless 2.4G / Bluetooth HID)
@@ -1435,9 +1523,11 @@ window.processScannedBarcode = function(rawCode, fromSearchInput = false) {
     const searchInput = document.getElementById('posSearch');
 
     if (matches.length === 1) {
+        const hadFilterText = Boolean(searchInput && searchInput.value.trim());
         window.addToCart(matches[0].id);
         if (searchInput) searchInput.value = '';
-        window.renderPOSProducts();
+        if (hadFilterText) window.renderPOSProducts();
+        else window.syncPosCartBadgesOnly();
         if (typeof window.showToast === 'function') {
             window.showToast(`🔫 ស្កេនចូលកន្ត្រក៖ ${window.escapeHTML(matches[0].name)}`);
         }
