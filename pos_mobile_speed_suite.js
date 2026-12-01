@@ -53,8 +53,12 @@
             .skm-ms-stage { position:relative; width:100%; aspect-ratio:4/3; background:#000; border-radius:14px; overflow:hidden; display:flex; align-items:center; justify-content:center; }
             .skm-ms-stage.square { aspect-ratio:1/1; max-width:340px; margin:0 auto; }
             .skm-ms-stage video { width:100%; height:100%; object-fit:cover; }
-            .skm-ms-reticle { position:absolute; width:78%; height:44%; border:2.5px solid #10b981; border-radius:12px; box-shadow:0 0 0 9999px rgba(0,0,0,0.38); pointer-events:none; }
-            .skm-ms-reticle::after { content:''; position:absolute; left:4%; right:4%; top:50%; height:2px; background:rgba(239,68,68,0.85); box-shadow:0 0 8px #ef4444; }
+            @keyframes skmMsLaserSweep { 0%, 100% { top: 14%; opacity: 0.92; } 50% { top: 84%; opacity: 1; } }
+            .skm-ms-reticle { position:absolute; z-index:6; width:78%; height:46%; border:2.5px solid #10b981; border-radius:12px; box-shadow:0 0 0 9999px rgba(0,0,0,0.36); pointer-events:none; }
+            .skm-ms-reticle::after { content:''; position:absolute; left:4%; right:4%; top:50%; height:2.5px; border-radius:2px; background:linear-gradient(90deg, rgba(239,68,68,0.15), #ef4444 20%, #ff4d4f 50%, #ef4444 80%, rgba(239,68,68,0.15)); box-shadow:0 0 10px #ef4444; animation:skmMsLaserSweep 2s ease-in-out infinite; }
+            #skmMsScanHtml5Box { position:relative; width:100%; height:100%; overflow:hidden; }
+            #skmMsScanHtml5Box video { width:100% !important; height:100% !important; object-fit:cover !important; display:block; }
+            #skmMsScanHtml5Box #qr-shaded-region { display:none !important; }
             .skm-ms-square-guide { position:absolute; inset:10%; border:2px dashed rgba(255,255,255,0.85); border-radius:14px; box-shadow:0 0 0 9999px rgba(0,0,0,0.35); pointer-events:none; }
             .skm-ms-pill-row { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
             .skm-ms-pay-btn { flex:1; min-width:74px; padding:8px 6px; border-radius:10px; border:1.5px solid var(--border,rgba(148,163,184,0.35)); background:var(--bg-input,rgba(15,23,42,0.06)); color:var(--text-main,inherit); font-size:12px; font-weight:800; cursor:pointer; transition:0.15s; text-align:center; }
@@ -308,17 +312,23 @@
         if (okLib && fbDiv) {
             try {
                 if (vid) vid.style.display = 'none';
-                if (reticle) reticle.style.display = 'none';
                 fbDiv.style.display = 'block';
                 fbDiv.innerHTML = '';
                 scanHtml5Instance = new window.Html5Qrcode('skmMsScanHtml5Box');
                 await scanHtml5Instance.start(
                     { facingMode: scanFacing },
-                    { fps: 12, qrbox: { width: 250, height: 130 } },
+                    {
+                        fps: 15,
+                        qrbox: (vw, vh) => ({
+                            width: Math.max(180, Math.round(vw * 0.76)),
+                            height: Math.max(100, Math.round(vh * 0.44))
+                        })
+                    },
                     (decodedText) => handleDetectedBarcode(decodedText),
                     () => {}
                 );
-                if (statusEl) { statusEl.style.color = '#10b981'; statusEl.textContent = '🟢 កាមេរ៉ាស្កេនរួចរាល់ (iOS/Universal Mode)...'; }
+                if (reticle) reticle.style.display = 'block';
+                if (statusEl) { statusEl.style.color = '#10b981'; statusEl.textContent = '🟢 ដាក់បាកូដចំស៊ុមបៃតងដើម្បីស្កេន (iOS / Universal)...'; }
                 return;
             } catch (e) {
                 console.warn('html5-qrcode start error:', e);
@@ -332,11 +342,16 @@
     }
 
     window.toggleMsScanTorch = async function () {
-        if (!scanStream) return msToast('ℹ️ មុខងារភ្លើង Flash គាំទ្រលើកាមេរ៉ាទូរស័ព្ទ Chrome Android!', true);
-        const track = scanStream.getVideoTracks()[0];
-        if (!track || !track.getCapabilities) return msToast('ℹ️ កាមេរ៉ានេះមិនគាំទ្រ Flash ទេ!', true);
+        let activeStream = scanStream;
+        if (!activeStream) {
+            const fbVid = document.querySelector('#skmMsScanHtml5Box video');
+            if (fbVid && fbVid.srcObject) activeStream = fbVid.srcObject;
+        }
+        if (!activeStream) return msToast('ℹ️ សូមបើកកាមេរ៉ាជាមុនសិន!', true);
+        const track = activeStream.getVideoTracks()[0];
+        if (!track || typeof track.getCapabilities !== 'function') return msToast('ℹ️ Browser លើឧបករណ៍នេះ (Safari iOS/iPad) មិនអនុញ្ញាតឱ្យវេបសាយបើកភ្លើង Flash ទេ!', true);
         const caps = track.getCapabilities();
-        if (!caps.torch) return msToast('ℹ️ កាមេរ៉ានេះមិនមានភ្លើង Flash ទេ!', true);
+        if (!caps || !caps.torch) return msToast('ℹ️ កាមេរ៉ានេះមិនមាន ឬមិនគាំទ្រភ្លើង Flash ទេ!', true);
         try {
             scanTorchOn = !scanTorchOn;
             await track.applyConstraints({ advanced: [{ torch: scanTorchOn }] });

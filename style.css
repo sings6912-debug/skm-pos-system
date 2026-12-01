@@ -69,8 +69,22 @@ ROOT VARIABLES & THEMES
 box-sizing: border-box;
 margin: 0;
 padding: 0;
-font-family: 'Kantumruy Pro', 'Nunito', 'Battambang', sans-serif;
 -webkit-tap-highlight-color: transparent;
+}
+.fa, .fas, .fa-solid,
+.fa::before, .fas::before, .fa-solid::before {
+    font-family: "Font Awesome 6 Free" !important;
+    font-weight: 900 !important;
+}
+.far, .fa-regular,
+.far::before, .fa-regular::before {
+    font-family: "Font Awesome 6 Free" !important;
+    font-weight: 400 !important;
+}
+.fab, .fa-brands,
+.fab::before, .fa-brands::before {
+    font-family: "Font Awesome 6 Brands" !important;
+    font-weight: 400 !important;
 }
 html, body, div, span, h1, h2, h3, h4, h5, h6, p, a, th, td, label, input, select, textarea, button {
 font-family: 'Kantumruy Pro', 'Nunito', 'Battambang', sans-serif;
@@ -1097,4 +1111,12 @@ html.skm-light-surface .toolbar .form-control {
     color: #fde047 !important;
     -webkit-text-fill-color: #fde047 !important;
     border: 1px solid rgba(253, 224, 71, 0.35) !important;
+}
+
+/* Sleek Dark-Mode Inner Cards inside Floating Plugin Modals (e.g. Daily Summary) */
+.skm-plugin-dark-card {
+    background: rgba(15, 23, 42, 0.72) !important;
+    background-color: rgba(15, 23, 42, 0.72) !important;
+    border: 1px solid #334155 !important;
+    color: #f8fafc !important;
 }
