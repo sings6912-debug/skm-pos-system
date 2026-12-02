@@ -147,7 +147,7 @@
     }
 
     // =========================================================================
-    // [1] 📷 LIVE CAMERA BARCODE SCANNER (v12.26: Ultra-Fast iPhone/iPad C++ WASM IIFE + Native Android)
+    // [1] 📷 LIVE CAMERA BARCODE SCANNER (v12.27: PC + iPhone + iPad + Android Bulletproof Engine)
     // =========================================================================
     let scanStream = null;
     let scanLoopTimer = null;
@@ -157,24 +157,27 @@
     let scanEngineName = '';
     let scanTargetMode = 'pos'; // 'pos' | 'product_modal'
     let scanFacing = 'environment';
+    let scanDeviceIds = [];
+    let scanDeviceIdx = 0;
     let scanZoomLevel = 1.0;
     let scanTorchOn = false;
     let scanLastCode = '';
     let scanLastTs = 0;
     let scanBusy = false;
     let scanSessionSeq = 0;
+    let scanTickCount = 0;
     const scanCropCanvas = document.createElement('canvas');
     const scanCropCtx = scanCropCanvas.getContext('2d', { willReadFrequently: true });
 
     const isIOSDevice = () => /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
         || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isMobileDevice = () => isIOSDevice() || /Android|Mobile/i.test(navigator.userAgent || '');
 
-    // 7 core fast retail/pharmacy formats for live loop (2-3x faster on iPhone than scanning 17 formats!)
     const LIVE_SCAN_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code'];
     const FULL_SCAN_FORMATS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code', 'data_matrix'];
 
-    function stopBarcodeCamera() {
-        scanSessionSeq++;
+    // Releases camera & timers WITHOUT invalidating scanSessionSeq (safe during fallback transitions!)
+    function releaseScanMediaOnly() {
         scanBusy = false;
         if (scanLoopTimer) { clearTimeout(scanLoopTimer); scanLoopTimer = null; }
         if (scanHtml5Instance) {
@@ -189,6 +192,11 @@
         scanTorchOn = false;
         const vid = document.getElementById('skmMsScanVideo');
         if (vid) { vid.srcObject = null; vid.style.transform = ''; }
+    }
+
+    function stopBarcodeCamera() {
+        scanSessionSeq++;
+        releaseScanMediaOnly();
     }
 
     window.closeMsBarcodeScanner = function () {
@@ -269,7 +277,7 @@
         }
     };
 
-    function loadScriptWithTimeout(src, ms = 5500) {
+    function loadScriptWithTimeout(src, ms = 5000) {
         return new Promise((resolve) => {
             let done = false;
             const finish = (ok) => { if (!done) { done = true; clearTimeout(t); resolve(ok); } };
@@ -283,10 +291,10 @@
         });
     }
 
-    let wasmDetectorPromise = null;
+    let detectorInitPromise = null;
     async function getBestBarcodeDetector() {
-        // 1. Native Hardware-Accelerated BarcodeDetector (Chrome Android / Desktop)
-        if ('BarcodeDetector' in window && !window.BarcodeDetector.__skmPonyfill) {
+        // Layer 1: Native Hardware BarcodeDetector (Android Chrome / macOS Chrome / ChromeOS)
+        if ('BarcodeDetector' in window) {
             try {
                 const supported = typeof window.BarcodeDetector.getSupportedFormats === 'function'
                     ? await window.BarcodeDetector.getSupportedFormats()
@@ -294,65 +302,108 @@
                 const chosen = LIVE_SCAN_FORMATS.filter(f => !supported.length || supported.includes(f));
                 const fullChosen = FULL_SCAN_FORMATS.filter(f => !supported.length || supported.includes(f));
                 if (chosen.length) {
-                    return {
-                        detector: new window.BarcodeDetector({ formats: chosen }),
-                        snapDetector: new window.BarcodeDetector({ formats: fullChosen.length ? fullChosen : chosen }),
-                        engine: 'Native Fast'
-                    };
+                    const natDet = new window.BarcodeDetector({ formats: chosen });
+                    const natSnap = new window.BarcodeDetector({ formats: fullChosen.length ? fullChosen : chosen });
+                    return { detector: natDet, snapDetector: natSnap, engine: 'Native Fast' };
                 }
             } catch (_) {}
         }
 
-        // 2. Self-Contained C++ ZXing-WASM IIFE Bundle (Works natively on iPhone/iPad Safari — NO bare ES import errors!)
-        if (!wasmDetectorPromise) {
-            wasmDetectorPromise = (async () => {
-                const getPonyCls = () => (
-                    (window.BarcodeDetectorPolyfill && window.BarcodeDetectorPolyfill.BarcodeDetector) ||
-                    (window.barcodeDetector && window.barcodeDetector.BarcodeDetector) ||
-                    null
-                );
-
-                let Cls = getPonyCls();
-                if (!Cls) {
-                    const iifeUrls = [
-                        'https://cdn.jsdelivr.net/npm/barcode-detector@2/dist/iife/ponyfill.min.js',
-                        'https://unpkg.com/barcode-detector@2/dist/iife/ponyfill.min.js'
-                    ];
-                    for (const u of iifeUrls) {
-                        const ok = await loadScriptWithTimeout(u, 5500);
-                        if (ok) {
-                            Cls = getPonyCls();
-                            if (Cls) break;
+        if (!detectorInitPromise) {
+            detectorInitPromise = (async () => {
+                // Layer 2: ZBar C++ WebAssembly (Blazing fast 1D EAN-13/Code-128/UPC & QR on Windows PC + iPhone/iPad!)
+                try {
+                    if (!(window.zbarWasm && typeof window.zbarWasm.scanImageData === 'function')) {
+                        const zbarUrls = [
+                            'https://cdn.jsdelivr.net/npm/@undecaf/zbar-wasm@0.9.15/dist/index.js',
+                            'https://unpkg.com/@undecaf/zbar-wasm@0.9.15/dist/index.js'
+                        ];
+                        for (const u of zbarUrls) {
+                            await loadScriptWithTimeout(u, 4500);
+                            if (window.zbarWasm && typeof window.zbarWasm.scanImageData === 'function') break;
                         }
                     }
-                }
-                // Secondary ESM backup via esm.sh (rewrites all bare imports automatically)
-                if (!Cls) {
-                    try {
-                        const mod = await Promise.race([
-                            import('https://esm.sh/barcode-detector@2/ponyfill'),
-                            new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 5500))
+                    if (window.zbarWasm && typeof window.zbarWasm.scanImageData === 'function') {
+                        const warmC = document.createElement('canvas');
+                        warmC.width = 32; warmC.height = 32;
+                        const warmData = warmC.getContext('2d').getImageData(0, 0, 32, 32);
+                        const warmed = await Promise.race([
+                            window.zbarWasm.scanImageData(warmData).then(() => true).catch(() => false),
+                            new Promise(r => setTimeout(() => r(false), 3500))
                         ]);
-                        Cls = mod && (mod.BarcodeDetector || mod.default);
-                    } catch (_) {}
+                        if (warmed) {
+                            const zbarWrapper = {
+                                async detect(canvasEl) {
+                                    const ctx = canvasEl.getContext('2d', { willReadFrequently: true });
+                                    const imgData = ctx.getImageData(0, 0, canvasEl.width, canvasEl.height);
+                                    const syms = await window.zbarWasm.scanImageData(imgData);
+                                    if (!syms || !syms.length) return [];
+                                    return syms.map(s => ({
+                                        rawValue: typeof s.decode === 'function' ? s.decode() : String(s.data || '')
+                                    })).filter(x => x.rawValue);
+                                }
+                            };
+                            return { detector: zbarWrapper, snapDetector: zbarWrapper, engine: 'ZBar WASM Fast' };
+                        }
+                    }
+                } catch (e) {
+                    console.warn('ZBar WASM init skipped:', e?.message || e);
                 }
 
-                if (!Cls) return null;
+                // Layer 3: ZXing UMD MultiFormatReader (Zero-WASM universal JS decoder — 100% reliable on PC & iOS!)
                 try {
-                    const det = new Cls({ formats: LIVE_SCAN_FORMATS });
-                    const snapDet = new Cls({ formats: FULL_SCAN_FORMATS });
-                    // Pre-warm WASM binary on a tiny 16x16 canvas so first real camera frame is instant!
-                    const warmC = document.createElement('canvas');
-                    warmC.width = 16; warmC.height = 16;
-                    await Promise.race([det.detect(warmC).catch(() => []), new Promise(r => setTimeout(r, 3500))]);
-                    return { detector: det, snapDetector: snapDet, engine: 'iOS WASM Turbo' };
+                    if (!(window.ZXing && window.ZXing.MultiFormatReader)) {
+                        const zxUrls = [
+                            'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js',
+                            'https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js'
+                        ];
+                        for (const u of zxUrls) {
+                            await loadScriptWithTimeout(u, 4500);
+                            if (window.ZXing && window.ZXing.MultiFormatReader) break;
+                        }
+                    }
+                    if (window.ZXing && window.ZXing.MultiFormatReader && window.ZXing.HTMLCanvasElementLuminanceSource) {
+                        const makeZxReader = (tryHarder) => {
+                            const hints = new Map();
+                            const BF = window.ZXing.BarcodeFormat;
+                            const fmts = [
+                                BF.EAN_13, BF.EAN_8, BF.UPC_A, BF.UPC_E,
+                                BF.CODE_128, BF.CODE_39, BF.QR_CODE, BF.ITF
+                            ].filter(x => x !== undefined);
+                            hints.set(window.ZXing.DecodeHintType.POSSIBLE_FORMATS, fmts);
+                            if (tryHarder) hints.set(window.ZXing.DecodeHintType.TRY_HARDER, true);
+                            const r = new window.ZXing.MultiFormatReader();
+                            r.setHints(hints);
+                            return {
+                                async detect(canvasEl) {
+                                    try {
+                                        const lum = new window.ZXing.HTMLCanvasElementLuminanceSource(canvasEl);
+                                        const bmp = new window.ZXing.BinaryBitmap(new window.ZXing.HybridBinarizer(lum));
+                                        const res = r.decode(bmp);
+                                        const txt = res && typeof res.getText === 'function' ? res.getText() : '';
+                                        return txt ? [{ rawValue: txt }] : [];
+                                    } catch (_) {
+                                        return [];
+                                    }
+                                }
+                            };
+                        };
+                        return {
+                            detector: makeZxReader(false),
+                            snapDetector: makeZxReader(true),
+                            engine: 'ZXing Pro'
+                        };
+                    }
                 } catch (e) {
-                    console.warn('WASM BarcodeDetector init failed:', e);
-                    return null;
+                    console.warn('ZXing UMD init skipped:', e?.message || e);
                 }
+
+                return null;
             })();
         }
-        return await wasmDetectorPromise;
+        const res = await detectorInitPromise;
+        if (!res) detectorInitPromise = null; // Allow retry later if offline temporarily
+        return res;
     }
 
     function loadHtml5QrLib() {
@@ -361,6 +412,38 @@
             loadScriptWithTimeout('https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js', 6000)
                 .then(() => resolve(Boolean(window.Html5Qrcode)));
         });
+    }
+
+    // Safe cascading camera opener: works on ALL Windows PC webcams, USB cameras, iPhones, iPads & Androids!
+    async function openSafeCameraStream() {
+        const mobile = isMobileDevice();
+        const attempts = [];
+        if (!mobile && scanDeviceIds.length > 0 && scanDeviceIds[scanDeviceIdx]) {
+            attempts.push({ video: { deviceId: { exact: scanDeviceIds[scanDeviceIdx] }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+            attempts.push({ video: { deviceId: { exact: scanDeviceIds[scanDeviceIdx] } }, audio: false });
+        }
+        if (mobile) {
+            attempts.push({ video: { facingMode: { ideal: scanFacing }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+            attempts.push({ video: { facingMode: scanFacing }, audio: false });
+        } else {
+            attempts.push({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+        }
+        attempts.push({ video: true, audio: false });
+
+        let lastErr = null;
+        for (const constraints of attempts) {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia(constraints);
+                if (stream) return { stream, error: null };
+            } catch (e) {
+                lastErr = e;
+                // Stop immediately if user denied camera permission or no camera hardware exists
+                if (e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError' || e.name === 'NotFoundError' || e.name === 'DevicesNotFoundError')) {
+                    break;
+                }
+            }
+        }
+        return { stream: null, error: lastErr };
     }
 
     function applyScanZoomVisualAndHardware() {
@@ -391,14 +474,14 @@
         applyScanZoomVisualAndHardware();
     };
 
-    // Ultra-fast horizontal strip crop matching the green reticle (~55% fewer pixels, razor-sharp 1D bars, NO slow ctx.filter!)
-    function captureCroppedScanFrame(vid, enhanceContrast = false, fullRes = false) {
+    // Fast horizontal strip crop + optional contrast stretch & un-mirror (great for PC webcams & curved bottles!)
+    function captureCroppedScanFrame(vid, enhanceContrast = false, fullRes = false, flipHorizontal = false) {
         const vw = vid.videoWidth || 640;
         const vh = vid.videoHeight || 480;
         if (!vw || !vh) return null;
         const z = Math.max(1.0, scanZoomLevel);
-        const cropW = Math.round((vw * 0.86) / z);
-        const cropH = Math.round((vh * (fullRes ? 0.65 : 0.44)) / z);
+        const cropW = Math.round((vw * (fullRes ? 0.92 : 0.86)) / z);
+        const cropH = Math.round((vh * (fullRes ? 0.72 : 0.48)) / z);
         const sx = Math.max(0, Math.round((vw - cropW) / 2));
         const sy = Math.max(0, Math.round((vh - cropH) / 2));
 
@@ -409,15 +492,20 @@
         if (scanCropCanvas.width !== dw) scanCropCanvas.width = dw;
         if (scanCropCanvas.height !== dh) scanCropCanvas.height = dh;
 
+        scanCropCtx.save();
+        if (flipHorizontal) {
+            scanCropCtx.translate(dw, 0);
+            scanCropCtx.scale(-1, 1);
+        }
         scanCropCtx.drawImage(vid, sx, sy, cropW, cropH, 0, 0, dw, dh);
+        scanCropCtx.restore();
 
         if (enhanceContrast) {
-            // Fast pure-JS grayscale + contrast stretch (100% Safari compatible, zero WebKit ctx.filter lag!)
             const imgData = scanCropCtx.getImageData(0, 0, dw, dh);
             const d = imgData.data;
             for (let i = 0; i < d.length; i += 4) {
                 let g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8;
-                g = ((g - 128) * 1.55 + 128) | 0;
+                g = ((g - 128) * 1.6 + 128) | 0;
                 if (g < 0) g = 0;
                 else if (g > 255) g = 255;
                 d[i] = d[i + 1] = d[i + 2] = g;
@@ -434,18 +522,25 @@
         if (!vid || !scanStream || !det) {
             return msToast('ℹ️ កាមេរ៉ាស្កេនកំពុងដំណើរការស្វ័យប្រវត្តិ!', false);
         }
-        if (statusEl) { statusEl.style.color = '#38bdf8'; statusEl.textContent = '📸 កំពុងវិភាគរូបភាពច្បាស់...'; }
+        if (statusEl) { statusEl.style.color = '#38bdf8'; statusEl.textContent = '📸 កំពុងវិភាគរូបភាពច្បាស់ (3-Pass)...'; }
         try {
-            const c1 = captureCroppedScanFrame(vid, false, true);
-            let codes = c1 ? await det.detect(c1) : [];
+            // Pass 1: Full-res cropped frame
+            let c = captureCroppedScanFrame(vid, false, true, false);
+            let codes = c ? await det.detect(c) : [];
+            // Pass 2: High-contrast grayscale (glary boxes / dim webcam)
             if (!codes || !codes.length) {
-                const c2 = captureCroppedScanFrame(vid, true, true);
-                codes = c2 ? await det.detect(c2) : [];
+                c = captureCroppedScanFrame(vid, true, true, false);
+                codes = c ? await det.detect(c) : [];
+            }
+            // Pass 3: Horizontally un-mirrored high-contrast (fixes mirrored PC laptop webcams!)
+            if (!codes || !codes.length) {
+                c = captureCroppedScanFrame(vid, true, true, true);
+                codes = c ? await det.detect(c) : [];
             }
             if (codes && codes.length > 0 && codes[0].rawValue) {
                 handleDetectedBarcode(codes[0].rawValue);
             } else {
-                if (statusEl) { statusEl.style.color = '#f59e0b'; statusEl.textContent = '⚠️ មិនទាន់ចាប់កូដបាន — ដាក់ឆ្ងាយ ~20cm ឱ្យត្រង់ផ្ដេក រួចចុចម្តងទៀត!'; }
+                if (statusEl) { statusEl.style.color = '#f59e0b'; statusEl.textContent = '⚠️ មិនទាន់ចាប់កូដបាន — ដាក់ឆ្ងាយ ~20-30cm ឱ្យច្បាស់ រួចចុចម្តងទៀត!'; }
             }
         } catch (e) {
             if (statusEl) { statusEl.style.color = '#ef4444'; statusEl.textContent = '⚠️ ថតស្កេនមិនជោគជ័យ — សាកម្តងទៀត!'; }
@@ -455,12 +550,27 @@
     function updateFrontCamWarning() {
         const warnEl = document.getElementById('skmMsFrontCamWarn');
         if (!warnEl) return;
-        warnEl.style.display = (scanFacing === 'user') ? 'block' : 'none';
+        warnEl.style.display = (isMobileDevice() && scanFacing === 'user') ? 'block' : 'none';
+    }
+
+    function formatCameraErrorKh(err) {
+        const nm = err && err.name ? err.name : '';
+        if (nm === 'NotAllowedError' || nm === 'PermissionDeniedError') {
+            return '🔒 Browser បិទសិទ្ធិកាមេរ៉ា — ចុចរូបសោខាងលើជ្រុងឆ្វេង ➔ អនុញ្ញាត Camera!';
+        }
+        if (nm === 'NotReadableError' || nm === 'TrackStartError') {
+            return '⚠️ កាមេរ៉ាកំពុងប្រើដោយកម្មវិធីផ្សេង (Telegram/Zoom/Tab ផ្សេង) — សូមបិទវាសិន!';
+        }
+        if (nm === 'NotFoundError' || nm === 'DevicesNotFoundError') {
+            return '⚠️ រកមិនឃើញកាមេរ៉ាលើម៉ាស៊ីននេះទេ (អាចប្រើកាំភ្លើងស្កេន USB ឬវាយកូដខាងក្រោម)!';
+        }
+        return '⚠️ មិនអាចបើកកាមេរ៉ាបានទេ (ត្រូវការ HTTPS & សិទ្ធិកាមេរ៉ា) — អាចវាយកូដខាងក្រោមជំនួស!';
     }
 
     async function startBarcodeCamera() {
         stopBarcodeCamera();
         const mySeq = scanSessionSeq;
+        scanTickCount = 0;
         const statusEl = document.getElementById('skmMsScanStatus');
         const vid = document.getElementById('skmMsScanVideo');
         const fbDiv = document.getElementById('skmMsScanHtml5Box');
@@ -471,96 +581,103 @@
 
         if (statusEl) { statusEl.style.color = '#38bdf8'; statusEl.textContent = '⏳ កំពុងបើកកាមេរ៉ាស្កេនល្បឿនលឿន...'; }
 
-        // Start camera stream AND load WASM detector IN PARALLEL so iPhone opens immediately!
-        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-            const camPromise = navigator.mediaDevices.getUserMedia({
-                video: {
-                    facingMode: { ideal: scanFacing },
-                    width: { ideal: 1280, max: 1920 },
-                    height: { ideal: 720, max: 1080 },
-                    frameRate: { ideal: 30, max: 30 }
-                },
-                audio: false
-            }).catch((e) => ({ __camErr: e }));
-
-            const detPromise = getBestBarcodeDetector();
-
-            const camRes = await camPromise;
-            if (mySeq !== scanSessionSeq) {
-                if (camRes && !camRes.__camErr) camRes.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
-                return;
-            }
-
-            if (camRes && !camRes.__camErr) {
-                scanStream = camRes;
-                // Show live video immediately even if WASM takes 0.5s on very first launch!
-                if (fbDiv) fbDiv.style.display = 'none';
-                if (vid) {
-                    vid.setAttribute('playsinline', 'true');
-                    vid.setAttribute('muted', 'true');
-                    vid.style.display = 'block';
-                    vid.srcObject = scanStream;
-                    try { await vid.play(); } catch (_) {}
-                }
-                if (reticle) reticle.style.display = 'flex';
-                if (zoomRow) zoomRow.style.display = 'flex';
-                applyScanZoomVisualAndHardware();
-
-                // Request continuous autofocus if supported
-                try {
-                    const track = scanStream.getVideoTracks()[0];
-                    const caps = track && typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
-                    if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
-                        track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
-                    }
-                } catch (_) {}
-
-                const detInfo = await detPromise;
-                if (mySeq !== scanSessionSeq) return;
-
-                if (detInfo && detInfo.detector) {
-                    scanDetector = detInfo.detector;
-                    scanSnapDetector = detInfo.snapDetector || detInfo.detector;
-                    scanEngineName = detInfo.engine;
-                    if (snapBtn) snapBtn.style.display = 'inline-flex';
-                    if (statusEl) {
-                        statusEl.style.color = '#10b981';
-                        statusEl.textContent = `🟢 រួចរាល់ (${scanEngineName}) — ដាក់បាកូដផ្ដេកចំស៊ុម (~20cm)`;
-                    }
-
-                    // Adaptive throttled loop: guarantees iPhone UI stays 60fps smooth!
-                    const tick = async () => {
-                        if (mySeq !== scanSessionSeq || !scanStream) return;
-                        let elapsed = 20;
-                        if (!scanBusy && vid && vid.readyState >= 2 && vid.videoWidth > 0) {
-                            scanBusy = true;
-                            const t0 = performance.now();
-                            try {
-                                const frame = captureCroppedScanFrame(vid, false, false);
-                                if (frame) {
-                                    const codes = await scanDetector.detect(frame);
-                                    if (mySeq === scanSessionSeq && codes && codes.length > 0 && codes[0].rawValue) {
-                                        handleDetectedBarcode(codes[0].rawValue);
-                                    }
-                                }
-                            } catch (_) {}
-                            elapsed = performance.now() - t0;
-                            scanBusy = false;
-                        }
-                        if (mySeq === scanSessionSeq && scanStream) {
-                            const nextDelay = Math.max(110, Math.min(240, Math.round(elapsed * 2.2)));
-                            scanLoopTimer = setTimeout(tick, nextDelay);
-                        }
-                    };
-                    scanLoopTimer = setTimeout(tick, 140);
-                    return;
-                }
-                // If WASM CDN failed completely, release stream before Path C
-                stopBarcodeCamera();
-            }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            if (statusEl) { statusEl.style.color = '#ef4444'; statusEl.textContent = formatCameraErrorKh(null); }
+            return;
         }
 
-        // Path C: Tuned Lightweight Fallback (html5-qrcode @ 640x480, disableFlip:true = 2x faster!)
+        // Open camera AND load decoder IN PARALLEL — video ALWAYS displays immediately!
+        const camPromise = openSafeCameraStream();
+        const detPromise = getBestBarcodeDetector();
+
+        const { stream, error: camErr } = await camPromise;
+        if (mySeq !== scanSessionSeq) {
+            if (stream) stream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} });
+            return;
+        }
+
+        if (!stream) {
+            if (statusEl) { statusEl.style.color = '#ef4444'; statusEl.textContent = formatCameraErrorKh(camErr); }
+            return;
+        }
+
+        scanStream = stream;
+        // Cache available cameras for PC multi-webcam switching
+        try {
+            const devs = await navigator.mediaDevices.enumerateDevices();
+            scanDeviceIds = devs.filter(d => d.kind === 'videoinput' && d.deviceId).map(d => d.deviceId);
+            const activeId = stream.getVideoTracks()[0]?.getSettings?.().deviceId;
+            if (activeId && scanDeviceIds.includes(activeId)) scanDeviceIdx = scanDeviceIds.indexOf(activeId);
+        } catch (_) {}
+
+        if (fbDiv) fbDiv.style.display = 'none';
+        if (vid) {
+            vid.setAttribute('playsinline', 'true');
+            vid.setAttribute('muted', 'true');
+            vid.style.display = 'block';
+            vid.srcObject = scanStream;
+            try { await vid.play(); } catch (_) {}
+        }
+        if (reticle) reticle.style.display = 'flex';
+        if (zoomRow) zoomRow.style.display = 'flex';
+        applyScanZoomVisualAndHardware();
+
+        // Request continuous autofocus if hardware supports it
+        try {
+            const track = scanStream.getVideoTracks()[0];
+            const caps = track && typeof track.getCapabilities === 'function' ? track.getCapabilities() : null;
+            if (caps && Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+                track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+            }
+        } catch (_) {}
+
+        if (statusEl) { statusEl.style.color = '#38bdf8'; statusEl.textContent = '⏳ កាមេរ៉ាបើកហើយ — កំពុងរៀបចំប្រព័ន្ធបកប្រែកូដ...'; }
+
+        const detInfo = await detPromise;
+        if (mySeq !== scanSessionSeq) return;
+
+        if (detInfo && detInfo.detector) {
+            scanDetector = detInfo.detector;
+            scanSnapDetector = detInfo.snapDetector || detInfo.detector;
+            scanEngineName = detInfo.engine;
+            if (snapBtn) snapBtn.style.display = 'inline-flex';
+            if (statusEl) {
+                statusEl.style.color = '#10b981';
+                statusEl.textContent = `🟢 រួចរាល់ (${scanEngineName}) — ដាក់បាកូដផ្ដេកចំស៊ុមបៃតង`;
+            }
+
+            const tick = async () => {
+                if (mySeq !== scanSessionSeq || !scanStream) return;
+                let elapsed = 20;
+                if (!scanBusy && vid && vid.readyState >= 2 && vid.videoWidth > 0) {
+                    scanBusy = true;
+                    scanTickCount++;
+                    const t0 = performance.now();
+                    try {
+                        // Alternate normal & high-contrast pass (helps PC webcams & glary medicine boxes!)
+                        const useContrast = (scanTickCount % 3 === 0);
+                        const frame = captureCroppedScanFrame(vid, useContrast, false, false);
+                        if (frame) {
+                            const codes = await scanDetector.detect(frame);
+                            if (mySeq === scanSessionSeq && codes && codes.length > 0 && codes[0].rawValue) {
+                                handleDetectedBarcode(codes[0].rawValue);
+                            }
+                        }
+                    } catch (_) {}
+                    elapsed = performance.now() - t0;
+                    scanBusy = false;
+                }
+                if (mySeq === scanSessionSeq && scanStream) {
+                    const nextDelay = Math.max(120, Math.min(260, Math.round(elapsed * 2.0)));
+                    scanLoopTimer = setTimeout(tick, nextDelay);
+                }
+            };
+            scanLoopTimer = setTimeout(tick, 140);
+            return;
+        }
+
+        // Path C: Fallback to html5-qrcode ONLY if Layers 1-3 all failed (WITHOUT breaking scanSessionSeq!)
+        releaseScanMediaOnly();
         const okLib = await loadHtml5QrLib();
         if (mySeq !== scanSessionSeq) return;
         if (okLib && fbDiv) {
@@ -577,12 +694,13 @@
                 ].filter(x => x !== undefined) : undefined;
 
                 scanHtml5Instance = new window.Html5Qrcode('skmMsScanHtml5Box', formats ? { formatsToSupport: formats, verbose: false } : { verbose: false });
+                const camConfig = (!isMobileDevice() && scanDeviceIds[scanDeviceIdx])
+                    ? scanDeviceIds[scanDeviceIdx]
+                    : (isMobileDevice() ? { facingMode: scanFacing } : { facingMode: 'user' });
                 await scanHtml5Instance.start(
-                    { facingMode: scanFacing },
+                    camConfig,
                     {
                         fps: 8,
-                        disableFlip: true,
-                        videoConstraints: { facingMode: { ideal: scanFacing }, width: { ideal: 640 }, height: { ideal: 480 } },
                         qrbox: (vw, vh) => ({
                             width: Math.max(200, Math.round(vw * 0.84)),
                             height: Math.max(100, Math.round(vh * 0.44))
@@ -595,13 +713,13 @@
                 if (statusEl) { statusEl.style.color = '#10b981'; statusEl.textContent = '🟢 កាមេរ៉ាស្កេនរួចរាល់ (Lite Mode — ដាក់បាកូដផ្ដេកចំស៊ុម)...'; }
                 return;
             } catch (e) {
-                console.warn('html5-qrcode start error:', e);
+                console.warn('html5-qrcode fallback error:', e);
             }
         }
 
         if (statusEl) {
             statusEl.style.color = '#ef4444';
-            statusEl.textContent = '⚠️ មិនអាចបើកកាមេរ៉ាបានទេ (ត្រូវការ HTTPS & សិទ្ធិកាមេរ៉ា) — អាចវាយកូដខាងក្រោមជំនួស!';
+            statusEl.textContent = '⚠️ មិនអាចផ្ទុកប្រព័ន្ធស្កេនបានទេ (ពិនិត្យអ៊ីនធឺណិត) — អាចវាយកូដខាងក្រោមជំនួស!';
         }
     }
 
@@ -625,7 +743,11 @@
     };
 
     window.switchMsScanCamera = function () {
-        scanFacing = (scanFacing === 'environment') ? 'user' : 'environment';
+        if (!isMobileDevice() && scanDeviceIds.length > 1) {
+            scanDeviceIdx = (scanDeviceIdx + 1) % scanDeviceIds.length;
+        } else {
+            scanFacing = (scanFacing === 'environment') ? 'user' : 'environment';
+        }
         startBarcodeCamera();
     };
 
@@ -635,7 +757,6 @@
         scanTargetMode = mode;
         scanLastCode = '';
         scanFacing = 'environment';
-        // iPhone/iPad focuses best at ~20cm -> 1.5x zoom fills reticle cleanly!
         scanZoomLevel = isIOSDevice() ? 1.5 : 1.0;
         let m = document.getElementById('skmMsScannerModal');
         if (!m) {
@@ -697,12 +818,12 @@
         startBarcodeCamera();
     };
 
-    // Quietly pre-warm C++ WASM scanner on iPhone/iPad after POS finishes loading (0s open delay!)
+    // Quietly pre-warm ZBar WASM / ZXing on Windows PC & iOS after POS finishes loading (0s delay!)
     setTimeout(() => {
-        if (window.isMobileSpeedEnabled() && isIOSDevice() && !('BarcodeDetector' in window) && navigator.onLine) {
+        if (window.isMobileSpeedEnabled() && !('BarcodeDetector' in window) && navigator.onLine) {
             getBestBarcodeDetector().catch(() => {});
         }
-    }, 2800);
+    }, 2500);
 
     // =========================================================================
     // [2] 📸 INSTANT 1:1 CAMERA PHOTO (~12KB WebP) + RAPID BATCH PHOTO + 0KB COLOR TILE
