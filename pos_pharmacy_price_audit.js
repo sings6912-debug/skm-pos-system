@@ -313,7 +313,7 @@
         const st = document.createElement('style');
         st.id = 'skmPhAuditStyles';
         st.textContent = `
-            .skm-pa-bg { display:none; position:fixed; inset:0; z-index:100140; background:rgba(2,6,23,0.82); justify-content:center; align-items:center; padding:12px; font-family:'Kantumruy Pro','Battambang','Nunito',sans-serif; }
+            .skm-pa-bg { display:none; position:fixed; inset:0; z-index:100040; background:rgba(2,6,23,0.82); justify-content:center; align-items:center; padding:12px; font-family:'Kantumruy Pro','Battambang','Nunito',sans-serif; }
             .skm-pa-bg.open { display:flex; }
             .skm-pa-box { background:var(--bg-card,#0f172a); color:var(--text-main,#f8fafc); width:100%; max-width:980px; max-height:92vh; border-radius:18px; border:1px solid var(--border,rgba(148,163,184,0.28)); box-shadow:0 24px 60px rgba(0,0,0,0.55); display:flex; flex-direction:column; overflow:hidden; }
             .skm-pa-head { padding:13px 16px; display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid var(--border); background:rgba(16,185,129,0.1); flex-wrap:wrap; }
@@ -502,6 +502,8 @@
         if (typeof window.editProduct === 'function') {
             window.__skmReopenAuditAfterEdit = true;
             window.editProduct(prodId);
+            const pm = document.getElementById('productModal');
+            if (pm) pm.style.zIndex = '100060';
         }
     };
 
