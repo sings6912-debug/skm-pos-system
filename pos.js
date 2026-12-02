@@ -1191,7 +1191,7 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
     const containerCss = isLarge
         ? `width: 100%; max-width: 210mm; margin: 0 auto; padding: ${Math.max(8, pageMarginMm - 1)}mm ${pageMarginMm}mm;`
         : `width: 100%; max-width: ${cfg.paperMm}mm; margin: 0 auto; padding: ${cfg.padMm}mm;`;
-    doc.write('<link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:wght@400;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">');
+    doc.write('<link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">');
     doc.write(`<style>
         ${pageCss}
         * { box-sizing: border-box; }
@@ -1201,7 +1201,7 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
         thead { display: table-header-group; }
         tfoot { display: table-footer-group; }
         tr, .skm-a4-no-break { break-inside: avoid !important; page-break-inside: avoid !important; }
-        .skm-ink-price { color: #000000 !important; font-weight: 900 !important; font-family: 'Nunito', 'Kantumruy Pro', 'Battambang', sans-serif !important; font-variant-numeric: tabular-nums; -webkit-text-stroke: 0.35px #000000; }
+        .skm-ink-price { color: #111827 !important; font-variant-numeric: tabular-nums; }
         .skm-page-break { page-break-after: always; break-after: page; height: 1px; margin: 10px 0; border-top: 1px dashed #ccc; }
         ${!isLarge ? `#receipt-container h2 { font-size: ${cfg.titlePx}px !important; } #receipt-container img.receipt-logo { width: ${cfg.logoPx}px !important; height: ${cfg.logoPx}px !important; } #receipt-container img.receipt-qr { width: ${cfg.qrPx}px !important; height: ${cfg.qrPx}px !important; }` : ''}
     </style>`);
