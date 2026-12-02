@@ -1997,10 +1997,10 @@
             <div class="t9-top-bar" style="background:linear-gradient(135deg,rgba(245,158,11,0.12),rgba(16,185,129,0.08)); border-color:rgba(245,158,11,0.4);">
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <span class="t9-stat-pill"><i class="fa-solid fa-store" style="color:#d97706;"></i> សាខា៖ <b id="t10BranchLabel">---</b></span>
-                    <span class="t9-stat-pill active-cnt" id="t10TotalOnBadge">🟢 កំពុងបើក៖ 0 / 9 ម៉ូឌុល ERP</span>
+                    <span class="t9-stat-pill active-cnt" id="t10TotalOnBadge">🟢 កំពុងបើក៖ 0 / 13 ម៉ូឌុល ERP</span>
                 </div>
                 <div style="font-size:11.5px; color:var(--text-muted); font-weight:700;">
-                    ⚡ បំបែកជា ៣ ឯកសារដាច់ដោយឡែក — <b>Default OFF ១០០%</b> (មិនផ្ទុកកូដ 0 KB បើមិនបានបើក!)
+                    ⚡ បំបែកជា ៤ ឯកសារដាច់ដោយឡែក — <b>Default OFF ១០០%</b> (មិនផ្ទុកកូដ 0 KB បើមិនបានបើក!)
                 </div>
             </div>
 
@@ -2159,6 +2159,60 @@
                     </div>
                 </div>
             </div>
+
+            <!-- 10.4 🚀 PACK D: AP AGING, XILNEX LOYALTY/PROMO/TRANSFER & AI PROFIT RADAR -->
+            <div class="t9-group" style="border-left: 4px solid #06b6d4;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #0891b2;">
+                        <i class="fa-solid fa-satellite-dish"></i> 10.4 ជំពាក់អ្នកផ្គត់ផ្ទាត់ AP, សមាជិកឆ្លងសាខា, HQ ផ្ទេរស្តុក &amp; រ៉ាដា AI (Pack D: erp_hq_loyalty_ap.js)
+                    </div>
+                    <span class="t9-group-count" id="t10BadgePackD">0 / 4 ON</span>
+                </div>
+                <div class="t9-group-body">
+                    <div class="toggle-row">
+                        <div>
+                            <div>📡 រ៉ាដាចាប់លុយហូរចេញ &amp; ពិន្ទុសុខភាពហាង 0–100 (SKM AI Profit Radar + Peak Hours + Staff Anomaly) <span class="t9-badge-new">SKM AI</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">វាយតម្លៃសុខភាពហាង 0–100, ចាប់បុគ្គលិកដាក់បញ្ចុះតម្លៃខ្ពស់ខុសធម្មតា, ក្រាហ្វម៉ោងលក់ដាច់ (06:00–22:00) &amp; ផ្ញើ Telegram ម្ចាស់ហាង</div>
+                        </div>
+                        <input type="checkbox" id="erpProfitRadar" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>🧾 តារាងជំពាក់អ្នកផ្គត់ផ្ទាត់ AP Aging (0-30 / 31-60 / &gt;60 ថ្ងៃ + សងប្រាក់កត់ចំណាយអូតូ) <span class="t9-badge-new">SAP/Oracle AP</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កត់ត្រាវិក្កយបត្រជំពាក់ក្រុមហ៊ុនផ្គត់ផ្ទាត់ &amp; ថ្ងៃកំណត់សង, ដាស់តឿនហួសថ្ងៃ, សងផ្នែក/ដាច់កត់ចូលចំណាយ POS អូតូ &amp; Export CSV</div>
+                        </div>
+                        <input type="checkbox" id="erpApAging" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>💳 កាតសមាជិក &amp; ពិន្ទុឆ្លងសាខា (Xilnex Cross-Branch Loyalty — សន្សំអូតូ &amp; ប្តូរជាលុយលើ POS) <span class="t9-badge-new">Xilnex</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ស្វែងរកពិន្ទុសមាជិកតាមលេខទូរស័ព្ទគ្រប់សាខា (Bronze/Silver/Gold/VIP), បូកពិន្ទុអូតូពេលគិតលុយ &amp; ចុច ១ ដងប្តូរពិន្ទុជាបញ្ចុះតម្លៃ</div>
+                        </div>
+                        <input type="checkbox" id="erpCrossLoyalty" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+                    <div class="t9-sub-box" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">⭐ អត្រាសន្សំពិន្ទុ ($1 = ប៉ុន្មានពិន្ទុ):</label>
+                            <input type="number" id="erpCfgLoyaltyPtsPerUsd" class="input-st" value="10" min="1" max="1000" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🎁 អត្រាប្តូរពិន្ទុ (100 ពិន្ទុ = ប៉ុន្មាន $):</label>
+                            <input type="number" step="0.1" id="erpCfgLoyaltyUsdPer100" class="input-st" value="1" min="0.1" max="100" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>📢 បាញ់ប្រូម៉ូសិនឆ្លងសាខា &amp; ផ្ទេរស្តុករវាងសាខា (Xilnex HQ Safe Push &amp; Stock Transfer) <span class="t9-badge-new">Xilnex HQ</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">Admin គូសធីកជ្រើសសាខាគោលដៅដោយខ្លួនឯងដើម្បីបាញ់កូដប្រូម៉ូសិន/អក្សររត់ ឬផ្ទេរស្តុកឆ្លងសាខា (មិនប៉ះសាខាផ្សេងដាច់ខាត!)</div>
+                        </div>
+                        <input type="checkbox" id="erpHqPromoPush" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+                </div>
+            </div>
+
         </div>
 
     </div>
@@ -2997,12 +3051,18 @@
         setPfChk('erpPriceAudit', erpF.priceAudit === true);
         setPfChk('erpAutoPnL', erpF.autoPnL === true);
         setPfChk('erpHqCentral', erpF.hqCentral === true);
+        setPfChk('erpProfitRadar', erpF.profitRadar === true);
+        setPfChk('erpApAging', erpF.apAging === true);
+        setPfChk('erpCrossLoyalty', erpF.crossLoyalty === true);
+        setPfChk('erpHqPromoPush', erpF.hqPromoPush === true);
         if (document.getElementById('erpCfgDefaultCreditLimit')) document.getElementById('erpCfgDefaultCreditLimit').value = erpC.defaultCreditLimit || 0;
         if (document.getElementById('erpCfgMaxCreditDays')) document.getElementById('erpCfgMaxCreditDays').value = erpC.maxCreditDays || 30;
         if (document.getElementById('erpCfgMakerMaxDiscPct')) document.getElementById('erpCfgMakerMaxDiscPct').value = erpC.makerMaxDiscPct || 10;
         if (document.getElementById('erpCfgMrpLeadDays')) document.getElementById('erpCfgMrpLeadDays').value = erpC.mrpLeadDays || 5;
         if (document.getElementById('erpCfgMrpBufferDays')) document.getElementById('erpCfgMrpBufferDays').value = erpC.mrpBufferDays || 7;
         if (document.getElementById('erpCfgHqBranchesList')) document.getElementById('erpCfgHqBranchesList').value = erpC.hqBranchesList || sys.masterBranchesList || BRANCH;
+        if (document.getElementById('erpCfgLoyaltyPtsPerUsd')) document.getElementById('erpCfgLoyaltyPtsPerUsd').value = erpC.loyaltyPtsPerUsd || 10;
+        if (document.getElementById('erpCfgLoyaltyUsdPer100')) document.getElementById('erpCfgLoyaltyUsdPer100').value = erpC.loyaltyUsdPer100 || 1;
         if (typeof refreshTab10UIState === 'function') refreshTab10UIState();
         if (document.getElementById('setAntiFraudDiscountLimit')) document.getElementById('setAntiFraudDiscountLimit').value = sys.antiFraudDiscountLimit || 15;
         if (document.getElementById('setAntiFraudTelegramChatId')) document.getElementById('setAntiFraudTelegramChatId').value = sys.antiFraudTelegramChatId || '';
@@ -3270,7 +3330,11 @@
             lotRecall: Boolean(document.getElementById('erpLotRecall')?.checked),
             priceAudit: Boolean(document.getElementById('erpPriceAudit')?.checked),
             autoPnL: Boolean(document.getElementById('erpAutoPnL')?.checked),
-            hqCentral: Boolean(document.getElementById('erpHqCentral')?.checked)
+            hqCentral: Boolean(document.getElementById('erpHqCentral')?.checked),
+            profitRadar: Boolean(document.getElementById('erpProfitRadar')?.checked),
+            apAging: Boolean(document.getElementById('erpApAging')?.checked),
+            crossLoyalty: Boolean(document.getElementById('erpCrossLoyalty')?.checked),
+            hqPromoPush: Boolean(document.getElementById('erpHqPromoPush')?.checked)
         };
         sys.erpConfig = {
             defaultCreditLimit: Math.max(0, parseFloat(document.getElementById('erpCfgDefaultCreditLimit')?.value) || 0),
@@ -3278,7 +3342,9 @@
             makerMaxDiscPct: Math.max(0, parseFloat(document.getElementById('erpCfgMakerMaxDiscPct')?.value) || 10),
             mrpLeadDays: Math.max(1, parseInt(document.getElementById('erpCfgMrpLeadDays')?.value) || 5),
             mrpBufferDays: Math.max(1, parseInt(document.getElementById('erpCfgMrpBufferDays')?.value) || 7),
-            hqBranchesList: (document.getElementById('erpCfgHqBranchesList')?.value || BRANCH).trim()
+            hqBranchesList: (document.getElementById('erpCfgHqBranchesList')?.value || BRANCH).trim(),
+            loyaltyPtsPerUsd: Math.max(1, parseInt(document.getElementById('erpCfgLoyaltyPtsPerUsd')?.value) || 10),
+            loyaltyUsdPer100: Math.max(0.1, parseFloat(document.getElementById('erpCfgLoyaltyUsdPer100')?.value) || 1)
         };
         sys.antiFraudDiscountLimit = parseFloat(document.getElementById('setAntiFraudDiscountLimit')?.value) || 15;
         sys.antiFraudTelegramChatId = (document.getElementById('setAntiFraudTelegramChatId')?.value || '').trim();
@@ -4961,20 +5027,21 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
     const TAB10_ERP_IDS = [
         'erpCreditLimit','erpMakerChecker','erpThreeWayMatch',
         'erpSmartReorder','erpAbcAnalytics','erpLotRecall','erpPriceAudit',
-        'erpAutoPnL','erpHqCentral'
+        'erpAutoPnL','erpHqCentral',
+        'erpProfitRadar','erpApAging','erpCrossLoyalty','erpHqPromoPush'
     ];
     const TAB10_PRESETS = {
         pharmacy_erp: {
             label: '💊 ឱសថស្ថាន Mini-SAP',
-            on: ['erpCreditLimit','erpThreeWayMatch','erpSmartReorder','erpAbcAnalytics','erpLotRecall','erpPriceAudit','erpAutoPnL']
+            on: ['erpCreditLimit','erpThreeWayMatch','erpSmartReorder','erpAbcAnalytics','erpLotRecall','erpPriceAudit','erpAutoPnL','erpApAging','erpProfitRadar']
         },
         mart_wholesale_erp: {
             label: '🛒 ម៉ាត & លក់ដុំ Pro',
-            on: ['erpCreditLimit','erpMakerChecker','erpThreeWayMatch','erpSmartReorder','erpAbcAnalytics','erpPriceAudit','erpAutoPnL']
+            on: ['erpCreditLimit','erpMakerChecker','erpThreeWayMatch','erpSmartReorder','erpAbcAnalytics','erpPriceAudit','erpAutoPnL','erpApAging','erpProfitRadar']
         },
         franchise_hq: {
             label: '🌐 Franchise (Xilnex HQ)',
-            on: ['erpMakerChecker','erpSmartReorder','erpAbcAnalytics','erpAutoPnL','erpHqCentral']
+            on: ['erpMakerChecker','erpSmartReorder','erpAbcAnalytics','erpAutoPnL','erpHqCentral','erpCrossLoyalty','erpHqPromoPush','erpProfitRadar']
         },
         off_all: {
             label: '⭕ បិទ ERP ទាំងអស់',
@@ -4994,7 +5061,8 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         const cntA = countSet(['erpCreditLimit','erpMakerChecker','erpThreeWayMatch']);
         const cntB = countSet(['erpSmartReorder','erpAbcAnalytics','erpLotRecall','erpPriceAudit']);
         const cntC = countSet(['erpAutoPnL','erpHqCentral']);
-        const tot = cntA + cntB + cntC;
+        const cntD = countSet(['erpProfitRadar','erpApAging','erpCrossLoyalty','erpHqPromoPush']);
+        const tot = cntA + cntB + cntC + cntD;
 
         const bTot = document.getElementById('t10TotalOnBadge');
         if (bTot) bTot.textContent = `🟢 កំពុងបើក៖ ${tot} / ${TAB10_ERP_IDS.length} ម៉ូឌុល ERP`;
@@ -5005,6 +5073,7 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         setB('t10BadgePackA', cntA, 3);
         setB('t10BadgePackB', cntB, 4);
         setB('t10BadgePackC', cntC, 2);
+        setB('t10BadgePackD', cntD, 4);
     }
 
     function onTab10ToggleChange() {

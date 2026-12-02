@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.32';
+window.SKM.version = '12.33';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -180,6 +180,7 @@ window.SKM.loadActiveProPlugins = function() {
     const erpPackA = Boolean(ef.creditLimit || ef.makerChecker || ef.threeWayMatch);
     const erpPackB = Boolean(ef.smartReorder || ef.abcAnalytics || ef.lotRecall);
     const erpPackC = Boolean(ef.autoPnL || ef.hqCentral);
+    const erpPackD = Boolean(ef.profitRadar || ef.apAging || ef.crossLoyalty || ef.hqPromoPush);
     const priceAuditOn = Boolean(ef.priceAudit) || (Boolean(pf.pharmacyPriceAudit) && window.SKM.getBranchId().toUpperCase() === 'SAMPOVPICH');
 
     const specs = [
@@ -191,6 +192,7 @@ window.SKM.loadActiveProPlugins = function() {
         { id: 'skm-erp-control-guard', src: 'erp_control_guard.js?v=12.32',    on: erpPackA },
         { id: 'skm-erp-stock-brain',   src: 'erp_stock_brain.js?v=12.32',      on: erpPackB },
         { id: 'skm-erp-finance-hq',    src: 'erp_finance_hq.js?v=12.32',       on: erpPackC },
+        { id: 'skm-erp-hq-loyalty-ap', src: 'erp_hq_loyalty_ap.js?v=12.33',    on: erpPackD },
         { id: 'skm-mobile-speed-suite',src: 'pos_mobile_speed_suite.js?v=12.27', on: Boolean(pf.mobileSpeedSuite) },
         { id: 'skm-web-bt-printer',    src: 'pos_web_bluetooth_printer.js',    on: Boolean(pf.webBluetoothPrinter || sys.silentPrintMode === 'web_bluetooth') },
         { id: 'skm-anti-fraud-audit',  src: 'anti_fraud_audit.js',             on: Boolean(pf.antiFraudAudit || pf.antiFraudTelegram) },
