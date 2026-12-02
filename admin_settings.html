@@ -2307,36 +2307,21 @@
         <!-- 🔐 TAB 11: MASTER OWNER VAULT (LOCKED — SUPER-ADMIN PER-BRANCH ENTITLEMENT ONLY) -->
         <div id="tab-master-vault" class="tab-pane">
             <div class="section-title" style="color: #7c3aed; border-bottom: 2px dashed rgba(124,58,237,0.45); padding-bottom: 10px; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-                <span><i class="fa-solid fa-vault"></i> 11. មជ្ឈមណ្ឌលបើកសិទ្ធិប្រព័ន្ធពិសេស ៨ ម៉ូឌុល (Master Owner Vault)</span>
-                <span id="t11LockStatusBadge" class="t9-stat-pill" style="background:rgba(239,68,68,0.12); color:#dc2626; border-color:rgba(239,68,68,0.35);">🔒 កំពុងចាក់សោ (Master Only)</span>
+                <span><i class="fa-solid fa-vault"></i> 11. មជ្ឈមណ្ឌលបើកសិទ្ធិប្រព័ន្ធពិសេស ៨ ម៉ូឌុល (Master Systems — Default OFF តាមសាខា)</span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn-action" style="background:#f0fdf4; color:var(--success); padding:6px 11px; font-size:12px;" onclick="toggleAllMasterVault(true)">✅ បើកទាំង ៨</button>
+                    <button type="button" class="btn-action" style="background:#fff1f2; color:var(--danger); padding:6px 11px; font-size:12px;" onclick="toggleAllMasterVault(false)">⭕ បិទទាំង ៨</button>
+                </div>
             </div>
 
-            <!-- 🔒 MASTER LOCK GATE (Default Shown — Regular Shop Admin CANNOT Unlock!) -->
-            <div id="t11MasterLockScreen" style="background:linear-gradient(135deg,rgba(15,23,42,0.95),rgba(49,46,129,0.92)); color:#f8fafc; border-radius:18px; padding:32px 22px; text-align:center; border:1.5px solid rgba(139,92,246,0.45); margin-top:10px;">
-                <div style="width:62px; height:62px; border-radius:50%; background:rgba(139,92,246,0.22); color:#c4b5fd; display:flex; align-items:center; justify-content:center; font-size:26px; margin:0 auto 12px;">
-                    <i class="fa-solid fa-lock"></i>
-                </div>
-                <h3 style="font-size:19px; font-weight:900; margin-bottom:8px; color:#ffffff;">🔐 តំបន់ចាក់សោពិសេស — មានតែម្ចាស់ប្រព័ន្ធ (Master Owner) ប៉ុណ្ណោះ</h3>
-                <p style="font-size:12.5px; color:#cbd5e1; max-width:520px; margin:0 auto 18px; line-height:1.6;">
-                    ប្រព័ន្ធពិសេសទាំង ៨ ម៉ូឌុល (KHQR Voice, AI OCR, COD Online, Telegram Mini App, Clinic EMR, Repair/Garage, School &amp; SaaS Portal) ត្រូវបាន <b>បិទលំនាំដើម (Default OFF)</b> គ្រប់សាខា និងភ្ជាប់ហត្ថលេខាឌីជីថល SHA-256 ផ្តាច់មុខតាមសាខា។ សូមវាយ <b>Master Password</b> ដើម្បីដោះសោ៖
-                </p>
-                <div style="max-width:340px; margin:0 auto; display:flex; gap:8px;">
-                    <input type="password" id="t11MasterPassInp" class="input-st" placeholder="បញ្ចូល Master Password..." style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(196,181,253,0.4); margin-bottom:0;" onkeydown="if(event.key==='Enter') unlockMasterVaultTab()">
-                    <button type="button" class="btn-action" style="background:linear-gradient(135deg,#8b5cf6,#06b6d4); color:#fff; white-space:nowrap;" onclick="unlockMasterVaultTab()">🔓 ដោះសោ</button>
-                </div>
-                <div id="t11MasterLockErr" style="color:#fda4af; font-size:12px; font-weight:800; margin-top:10px; display:none;"></div>
-            </div>
-
-            <!-- 🔓 UNLOCKED MASTER VAULT PANEL (Visible ONLY after Master Password verified) -->
-            <div id="t11MasterUnlockedPanel" style="display:none;">
+            <div id="t11MasterUnlockedPanel">
                 <div class="t9-top-bar" style="background:linear-gradient(135deg,rgba(139,92,246,0.14),rgba(6,182,212,0.1)); border-color:rgba(139,92,246,0.45);">
                     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                         <span class="t9-stat-pill"><i class="fa-solid fa-store" style="color:#7c3aed;"></i> សាខាគោលដៅ៖ <b id="t11BranchLabel">---</b></span>
                         <span class="t9-stat-pill active-cnt" id="t11TotalOnBadge">🟢 កំពុងបើក៖ 0 / 8 ម៉ូឌុល</span>
                     </div>
-                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                        <button type="button" class="btn-action" style="background:#fff1f2; color:#dc2626; padding:6px 11px; font-size:12px;" onclick="toggleAllMasterVault(false)">⭕ បិទទាំង ៨</button>
-                        <button type="button" class="btn-action" style="background:#1e293b; color:#f8fafc; padding:6px 11px; font-size:12px;" onclick="lockMasterVaultTab()">🔒 ចាក់សោវិញ</button>
+                    <div style="font-size:11.5px; color:var(--text-muted); font-weight:700;">
+                        ⚡ <b>Default OFF ១០០%</b> គ្រប់សាខា — រើសបើកតែម៉ូឌុលណាដែលសាខានេះត្រូវប្រើ (ភ្ជាប់សិទ្ធិតាមសាខាដោយស្វ័យប្រវត្តិ)
                     </div>
                 </div>
 
@@ -3717,39 +3702,35 @@
             winBackDays: Math.max(7, parseInt(document.getElementById('erpCfgWinBackDays')?.value) || 30),
             cycleBatchSize: Math.max(5, Math.min(50, parseInt(document.getElementById('erpCfgCycleBatchSize')?.value) || 10))
         };
-        // 🔐 Tab 11 Master Owner Vault: ONLY sign & write when Master Owner has unlocked Tab 11!
-        if (typeof window.__skmMasterVaultUnlocked !== 'undefined' && window.__skmMasterVaultUnlocked === true) {
-            const mvModules = {
-                khqrVoice: Boolean(document.getElementById('mvKhqrVoice')?.checked),
-                aiOcrStockIn: Boolean(document.getElementById('mvAiOcrStockIn')?.checked),
-                codOnline: Boolean(document.getElementById('mvCodOnline')?.checked),
-                tgMiniApp: Boolean(document.getElementById('mvTgMiniApp')?.checked),
-                clinicEmr: Boolean(document.getElementById('mvClinicEmr')?.checked),
-                repairGarage: Boolean(document.getElementById('mvRepairGarage')?.checked),
-                schoolTuition: Boolean(document.getElementById('mvSchoolTuition')?.checked),
-                saasMasterPortal: Boolean(document.getElementById('mvSaasMasterPortal')?.checked)
-            };
-            const enabledSorted = Object.keys(mvModules).filter(k => mvModules[k] === true).sort();
-            const brUpper = String(BRANCH || 'branch_1').trim().toUpperCase();
-            const signedSig = enabledSorted.length > 0
-                ? adminSha256(`SKM_MASTER_VAULT_2026_TS_LOCK|tang sopheng|${brUpper}|${enabledSorted.join(',')}`)
-                : '';
-            sys.masterVault = {
-                branchId: brUpper,
-                sig: signedSig,
-                updatedAt: new Date().toISOString(),
-                modules: mvModules,
-                config: {
-                    geminiApiKey: (document.getElementById('mvCfgGeminiKey')?.value || '').trim(),
-                    codDefaultCarrier: (document.getElementById('mvCfgCodCarrier')?.value || 'J&T Express').trim(),
-                    clinicDoctorName: (document.getElementById('mvCfgDoctorName')?.value || '').trim(),
-                    schoolMonthlyDefault: Math.max(1, parseFloat(document.getElementById('mvCfgSchoolFee')?.value) || 25),
-                    voiceAutoAnnounce: document.getElementById('mvCfgVoiceAuto')?.checked !== false
-                }
-            };
-        } else if (existingSys && existingSys.masterVault) {
-            sys.masterVault = existingSys.masterVault;
-        }
+        // 💎 Tab 11 Master Systems: Per-Branch Signed Entitlement (Default OFF — no redundant password inside Tab 11)
+        const mvModules = {
+            khqrVoice: Boolean(document.getElementById('mvKhqrVoice')?.checked),
+            aiOcrStockIn: Boolean(document.getElementById('mvAiOcrStockIn')?.checked),
+            codOnline: Boolean(document.getElementById('mvCodOnline')?.checked),
+            tgMiniApp: Boolean(document.getElementById('mvTgMiniApp')?.checked),
+            clinicEmr: Boolean(document.getElementById('mvClinicEmr')?.checked),
+            repairGarage: Boolean(document.getElementById('mvRepairGarage')?.checked),
+            schoolTuition: Boolean(document.getElementById('mvSchoolTuition')?.checked),
+            saasMasterPortal: Boolean(document.getElementById('mvSaasMasterPortal')?.checked)
+        };
+        const enabledSorted = Object.keys(mvModules).filter(k => mvModules[k] === true).sort();
+        const brUpper = String(BRANCH || 'branch_1').trim().toUpperCase();
+        const signedSig = enabledSorted.length > 0
+            ? adminSha256(`SKM_MASTER_VAULT_2026_TS_LOCK|tang sopheng|${brUpper}|${enabledSorted.join(',')}`)
+            : '';
+        sys.masterVault = {
+            branchId: brUpper,
+            sig: signedSig,
+            updatedAt: new Date().toISOString(),
+            modules: mvModules,
+            config: {
+                geminiApiKey: (document.getElementById('mvCfgGeminiKey')?.value || '').trim(),
+                codDefaultCarrier: (document.getElementById('mvCfgCodCarrier')?.value || 'J&T Express').trim(),
+                clinicDoctorName: (document.getElementById('mvCfgDoctorName')?.value || '').trim(),
+                schoolMonthlyDefault: Math.max(1, parseFloat(document.getElementById('mvCfgSchoolFee')?.value) || 25),
+                voiceAutoAnnounce: document.getElementById('mvCfgVoiceAuto')?.checked !== false
+            }
+        };
         sys.antiFraudDiscountLimit = parseFloat(document.getElementById('setAntiFraudDiscountLimit')?.value) || 15;
         sys.antiFraudTelegramChatId = (document.getElementById('setAntiFraudTelegramChatId')?.value || '').trim();
         sys.expiryWarnDays = parseInt(document.getElementById('setExpiryWarnDays')?.value) || 30;
@@ -5235,7 +5216,7 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         if (totBadge) totBadge.textContent = `🟢 កំពុងបើក៖ ${totalOn} / ${ALL_PRO_CHECKBOX_IDS.length} មុខងារ`;
 
         // Update per-section badges
-        document.querySelectorAll('.t9-group').forEach(grp => {
+        document.querySelectorAll('#tab-pro .t9-group').forEach(grp => {
             const chks = grp.querySelectorAll('input[type="checkbox"][id^="pf"], input[type="checkbox"][id^="p2"], input[type="checkbox"][id^="p3"]');
             let onCnt = 0;
             chks.forEach(c => { if (c.checked) onCnt++; });
@@ -5297,7 +5278,7 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
     }
 
     function expandCollapseAllTab9(expand) {
-        document.querySelectorAll('.t9-group').forEach(grp => {
+        document.querySelectorAll('#tab-pro .t9-group').forEach(grp => {
             grp.classList.toggle('collapsed', !expand);
         });
     }
@@ -5313,7 +5294,7 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
 
     function filterTab9Modules() {
         const q = (document.getElementById('t9SearchInput')?.value || '').toLowerCase().trim();
-        document.querySelectorAll('.t9-group').forEach(grp => {
+        document.querySelectorAll('#tab-pro .t9-group').forEach(grp => {
             const gCat = grp.getAttribute('data-t9-cat');
             const catMatch = (activeTab9Cat === 'all' || activeTab9Cat === 'on_only' || activeTab9Cat === gCat);
             if (!catMatch) {
@@ -5402,7 +5383,7 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
     function copyBranchProSummary() {
         const lines = [`🚀 សង្ខេបមុខងារ Pro ដែលកំពុងបើក — សាខា: ${BRANCH}`];
         let total = 0;
-        document.querySelectorAll('.t9-group').forEach(grp => {
+        document.querySelectorAll('#tab-pro .t9-group').forEach(grp => {
             const title = grp.querySelector('.t9-group-title')?.innerText?.trim() || '';
             const activeNames = [];
             grp.querySelectorAll('[data-t9-item]').forEach(row => {
@@ -5512,38 +5493,9 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
     }
 
     // ==========================================
-    // 🔐 TAB 11: MASTER OWNER VAULT CONTROLLER (Super-Admin Lock + Per-Branch SHA-256 Signer)
+    // 💎 TAB 11: MASTER SYSTEMS CONTROLLER (Direct Per-Module Selection — Per-Branch SHA-256 Signer)
     // ==========================================
-    window.__skmMasterVaultUnlocked = false;
     const MASTER_VAULT_IDS = ['mvKhqrVoice','mvAiOcrStockIn','mvCodOnline','mvTgMiniApp','mvClinicEmr','mvRepairGarage','mvSchoolTuition','mvSaasMasterPortal'];
-
-    function unlockMasterVaultTab() {
-        const inp = document.getElementById('t11MasterPassInp');
-        const err = document.getElementById('t11MasterLockErr');
-        const val = (inp ? inp.value : '').trim().toLowerCase();
-        if (val !== 'tang sopheng') {
-            if (err) { err.textContent = '❌ Master Password មិនត្រឹមត្រូវទេ! មានតែម្ចាស់ប្រព័ន្ធប៉ុណ្ណោះអាចដោះសោបាន។'; err.style.display = 'block'; }
-            return;
-        }
-        window.__skmMasterVaultUnlocked = true;
-        if (inp) inp.value = '';
-        if (err) err.style.display = 'none';
-        document.getElementById('t11MasterLockScreen').style.display = 'none';
-        document.getElementById('t11MasterUnlockedPanel').style.display = 'block';
-        const stB = document.getElementById('t11LockStatusBadge');
-        if (stB) { stB.textContent = '🔓 ដោះសោដោយម្ចាស់ប្រព័ន្ធ (Unlocked)'; stB.style.background = 'rgba(16,185,129,0.14)'; stB.style.color = '#059669'; }
-        refreshMasterVaultUI();
-        showToast('🔓 ដោះសោ Master Owner Vault សម្រាប់សាខា ' + BRANCH + ' ជោគជ័យ!');
-    }
-
-    function lockMasterVaultTab() {
-        window.__skmMasterVaultUnlocked = false;
-        document.getElementById('t11MasterUnlockedPanel').style.display = 'none';
-        document.getElementById('t11MasterLockScreen').style.display = 'block';
-        const stB = document.getElementById('t11LockStatusBadge');
-        if (stB) { stB.textContent = '🔒 កំពុងចាក់សោ (Master Only)'; stB.style.background = 'rgba(239,68,68,0.12)'; stB.style.color = '#dc2626'; }
-        showToast('🔒 បានចាក់សោ Master Vault វិញ!');
-    }
 
     function refreshMasterVaultUI() {
         const brEl = document.getElementById('t11BranchLabel');
@@ -5567,13 +5519,11 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
     }
 
     function onMasterVaultChange() {
-        if (!window.__skmMasterVaultUnlocked) return;
         refreshMasterVaultUI();
         saveAdminSettings();
     }
 
     function toggleAllMasterVault(state) {
-        if (!window.__skmMasterVaultUnlocked) return;
         MASTER_VAULT_IDS.forEach(id => { const el = document.getElementById(id); if (el) el.checked = Boolean(state); });
         refreshMasterVaultUI();
         saveAdminSettings();
