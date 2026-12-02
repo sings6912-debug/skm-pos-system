@@ -1467,7 +1467,7 @@ function renderProdSheetBody() {
     const mode = activeProfile.modifierMode;
     let html = `
         <div style="display:flex; gap:12px; align-items:center;">
-            <img src="${esc(p.image || IMG_FALLBACK)}" onclick="openImageLightbox('${esc(p.image || IMG_FALLBACK)}')" style="width:82px; height:82px; border-radius:14px; object-fit:cover; border:1px solid var(--border); cursor:zoom-in; flex-shrink:0;" onerror="this.src=IMG_FALLBACK">
+            <img src="${esc(p.image || IMG_FALLBACK)}" onclick="openImageLightbox(this.src, sheetState?.prod?.name || '')" style="width:82px; height:82px; border-radius:14px; object-fit:cover; border:1px solid var(--border); cursor:zoom-in; flex-shrink:0;" onerror="this.src=IMG_FALLBACK">
             <div style="flex:1; min-width:0;">
                 <div style="font-size:15px; font-weight:800; line-height:1.3;">${esc(p.name)}</div>
                 <div style="font-size:12px; color:var(--muted); margin-top:3px;">
@@ -2222,11 +2222,16 @@ async function openTableQrScanner(fromCheckout = false) {
                             return;
                         }
                     } else if (typeof window.jsQR === 'function') {
-                        canvas.width = video.videoWidth;
-                        canvas.height = video.videoHeight;
-                        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-                        const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                        const decoded = window.jsQR(imgData.data, canvas.width, canvas.height, { inversionAttempts: 'dontInvert' });
+                        const vw = video.videoWidth, vh = video.videoHeight;
+                        const maxDim = 480;
+                        const sc = Math.min(1, maxDim / Math.max(vw, vh));
+                        const dw = Math.max(160, Math.round(vw * sc));
+                        const dh = Math.max(160, Math.round(vh * sc));
+                        canvas.width = dw;
+                        canvas.height = dh;
+                        ctx.drawImage(video, 0, 0, vw, vh, 0, 0, dw, dh);
+                        const imgData = ctx.getImageData(0, 0, dw, dh);
+                        const decoded = window.jsQR(imgData.data, dw, dh, { inversionAttempts: 'dontInvert' });
                         if (decoded && decoded.data) {
                             handleScannedTableQrText(decoded.data, fromCheckout);
                             return;
@@ -2234,9 +2239,9 @@ async function openTableQrScanner(fromCheckout = false) {
                     }
                 }
             } catch (_) {}
-            qrScanRafId = requestAnimationFrame(scanLoop);
+            qrScanRafId = setTimeout(scanLoop, 180);
         };
-        qrScanRafId = requestAnimationFrame(scanLoop);
+        qrScanRafId = setTimeout(scanLoop, 180);
     } catch (err) {
         console.warn('QR Camera Error:', err);
         statusEl.textContent = '❌ មិនអាចបើកកាមេរ៉ាបានទេ (សូមអនុញ្ញាតសិទ្ធិ Camera)';
@@ -2244,7 +2249,7 @@ async function openTableQrScanner(fromCheckout = false) {
 }
 
 function closeTableQrScanner() {
-    if (qrScanRafId) { cancelAnimationFrame(qrScanRafId); qrScanRafId = null; }
+    if (qrScanRafId) { clearTimeout(qrScanRafId); qrScanRafId = null; }
     if (qrScanStream) {
         try { qrScanStream.getTracks().forEach(t => t.stop()); } catch (_) {}
         qrScanStream = null;
@@ -2301,10 +2306,51 @@ function switchToBranch(targetBranch) {
     }
 }
 
-function openImageLightbox(src) {
+function openImageLightbox(src, prodName = '') {
     const box = document.getElementById('centerModalBox');
-    box.innerHTML = `<img src="${esc(src)}" style="width:100%; max-height:70vh; object-fit:contain; border-radius:14px;" onerror="this.src=IMG_FALLBACK">
-        <button type="button" class="btn-outline-full" style="width:100%; margin-top:12px;" onclick="closeCenterModal()">បិទ</button>`;
+    const sName = String(shopInfo.shopName || sysSettings.shopName || BRANCH_ID || 'SKM Shop').trim();
+    const sLogo = String(shopInfo.shopLogo || sysSettings.shopLogo || '').trim();
+    const sPhone = String(shopInfo.shopPhone || '').trim();
+    const safeShop = esc(sName);
+    const safeProd = esc(prodName || '');
+    const safePhone = esc(sPhone);
+    const miniLogo = sLogo
+        ? `<img src="${esc(sLogo)}" alt="" style="width:16px; height:16px; border-radius:50%; object-fit:cover; border:1px solid rgba(255,255,255,0.45); flex-shrink:0;" onerror="this.style.display='none'">`
+        : `<span style="font-size:12px;">🛡️</span>`;
+    const footerLogo = sLogo
+        ? `<img src="${esc(sLogo)}" alt="" style="width:36px; height:36px; border-radius:10px; object-fit:cover; border:1px solid var(--border); flex-shrink:0; background:#fff;" onerror="this.style.display='none'">`
+        : `<div style="width:36px; height:36px; border-radius:10px; background:var(--brand-soft, rgba(16,185,129,0.12)); color:var(--brand-dark, #059669); display:flex; align-items:center; justify-content:center; font-size:17px; flex-shrink:0;">🏪</div>`;
+
+    box.innerHTML = `
+        <div oncontextmenu="return false;" style="position:relative; width:100%; border-radius:14px; overflow:hidden; background:#0f172a; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;">
+            <img src="${esc(src)}" draggable="false" style="width:100%; max-height:62vh; object-fit:contain; display:block; margin:0 auto; pointer-events:none; -webkit-user-drag:none; -webkit-touch-callout:none;" onerror="this.src=IMG_FALLBACK">
+            <!-- Subtle Faint Diagonal Watermark (protects photo without blocking medicine/product text) -->
+            <div style="position:absolute; inset:0; pointer-events:none; display:flex; flex-direction:column; align-items:center; justify-content:space-around; overflow:hidden; transform:rotate(-22deg) scale(1.25);">
+                <div style="font-size:16px; font-weight:900; letter-spacing:1.2px; color:rgba(255,255,255,0.16); text-shadow:0 1px 3px rgba(0,0,0,0.28); white-space:nowrap;">© ${safeShop} • ${safeShop}</div>
+                <div style="font-size:16px; font-weight:900; letter-spacing:1.2px; color:rgba(255,255,255,0.14); text-shadow:0 1px 3px rgba(0,0,0,0.25); white-space:nowrap;">${safeShop} • © ${safeShop}</div>
+                <div style="font-size:16px; font-weight:900; letter-spacing:1.2px; color:rgba(255,255,255,0.16); text-shadow:0 1px 3px rgba(0,0,0,0.28); white-space:nowrap;">© ${safeShop} • ${safeShop}</div>
+            </div>
+            <!-- Translucent Corner Ownership Badge -->
+            <div style="position:absolute; right:9px; bottom:9px; pointer-events:none; display:inline-flex; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; background:rgba(15,23,42,0.72); border:1px solid rgba(255,255,255,0.24); color:#fff; font-size:11px; font-weight:800; max-width:85%;">
+                ${miniLogo}
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">© ${safeShop}</span>
+            </div>
+            <!-- Transparent Long-Press Save Shield -->
+            <div style="position:absolute; inset:0; z-index:4; background:transparent;"></div>
+        </div>
+        <div style="margin-top:10px; padding:10px 12px; border-radius:12px; background:var(--surface-2, #f8fafc); border:1px solid var(--border, #e2e8f0); display:flex; align-items:center; gap:10px; text-align:left;">
+            ${footerLogo}
+            <div style="flex:1; min-width:0;">
+                <div style="font-size:12.5px; font-weight:900; color:var(--text, #0f172a); line-height:1.35; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                    © កម្មសិទ្ធិរបស់ហាង ${safeShop}
+                </div>
+                <div style="font-size:11px; color:var(--muted, #64748b); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                    ${safeProd ? `${safeProd}${safePhone ? ' • 📞 ' + safePhone : ''}` : (safePhone ? `📞 ${safePhone} • រូបថតពិតពីហាង` : 'រូបថតពិតពីហាង • រក្សាសិទ្ធិគ្រប់យ៉ាង')}
+                </div>
+            </div>
+            <span style="font-size:10.5px; font-weight:800; color:#059669; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.28); padding:3px 8px; border-radius:999px; white-space:nowrap; flex-shrink:0;">✓ រូបពិត</span>
+        </div>
+        <button type="button" class="btn-outline-full" style="width:100%; margin-top:10px;" onclick="closeCenterModal()">បិទ</button>`;
     document.getElementById('centerModal').classList.add('open');
 }
 
