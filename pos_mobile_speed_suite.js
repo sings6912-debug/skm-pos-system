@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * SKM INTEGRATE POS — MOBILE SPEED SUITE v12.28
+ * SKM INTEGRATE POS — MOBILE SPEED SUITE v12.29
  * File: pos_mobile_speed_suite.js (Root Folder — alongside pos_pharmacy_pro.js)
  * STRICT DEFAULT OFF FOR ALL BRANCHES!
  * Single Source of Truth: Admin Settings -> Tab 9 -> 9.1 `proFeatures.mobileSpeedSuite === true`
@@ -37,6 +37,47 @@
         if (typeof window.showToast === 'function') window.showToast(msg, Boolean(err));
         else if (typeof window.ksMsg === 'function') window.ksMsg(msg, err ? 'បរាជ័យ' : 'ជូនដំណឹង');
     };
+
+    const MS_MODAL_IDS = ['skmMsScannerModal', 'skmMsPhotoModal', 'skmMsInvQuickModal', 'skmMsReportsModal'];
+    function openMsModalWithBack(id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.add('open');
+        try {
+            if (!history.state || history.state.skmMsModal !== id) {
+                history.pushState({ skmMsModal: id }, '');
+            }
+        } catch (_) {}
+    }
+
+    window.addEventListener('popstate', () => {
+        for (let i = MS_MODAL_IDS.length - 1; i >= 0; i--) {
+            const id = MS_MODAL_IDS[i];
+            const el = document.getElementById(id);
+            if (el && el.classList.contains('open')) {
+                if (id === 'skmMsScannerModal' && typeof window.closeMsBarcodeScanner === 'function') window.closeMsBarcodeScanner();
+                else if (id === 'skmMsPhotoModal' && typeof window.closeMsPhotoCamera === 'function') window.closeMsPhotoCamera();
+                else el.classList.remove('open');
+                return;
+            }
+        }
+    });
+
+    // Auto-stop cameras on tab hide / screen lock to prevent battery drain & hardware lock
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) {
+            try { if (typeof stopBarcodeCamera === 'function') stopBarcodeCamera(); } catch (_) {}
+            try { if (typeof stopSnapCamera === 'function') stopSnapCamera(); } catch (_) {}
+            const sm = document.getElementById('skmMsScannerModal');
+            if (sm && sm.classList.contains('open')) sm.classList.remove('open');
+            const pm = document.getElementById('skmMsPhotoModal');
+            if (pm && pm.classList.contains('open')) pm.classList.remove('open');
+        }
+    });
+    window.addEventListener('pagehide', () => {
+        try { if (typeof stopBarcodeCamera === 'function') stopBarcodeCamera(); } catch (_) {}
+        try { if (typeof stopSnapCamera === 'function') stopSnapCamera(); } catch (_) {}
+    });
 
     // Inject lightweight self-contained CSS (safe even before style.css is updated)
     function ensureMsStyles() {
@@ -77,6 +118,13 @@
             body.skm-compact-pos-grid .pos-item-price { font-size:12.5px !important; }
             @keyframes skmMsInvHitFlash { 0% { box-shadow:0 0 0 0 rgba(16,185,129,0.85); background:rgba(16,185,129,0.22); } 70% { box-shadow:0 0 0 8px rgba(16,185,129,0); background:rgba(16,185,129,0.12); } 100% { box-shadow:0 0 0 0 rgba(16,185,129,0); } }
             .skm-ms-inv-hit { outline:2.5px solid #10b981 !important; outline-offset:-2px; animation:skmMsInvHitFlash 1.4s ease-out 2; }
+            .skm-ms-quick-card { display:flex; flex-direction:column; gap:10px; }
+            .skm-ms-qrow { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; }
+            .skm-ms-qgrid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+            .skm-ms-qbtn { padding:8px 4px; border-radius:9px; border:1px solid var(--border,rgba(148,163,184,0.35)); background:var(--bg-input,rgba(15,23,42,0.12)); color:var(--text-main,inherit); font-size:13px; font-weight:900; cursor:pointer; transition:0.15s; text-align:center; }
+            .skm-ms-qbtn:hover { border-color:#10b981; background:rgba(16,185,129,0.16); }
+            .skm-ms-clear-btn { height:42px; width:38px; padding:0; border-radius:8px; border:1px solid var(--border,rgba(148,163,184,0.35)); background:rgba(239,68,68,0.10); color:#ef4444; font-size:15px; font-weight:900; cursor:pointer; flex-shrink:0; display:none; align-items:center; justify-content:center; }
+            .skm-ms-clear-btn:hover { background:#ef4444; color:#fff; }
         `;
         document.head.appendChild(st);
     }
@@ -207,6 +255,83 @@
         if (m) m.classList.remove('open');
     };
 
+    // Smart Barcode Normalizer: handles raw, GS1 (01)GTIN14 + (17)YYMMDD, EAN-13 <-> UPC-A leading zero, dashes & spaces
+    function extractBarcodeSearchProfile(rawCode) {
+        const cleaned = String(rawCode || '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim();
+        const expiry = typeof extractExpiryFromBarcodeText === 'function' ? extractExpiryFromBarcodeText(cleaned) : '';
+        const cands = new Set();
+        const addC = (v) => {
+            const s = String(v || '').trim();
+            if (!s) return;
+            const low = s.toLowerCase();
+            cands.add(low);
+            const compact = low.replace(/[\s\-]+/g, '');
+            if (compact) cands.add(compact);
+            // UPC-A (12 digits) <-> EAN-13 (13 digits with leading 0) <-> GTIN-14 (leading 00)
+            if (/^\d{13}$/.test(compact) && compact.startsWith('0')) cands.add(compact.slice(1));
+            if (/^\d{12}$/.test(compact)) cands.add('0' + compact);
+            if (/^\d{14}$/.test(compact) && compact.startsWith('0')) {
+                cands.add(compact.slice(1));
+                if (compact.startsWith('00')) cands.add(compact.slice(2));
+            }
+        };
+
+        addC(cleaned);
+        let primaryCode = cleaned;
+
+        // Extract GS1 GTIN from (01)0885... or 01<14digits>17<6digits>...
+        const gs1Gtin = cleaned.match(/(?:\(01\)|^01)(\d{14})/);
+        if (gs1Gtin) {
+            const gtin14 = gs1Gtin[1];
+            addC(gtin14);
+            primaryCode = gtin14.startsWith('0') ? gtin14.slice(1) : gtin14;
+            addC(primaryCode);
+        } else if (/[\r\n]/.test(cleaned)) {
+            const lines = cleaned.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+            const gtinLine = cleaned.match(/(?:gtin|ean|upc|barcode)[^0-9]*([0-9]{8,18})/i);
+            primaryCode = gtinLine ? gtinLine[1] : (lines[0] || cleaned);
+            addC(primaryCode);
+        }
+
+        return { raw: cleaned, primaryCode, expiry, candidates: Array.from(cands) };
+    }
+
+    function findInventoryMatchesByBarcode(rawCode) {
+        const prof = extractBarcodeSearchProfile(rawCode);
+        const candSet = new Set(prof.candidates);
+        const inv = Array.isArray(window.inventory) ? window.inventory : [];
+        const matches = inv.filter(p => {
+            if (!p) return false;
+            const fields = [p.customId, p.id, p.barcode].filter(Boolean);
+            for (const f of fields) {
+                const rawF = String(f).trim().toLowerCase();
+                if (!rawF) continue;
+                if (candSet.has(rawF)) return true;
+                const compactF = rawF.replace(/[\s\-]+/g, '');
+                if (compactF && candSet.has(compactF)) return true;
+                if (/^\d{13}$/.test(compactF) && compactF.startsWith('0') && candSet.has(compactF.slice(1))) return true;
+                if (/^\d{12}$/.test(compactF) && candSet.has('0' + compactF)) return true;
+            }
+            return false;
+        });
+        return { prof, matches };
+    }
+
+    function openProductEditById(prodId) {
+        const sid = String(prodId || '');
+        if (!sid) return;
+        if (typeof window.editProduct === 'function') {
+            window.editProduct(sid);
+            return;
+        }
+        const container = document.getElementById('productGridContainer');
+        const editBtn = container && Array.from(container.querySelectorAll('button[onclick]')).find(b => {
+            const oc = String(b.getAttribute('onclick') || '');
+            return oc.includes(sid) && /edit|openProductModal/i.test(oc);
+        });
+        if (editBtn) editBtn.click();
+    }
+
     function highlightLocatedInventoryItem(prodId) {
         const container = document.getElementById('productGridContainer');
         if (!container) return;
@@ -228,17 +353,210 @@
         }
     }
 
+    function formatExpiryChip(expStr) {
+        if (!expStr) return '<span style="font-size:11px; color:var(--text-muted);">មិនទាន់ដាក់ថ្ងៃផុតកំណត់</span>';
+        const dObj = new Date(expStr);
+        if (isNaN(dObj.getTime())) return `<span style="font-size:11px;">📅 ${msEsc(expStr)}</span>`;
+        const diff = Math.ceil((new Date(expStr + 'T23:59:59').getTime() - Date.now()) / 86400000);
+        const dmy = typeof window.formatDateDMY === 'function' ? window.formatDateDMY(expStr) : expStr;
+        if (diff < 0) return `<span style="font-size:11px; font-weight:900; color:#ef4444; background:rgba(239,68,68,0.14); padding:2px 7px; border-radius:6px;">❌ ផុតកំណត់ (${dmy})</span>`;
+        if (diff <= 30) return `<span style="font-size:11px; font-weight:900; color:#f59e0b; background:rgba(245,158,11,0.15); padding:2px 7px; border-radius:6px;">⚠️ ជិតផុត (${dmy} • សល់ ${diff} ថ្ងៃ)</span>`;
+        return `<span style="font-size:11px; font-weight:800; color:#10b981; background:rgba(16,185,129,0.12); padding:2px 7px; border-radius:6px;">📅 ${dmy}</span>`;
+    }
+
+    // Quick Scanned Item Card (Instant Stock +/-, Quick Price, Photo, Full Edit, Scan Next)
+    window.openMsInvQuickCard = function (prodOrList, scannedCode = '') {
+        ensureMsStyles();
+        let m = document.getElementById('skmMsInvQuickModal');
+        if (!m) {
+            m = document.createElement('div');
+            m.id = 'skmMsInvQuickModal';
+            m.className = 'skm-ms-modal-bg';
+            m.onclick = (e) => { if (e.target === m) m.classList.remove('open'); };
+            document.body.appendChild(m);
+        }
+
+        const isMulti = Array.isArray(prodOrList);
+        if (isMulti) {
+            m.innerHTML = `
+                <div class="skm-ms-box" style="max-width:480px;">
+                    <div class="skm-ms-head">
+                        <strong style="font-size:15px; color:#f59e0b;">⚠️ បាកូដស្ទួន (${prodOrList.length} មុខ) — ជ្រើសមុខទំនិញ៖</strong>
+                        <button type="button" class="btn btn-outline" style="padding:3px 9px; border:none; font-size:17px;" onclick="document.getElementById('skmMsInvQuickModal').classList.remove('open')">✕</button>
+                    </div>
+                    <div class="skm-ms-body">
+                        <div style="font-size:12px; color:var(--text-muted);">កូដស្កេន៖ <b>${msEsc(scannedCode)}</b></div>
+                        <div style="display:flex; flex-direction:column; gap:7px;">
+                            ${prodOrList.map(p => `
+                                <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 11px; border-radius:11px; border:1px solid var(--border); background:rgba(15,23,42,0.08); cursor:pointer;" onclick="window._skmPickDupInvItem('${msEscJs(p.id)}')">
+                                    <div style="min-width:0; flex:1;">
+                                        <div style="font-weight:900; font-size:13.5px;">${msEsc(p.name)}</div>
+                                        <div style="font-size:11.5px; color:var(--text-muted);">${msEsc(p.category || 'ទូទៅ')} • $${Number(p.price || 0).toFixed(2)} • ស្តុក៖ <b>${p.qty ?? 0}</b></div>
+                                    </div>
+                                    <span class="btn btn-success" style="padding:5px 10px; font-size:11.5px;">បើក</span>
+                                </div>
+                            `).join('')}
+                        </div>
+                        <button type="button" class="btn btn-outline" style="width:100%; justify-content:center;" onclick="document.getElementById('skmMsInvQuickModal').classList.remove('open'); window.openMsBarcodeScanner('inventory');">📷 ស្កេនមុខបន្ទាប់</button>
+                    </div>
+                </div>`;
+            openMsModalWithBack('skmMsInvQuickModal');
+            return;
+        }
+
+        const p = prodOrList;
+        if (!p) return;
+        const canEditPrice = isMgrOrAdmin();
+        const curQty = parseInt(p.qty) || 0;
+        const curPrice = parseFloat(p.price) || 0;
+        const curCost = parseFloat(p.cost) || 0;
+        const imgSrc = p.image || window.SKM_IMG_FALLBACK || 'https://placehold.co/120?text=No+Img';
+
+        m.innerHTML = `
+            <div class="skm-ms-box" style="max-width:450px;">
+                <div class="skm-ms-head">
+                    <strong style="font-size:15px; color:#10b981;">📦 រកឃើញទំនិញក្នុងស្តុក (Quick Action)</strong>
+                    <button type="button" class="btn btn-outline" style="padding:3px 9px; border:none; font-size:17px;" onclick="document.getElementById('skmMsInvQuickModal').classList.remove('open')">✕</button>
+                </div>
+                <div class="skm-ms-body skm-ms-quick-card">
+                    <div style="display:flex; gap:12px; align-items:center;">
+                        <img src="${msEsc(imgSrc)}" onerror="this.onerror=null;this.src='https://placehold.co/120?text=Img';" style="width:68px; height:68px; border-radius:12px; object-fit:cover; border:1.5px solid var(--border); flex-shrink:0; background:#fff;">
+                        <div style="min-width:0; flex:1;">
+                            <div style="font-size:15px; font-weight:900; line-height:1.3; word-break:break-word;">${msEsc(p.name)}</div>
+                            <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">កូដ៖ <b>${msEsc(p.customId || p.id)}</b> • ${msEsc(p.category || 'ទូទៅ')}</div>
+                            <div style="margin-top:4px;">${formatExpiryChip(p.expiry)}</div>
+                        </div>
+                    </div>
+
+                    <input type="hidden" id="skmMsQProdId" value="${msEsc(p.id)}">
+                    <div style="display:grid; grid-template-columns:${canEditPrice ? '1fr 1fr' : '1fr'}; gap:8px; padding:10px; border-radius:12px; background:rgba(16,185,129,0.07); border:1px solid rgba(16,185,129,0.28);">
+                        <div>
+                            <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:4px;">📦 ចំនួនស្តុក (${msEsc(p.unit || 'ឯកតា')})៖</label>
+                            <input id="skmMsQQtyInp" type="number" class="form-control" value="${curQty}" style="width:100%; text-align:center; font-size:20px; font-weight:900; height:42px;" onkeydown="if(event.key==='Enter') window.saveMsInvQuickCard()">
+                        </div>
+                        ${canEditPrice ? `
+                        <div>
+                            <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:4px;">💵 តម្លៃលក់ ($) <small style="opacity:0.7;">(ដើម $${curCost.toFixed(2)})</small>៖</label>
+                            <input id="skmMsQPriceInp" type="number" step="0.05" min="0" class="form-control" value="${curPrice.toFixed(2)}" style="width:100%; text-align:center; font-size:20px; font-weight:900; height:42px; color:#10b981;" onkeydown="if(event.key==='Enter') window.saveMsInvQuickCard()">
+                        </div>` : ''}
+                    </div>
+
+                    <div class="skm-ms-qgrid">
+                        <button type="button" class="skm-ms-qbtn" style="color:#ef4444;" onclick="window.nudgeMsQuickQty(-1)">-1</button>
+                        <button type="button" class="skm-ms-qbtn" style="color:#10b981;" onclick="window.nudgeMsQuickQty(1)">+1</button>
+                        <button type="button" class="skm-ms-qbtn" style="color:#10b981;" onclick="window.nudgeMsQuickQty(5)">+5</button>
+                        <button type="button" class="skm-ms-qbtn" style="color:#10b981;" onclick="window.nudgeMsQuickQty(10)">+10</button>
+                    </div>
+
+                    <button type="button" id="skmMsQSaveBtn" class="btn btn-success" style="width:100%; padding:11px; font-size:14px; font-weight:900; justify-content:center;" onclick="window.saveMsInvQuickCard()">💾 រក្សាទុកស្តុក & តម្លៃភ្លាម (Sync Cloud)</button>
+
+                    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+                        <button type="button" class="btn btn-outline" style="padding:8px 4px; font-size:12px; justify-content:center;" onclick="window._skmQFullEdit('${msEscJs(p.id)}')">✏️ កែលម្អិត</button>
+                        <button type="button" class="btn btn-outline" style="padding:8px 4px; font-size:12px; justify-content:center; border-color:#10b981; color:#10b981;" onclick="window._skmQSnapPhoto('${msEscJs(p.id)}')">📸 ថតរូប</button>
+                        <button type="button" class="btn btn-primary" style="padding:8px 4px; font-size:12px; justify-content:center;" onclick="document.getElementById('skmMsInvQuickModal').classList.remove('open'); window.openMsBarcodeScanner('inventory');">📷 ស្កេនបន្ត</button>
+                    </div>
+                </div>
+            </div>`;
+        openMsModalWithBack('skmMsInvQuickModal');
+    };
+
+    window._skmPickDupInvItem = function (id) {
+        const prod = (window.inventory || []).find(p => p && String(p.id) === String(id));
+        if (prod) {
+            highlightLocatedInventoryItem(prod.id);
+            window.openMsInvQuickCard(prod);
+        }
+    };
+
+    window._skmQFullEdit = function (id) {
+        document.getElementById('skmMsInvQuickModal')?.classList.remove('open');
+        openProductEditById(id);
+    };
+
+    window._skmQSnapPhoto = function (id) {
+        const prod = (window.inventory || []).find(p => p && String(p.id) === String(id));
+        if (!prod) return;
+        document.getElementById('skmMsInvQuickModal')?.classList.remove('open');
+        window.openMsPhotoCamera('item', prod);
+    };
+
+    window.nudgeMsQuickQty = function (delta) {
+        const inp = document.getElementById('skmMsQQtyInp');
+        if (!inp) return;
+        const next = Math.max(0, (parseInt(inp.value, 10) || 0) + delta);
+        inp.value = next;
+    };
+
+    window.saveMsInvQuickCard = async function () {
+        const pid = document.getElementById('skmMsQProdId')?.value;
+        const prod = (window.inventory || []).find(p => p && String(p.id) === String(pid));
+        if (!prod) return;
+
+        const nextQty = Math.max(0, parseInt(document.getElementById('skmMsQQtyInp')?.value, 10) || 0);
+        const priceInp = document.getElementById('skmMsQPriceInp');
+        const nextPrice = (priceInp && isMgrOrAdmin()) ? Math.max(0, parseFloat(priceInp.value) || 0) : (parseFloat(prod.price) || 0);
+        const oldQty = parseInt(prod.qty) || 0;
+        const oldPrice = parseFloat(prod.price) || 0;
+
+        const btn = document.getElementById('skmMsQSaveBtn');
+        if (btn) { btn.disabled = true; btn.textContent = '⏳ កំពុងរក្សាទុក...'; }
+
+        try {
+            prod.qty = nextQty;
+            prod.price = nextPrice;
+            const br = getBranch();
+            const invKey = typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${br}_inv_pro`;
+            if (window.SKM && typeof window.SKM.safeSetItem === 'function') window.SKM.safeSetItem(invKey, JSON.stringify(window.inventory));
+            else localStorage.setItem(invKey, JSON.stringify(window.inventory));
+
+            if (window.supabaseClient && navigator.onLine) {
+                try {
+                    await window.supabaseClient.from('pos_products')
+                        .update({ qty: nextQty, price: nextPrice, updated_at: new Date().toISOString() })
+                        .eq('id', String(prod.id)).eq('branch_id', br);
+                } catch (_) {}
+            }
+            if (typeof window.touchCloudSync === 'function') await window.touchCloudSync();
+            if (typeof window.logAction === 'function' && (nextQty !== oldQty || nextPrice !== oldPrice)) {
+                window.logAction('update', prod.name, nextQty - oldQty, `កែរហ័សពីស្កេន៖ ស្តុក ${oldQty}➔${nextQty}, តម្លៃ $${oldPrice.toFixed(2)}➔$${nextPrice.toFixed(2)}`, window.activeUser);
+            }
+            if (typeof window.renderInventory === 'function') window.renderInventory();
+            if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
+            if (typeof window.renderDashboard === 'function') window.renderDashboard();
+
+            document.getElementById('skmMsInvQuickModal')?.classList.remove('open');
+            highlightLocatedInventoryItem(prod.id);
+            msToast(`✅ បានអាប់ដេត "${prod.name}" ➔ ស្តុក ${nextQty} • $${nextPrice.toFixed(2)}!`);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = '💾 រក្សាទុកស្តុក & តម្លៃភ្លាម (Sync Cloud)'; }
+        }
+    };
+
+    window.clearMsInventorySearch = function () {
+        const searchEl = document.getElementById('searchInput');
+        if (searchEl) searchEl.value = '';
+        if (window.debounceTimer) clearTimeout(window.debounceTimer);
+        if (typeof window.invCurrentPage !== 'undefined') window.invCurrentPage = 1;
+        if (typeof window.currentPage !== 'undefined') window.currentPage = 1;
+        if (typeof window.renderInventory === 'function') window.renderInventory();
+        updateInvClearBtnVisibility();
+        if (searchEl) searchEl.focus();
+    };
+
+    function updateInvClearBtnVisibility() {
+        const searchEl = document.getElementById('searchInput');
+        const cBtn = document.getElementById('skmMsInvClearBtn');
+        if (!searchEl || !cBtn) return;
+        cBtn.style.display = (window.isMobileSpeedEnabled() && String(searchEl.value || '').trim().length > 0) ? 'inline-flex' : 'none';
+    }
+
     window.skmLocateInventoryItemByBarcode = function (rawCode, fromCamera = false) {
         const code = String(rawCode || '').trim();
         if (!code) return;
-        const codeLow = code.toLowerCase();
-        const inv = Array.isArray(window.inventory) ? window.inventory : [];
-        const exactMatches = inv.filter(p => p && (
-            String(p.customId || '').trim().toLowerCase() === codeLow ||
-            String(p.id || '').trim().toLowerCase() === codeLow ||
-            String(p.barcode || '').trim().toLowerCase() === codeLow
-        ));
+        if (window.debounceTimer) { clearTimeout(window.debounceTimer); window.debounceTimer = null; }
 
+        const { prof, matches: exactMatches } = findInventoryMatchesByBarcode(code);
+        const inv = Array.isArray(window.inventory) ? window.inventory : [];
         const searchEl = document.getElementById('searchInput');
         const filterCat = document.getElementById('filterCategory');
         const filterStat = document.getElementById('filterStatus');
@@ -252,7 +570,10 @@
             if (typeof window.currentPage !== 'undefined') window.currentPage = 1;
 
             const found = exactMatches[0];
-            if (searchEl) searchEl.value = exactMatches.length === 1 ? (found.customId || found.barcode || found.name || code) : code;
+            if (searchEl) {
+                searchEl.value = exactMatches.length === 1 ? (found.customId || found.barcode || found.name || prof.primaryCode) : prof.primaryCode;
+                updateInvClearBtnVisibility();
+            }
             if (typeof window.renderInventory === 'function') window.renderInventory();
 
             if (fromCamera) {
@@ -268,21 +589,16 @@
                 setTimeout(() => {
                     highlightLocatedInventoryItem(found.id);
                     const autoEdit = Boolean(document.getElementById('skmMsInvAutoEditChk')?.checked) || localStorage.getItem(`ks2_${getBranch()}_inv_scan_auto_edit`) === 'true';
-                    if (fromCamera && autoEdit) {
-                        if (typeof window.editProduct === 'function') {
-                            window.editProduct(found.id);
-                        } else {
-                            const container = document.getElementById('productGridContainer');
-                            const editBtn = container && Array.from(container.querySelectorAll('button[onclick]')).find(b => {
-                                const oc = String(b.getAttribute('onclick') || '');
-                                return oc.includes(String(found.id)) && /edit|modal/i.test(oc);
-                            });
-                            if (editBtn) editBtn.click();
-                        }
+                    const quickCardOn = localStorage.getItem(`ks2_${getBranch()}_inv_scan_quick_card`) !== 'false';
+                    if (autoEdit) {
+                        openProductEditById(found.id);
+                    } else if (quickCardOn) {
+                        window.openMsInvQuickCard(found, prof.primaryCode);
                     }
                 }, 60);
             } else {
-                msToast(`⚠️ បាកូដ "${code}" មាន ${exactMatches.length} មុខដូចគ្នា — បានបង្ហាញទាំងអស់លើតារាង!`);
+                msToast(`⚠️ បាកូដ "${prof.primaryCode}" មាន ${exactMatches.length} មុខដូចគ្នា — សូមជ្រើសមុខទំនិញ!`);
+                setTimeout(() => window.openMsInvQuickCard(exactMatches, prof.primaryCode), 60);
             }
             return;
         }
@@ -291,31 +607,28 @@
         if (fromCamera) {
             if (statusEl) {
                 statusEl.style.color = '#f59e0b';
-                statusEl.innerHTML = `⚠️ មិនទាន់មានកូដ <b>${msEsc(code)}</b> ក្នុងស្តុកទេ!`;
+                statusEl.innerHTML = `⚠️ មិនទាន់មានកូដ <b>${msEsc(prof.primaryCode)}</b> ក្នុងស្តុកទេ!`;
             }
             if (nfBox) {
                 nfBox.style.display = 'flex';
-                nfBox.dataset.code = code;
+                nfBox.dataset.code = prof.primaryCode;
+                nfBox.dataset.expiry = prof.expiry || '';
                 const lbl = document.getElementById('skmMsScanNfCode');
-                if (lbl) lbl.textContent = code;
+                if (lbl) lbl.textContent = prof.primaryCode + (prof.expiry ? ` (Exp: ${prof.expiry})` : '');
             }
         } else {
-            // USB scanner or manual Enter in #searchInput: run normal text filter immediately
+            const codeLow = prof.primaryCode.toLowerCase();
             if (typeof window.renderInventory === 'function') window.renderInventory();
-            const partialCount = inv.filter(p => p && (
+            updateInvClearBtnVisibility();
+            const partials = inv.filter(p => p && (
                 String(p.name || '').toLowerCase().includes(codeLow) ||
                 String(p.customId || '').toLowerCase().includes(codeLow) ||
                 String(p.barcode || '').toLowerCase().includes(codeLow)
-            )).length;
-            if (partialCount === 1) {
-                const one = inv.find(p => p && (
-                    String(p.name || '').toLowerCase().includes(codeLow) ||
-                    String(p.customId || '').toLowerCase().includes(codeLow) ||
-                    String(p.barcode || '').toLowerCase().includes(codeLow)
-                ));
-                if (one) setTimeout(() => highlightLocatedInventoryItem(one.id), 60);
-            } else if (partialCount === 0) {
-                msToast(`⚠️ រកមិនឃើញ "${code}" ក្នុងស្តុកទេ!`, true);
+            ));
+            if (partials.length === 1) {
+                setTimeout(() => highlightLocatedInventoryItem(partials[0].id), 60);
+            } else if (partials.length === 0) {
+                msToast(`⚠️ រកមិនឃើញ "${prof.primaryCode}" ក្នុងស្តុកទេ!`, true);
             }
             if (searchEl) setTimeout(() => { try { searchEl.select(); } catch (_) {} }, 30);
         }
@@ -334,10 +647,14 @@
         const nfBox = document.getElementById('skmMsScanNotFound');
         if (nfBox) nfBox.style.display = 'none';
 
+        const { prof, matches } = findInventoryMatchesByBarcode(code);
+
         if (scanTargetMode === 'product_modal') {
             const inp = document.getElementById('pCustomId');
-            if (inp) inp.value = code;
-            msToast(`✅ ស្កេនបាកូដបាន៖ ${code}`);
+            if (inp) inp.value = prof.primaryCode;
+            const expInp = document.getElementById('pExpiry');
+            if (expInp && prof.expiry && !expInp.value) expInp.value = prof.expiry;
+            msToast(`✅ ស្កេនបាកូដបាន៖ ${prof.primaryCode}${prof.expiry ? ` • 📅 ${prof.expiry}` : ''}`);
             window.closeMsBarcodeScanner();
             return;
         }
@@ -347,38 +664,34 @@
             return;
         }
 
-        const codeLow = code.toLowerCase();
-        const matches = (window.inventory || []).filter(p => p && (
-            String(p.customId || '').trim().toLowerCase() === codeLow ||
-            String(p.id || '').trim().toLowerCase() === codeLow ||
-            String(p.barcode || '').trim().toLowerCase() === codeLow
-        ));
-
         const continuous = Boolean(document.getElementById('skmMsScanContChk')?.checked);
         if (matches.length === 1) {
             const found = matches[0];
             if (typeof window.addToCart === 'function') window.addToCart(found.id);
+            const inCart = (window.cart || []).find(c => c && (String(c.id) === String(found.id) || String(c.baseProdId) === String(found.id)));
+            const qtyTag = inCart ? ` • ក្នុងកន្ត្រក៖ ×${inCart.cartQty || inCart.qty || 1}` : '';
             if (statusEl) {
                 statusEl.style.color = '#10b981';
-                statusEl.innerHTML = `✅ បន្ថែមចូលកន្ត្រក៖ <b>${msEsc(found.name)}</b> (${msEsc(code)})`;
+                statusEl.innerHTML = `✅ បន្ថែមចូលកន្ត្រក៖ <b>${msEsc(found.name)}</b>${qtyTag}`;
             }
             if (!continuous) window.closeMsBarcodeScanner();
         } else if (matches.length > 1) {
             const searchEl = document.getElementById('posSearch');
-            if (searchEl) searchEl.value = code;
+            if (searchEl) searchEl.value = prof.primaryCode;
             if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
             window.closeMsBarcodeScanner();
-            msToast(`⚠️ បាកូដ "${code}" មាន ${matches.length} មុខដូចគ្នា — សូមចុចជ្រើសមុខថ្នាំត្រឹមត្រូវ!`, true);
+            msToast(`⚠️ បាកូដ "${prof.primaryCode}" មាន ${matches.length} មុខដូចគ្នា — សូមចុចជ្រើសមុខទំនិញត្រឹមត្រូវ!`, true);
         } else {
             if (statusEl) {
                 statusEl.style.color = '#f59e0b';
-                statusEl.innerHTML = `⚠️ មិនទាន់មានកូដ <b>${msEsc(code)}</b> ក្នុងស្តុកទេ!`;
+                statusEl.innerHTML = `⚠️ មិនទាន់មានកូដ <b>${msEsc(prof.primaryCode)}</b> ក្នុងស្តុកទេ!`;
             }
             if (nfBox) {
                 nfBox.style.display = 'flex';
-                nfBox.dataset.code = code;
+                nfBox.dataset.code = prof.primaryCode;
+                nfBox.dataset.expiry = prof.expiry || '';
                 const lbl = document.getElementById('skmMsScanNfCode');
-                if (lbl) lbl.textContent = code;
+                if (lbl) lbl.textContent = prof.primaryCode + (prof.expiry ? ` (Exp: ${prof.expiry})` : '');
             }
         }
     }
@@ -386,12 +699,15 @@
     window.createProductFromScannedCode = function () {
         const nfBox = document.getElementById('skmMsScanNotFound');
         const code = nfBox ? (nfBox.dataset.code || '') : '';
+        const exp = nfBox ? (nfBox.dataset.expiry || '') : '';
         window.closeMsBarcodeScanner();
         if (typeof window.openProductModal === 'function') {
             window.openProductModal();
             setTimeout(() => {
                 const cInp = document.getElementById('pCustomId');
                 if (cInp && code) cInp.value = code;
+                const eInp = document.getElementById('pExpiry');
+                if (eInp && exp) eInp.value = exp;
                 const nInp = document.getElementById('pName');
                 if (nInp) nInp.focus();
             }, 60);
@@ -917,10 +1233,16 @@
                                 <input type="checkbox" id="skmMsScanContChk" checked style="width:17px; height:17px; accent-color:#10b981;">
                                 <span>🔁 ស្កេនជាប់ៗគ្នា (មិនបិទកាមេរ៉ា)</span>
                             </label>
-                            <label id="skmMsInvAutoEditWrap" style="display:none; align-items:center; gap:6px; font-size:12px; font-weight:800; cursor:pointer;">
-                                <input type="checkbox" id="skmMsInvAutoEditChk" style="width:17px; height:17px; accent-color:#10b981;" onchange="try{localStorage.setItem('ks2_'+(window.SHOP_BRANCH_ID||'branch_1')+'_inv_scan_auto_edit',String(this.checked));}catch(_){}">
-                                <span>✏️ បើកផ្ទាំងកែទំនិញភ្លាមពេលស្កេនឃើញ</span>
-                            </label>
+                            <div id="skmMsInvAutoEditWrap" style="display:none; gap:10px; flex-wrap:wrap; align-items:center;">
+                                <label style="display:flex; align-items:center; gap:5px; font-size:11.5px; font-weight:800; cursor:pointer;">
+                                    <input type="checkbox" id="skmMsInvQuickCardChk" checked style="width:16px; height:16px; accent-color:#10b981;" onchange="try{localStorage.setItem('ks2_'+(window.SHOP_BRANCH_ID||'branch_1')+'_inv_scan_quick_card',String(this.checked));}catch(_){}">
+                                    <span>⚡ កាតកែស្តុករហ័ស</span>
+                                </label>
+                                <label style="display:flex; align-items:center; gap:5px; font-size:11.5px; font-weight:800; cursor:pointer;">
+                                    <input type="checkbox" id="skmMsInvAutoEditChk" style="width:16px; height:16px; accent-color:#0ea5e9;" onchange="try{localStorage.setItem('ks2_'+(window.SHOP_BRANCH_ID||'branch_1')+'_inv_scan_auto_edit',String(this.checked));}catch(_){}">
+                                    <span>✏️ បើកផ្ទាំងកែពេញភ្លាម</span>
+                                </label>
+                            </div>
                             <div style="display:flex; gap:6px;">
                                 <button type="button" id="skmMsTorchBtn" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="window.toggleMsScanTorch()">🔦 Flash</button>
                                 <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="window.switchMsScanCamera()">🔄 ប្តូរកាមេរ៉ា</button>
@@ -948,10 +1270,12 @@
             autoEditWrap.style.display = mode === 'inventory' ? 'flex' : 'none';
             const chk = document.getElementById('skmMsInvAutoEditChk');
             if (chk) chk.checked = localStorage.getItem(`ks2_${getBranch()}_inv_scan_auto_edit`) === 'true';
+            const qChk = document.getElementById('skmMsInvQuickCardChk');
+            if (qChk) qChk.checked = localStorage.getItem(`ks2_${getBranch()}_inv_scan_quick_card`) !== 'false';
         }
         const nf = document.getElementById('skmMsScanNotFound');
         if (nf) nf.style.display = 'none';
-        m.classList.add('open');
+        openMsModalWithBack('skmMsScannerModal');
         startBarcodeCamera();
     };
 
@@ -966,7 +1290,11 @@
     // [2] 📸 INSTANT 1:1 CAMERA PHOTO (~12KB WebP) + RAPID BATCH PHOTO + 0KB COLOR TILE
     // =========================================================================
     let snapStream = null;
-    let snapMode = 'single'; // 'single' (inside productModal) | 'batch' (rapid sequential)
+    let snapMode = 'single'; // 'single' (inside productModal) | 'batch' (rapid sequential) | 'item' (direct single item)
+    let snapTargetItem = null;
+    let snapFacing = 'environment';
+    let snapDeviceIds = [];
+    let snapDeviceIdx = 0;
     let batchQueue = [];
     let batchIdx = 0;
 
@@ -985,6 +1313,15 @@
         if (m) m.classList.remove('open');
     };
 
+    window.switchMsSnapCamera = function () {
+        if (!isMobileDevice() && snapDeviceIds.length > 1) {
+            snapDeviceIdx = (snapDeviceIdx + 1) % snapDeviceIds.length;
+        } else {
+            snapFacing = (snapFacing === 'environment') ? 'user' : 'environment';
+        }
+        startSnapCamera();
+    };
+
     async function startSnapCamera() {
         stopSnapCamera();
         const vid = document.getElementById('skmMsSnapVideo');
@@ -993,16 +1330,48 @@
             if (stEl) stEl.textContent = '⚠️ កម្មវិធីរុករកនេះមិនគាំទ្រកាមេរ៉ាផ្ទាល់ទេ (ត្រូវការ HTTPS)!';
             return;
         }
-        try {
-            snapStream = await navigator.mediaDevices.getUserMedia({
-                video: { facingMode: { ideal: 'environment' }, width: { ideal: 960 }, height: { ideal: 960 } },
-                audio: false
-            });
-            if (vid) { vid.srcObject = snapStream; await vid.play(); }
-            if (stEl) stEl.textContent = '🟢 រៀបចំប្រអប់ទំនិញចំស៊ុមការ៉េ រួចចុច «📸 ថតភ្លាម» (បង្ហាប់សល់ ~12KB WebP)';
-        } catch (e) {
-            if (stEl) stEl.textContent = '❌ មិនអាចបើកកាមេរ៉ាបានទេ (សូមអនុញ្ញាតសិទ្ធិកាមេរ៉ា)!';
+        const mobile = isMobileDevice();
+        const tries = [];
+        if (!mobile && snapDeviceIds[snapDeviceIdx]) {
+            tries.push({ video: { deviceId: { exact: snapDeviceIds[snapDeviceIdx] }, width: { ideal: 960 }, height: { ideal: 960 } }, audio: false });
+            tries.push({ video: { deviceId: { exact: snapDeviceIds[snapDeviceIdx] } }, audio: false });
         }
+        if (mobile) {
+            tries.push({ video: { facingMode: { ideal: snapFacing }, width: { ideal: 960 }, height: { ideal: 960 } }, audio: false });
+            tries.push({ video: { facingMode: snapFacing }, audio: false });
+        } else {
+            tries.push({ video: { width: { ideal: 960 }, height: { ideal: 720 } }, audio: false });
+        }
+        tries.push({ video: true, audio: false });
+
+        let opened = null, lastErr = null;
+        for (const c of tries) {
+            try {
+                opened = await navigator.mediaDevices.getUserMedia(c);
+                if (opened) break;
+            } catch (e) {
+                lastErr = e;
+                if (e && (e.name === 'NotAllowedError' || e.name === 'NotFoundError')) break;
+            }
+        }
+        if (!opened) {
+            if (stEl) stEl.textContent = formatCameraErrorKh(lastErr);
+            return;
+        }
+        snapStream = opened;
+        try {
+            const devs = await navigator.mediaDevices.enumerateDevices();
+            snapDeviceIds = devs.filter(d => d.kind === 'videoinput' && d.deviceId).map(d => d.deviceId);
+            const activeId = opened.getVideoTracks()[0]?.getSettings?.().deviceId;
+            if (activeId && snapDeviceIds.includes(activeId)) snapDeviceIdx = snapDeviceIds.indexOf(activeId);
+        } catch (_) {}
+        if (vid) {
+            vid.setAttribute('playsinline', 'true');
+            vid.setAttribute('muted', 'true');
+            vid.srcObject = snapStream;
+            try { await vid.play(); } catch (_) {}
+        }
+        if (stEl) stEl.textContent = '🟢 រៀបចំប្រអប់ទំនិញចំស៊ុមការ៉េ រួចចុច «📸 ថតភ្លាម» (បង្ហាប់សល់ ~12KB WebP)';
     }
 
     function renderBatchHeader() {
@@ -1010,6 +1379,13 @@
         const btnSnap = document.getElementById('skmMsSnapBtn');
         const btnSkip = document.getElementById('skmMsSkipBtn');
         if (!hdr) return;
+        if (snapMode === 'item' && snapTargetItem) {
+            hdr.style.display = 'block';
+            if (btnSkip) btnSkip.style.display = 'none';
+            hdr.innerHTML = `<div style="font-size:11px; color:#10b981; font-weight:800;">📸 ថតរូបជំនួសទំនិញ៖</div><div style="font-size:14.5px; font-weight:900;">${msEsc(snapTargetItem.name)}</div><div style="font-size:11px; color:var(--text-muted);">កូដ៖ ${msEsc(snapTargetItem.customId || snapTargetItem.id)}</div>`;
+            if (btnSnap) btnSnap.textContent = '📸 ថត & រក្សាទុក (~12KB WebP)';
+            return;
+        }
         if (snapMode !== 'batch') {
             hdr.style.display = 'none';
             if (btnSkip) btnSkip.style.display = 'none';
@@ -1036,10 +1412,11 @@
         if (btnSnap) btnSnap.textContent = '📸 ថត & លោតទៅមុខបន្ទាប់';
     }
 
-    window.openMsPhotoCamera = function (mode = 'single') {
+    window.openMsPhotoCamera = function (mode = 'single', targetProd = null) {
         if (!window.isMobileSpeedEnabled()) return;
         ensureMsStyles();
         snapMode = mode;
+        snapTargetItem = targetProd || null;
         if (mode === 'batch') {
             batchQueue = (window.inventory || []).filter(p => p && p.name && (!p.image || !String(p.image).trim()));
             if (!batchQueue.length) {
@@ -1063,13 +1440,14 @@
                     <div class="skm-ms-body">
                         <div id="skmMsBatchInfo" style="display:none; padding:9px 12px; border-radius:12px; background:rgba(56,189,248,0.09); border:1px dashed #38bdf8;"></div>
                         <div class="skm-ms-stage square">
-                            <video id="skmMsSnapVideo" playsinline muted></video>
+                            <video id="skmMsSnapVideo" playsinline autoplay muted></video>
                             <div class="skm-ms-square-guide"></div>
                         </div>
                         <div id="skmMsSnapStatus" style="text-align:center; font-size:12px; font-weight:800; color:#38bdf8;"></div>
-                        <div style="display:flex; gap:8px;">
-                            <button type="button" id="skmMsSkipBtn" class="btn btn-outline" style="display:none; padding:10px 14px;" onclick="window.skipMsBatchPhoto()">⏭️ រំលង</button>
+                        <div style="display:flex; gap:7px; flex-wrap:wrap;">
+                            <button type="button" id="skmMsSkipBtn" class="btn btn-outline" style="display:none; padding:10px 12px;" onclick="window.skipMsBatchPhoto()">⏭️ រំលង</button>
                             <button type="button" id="skmMsSnapBtn" class="btn btn-success" style="flex:1; padding:11px; font-size:14px; font-weight:900;" onclick="window.captureMsPhotoNow()">📸 ថតរូបភ្លាម (~12KB WebP)</button>
+                            <button type="button" class="btn btn-outline" style="padding:10px 11px; font-size:12px;" onclick="window.switchMsSnapCamera()" title="ប្តូរកាមេរ៉ា មុខ/ក្រោយ">🔄</button>
                         </div>
                         <div style="border-top:1px dashed var(--border); padding-top:8px;">
                             <div style="font-size:11px; font-weight:800; color:var(--text-muted); margin-bottom:5px;">🎨 ឬជ្រើសកាតពណ៌ (0 KB Storage — មិនបាច់ថតរូប)៖</div>
@@ -1082,7 +1460,7 @@
             document.body.appendChild(m);
         }
         renderBatchHeader();
-        m.classList.add('open');
+        openMsModalWithBack('skmMsPhotoModal');
         startSnapCamera();
     };
 
@@ -1095,7 +1473,9 @@
         const oldUrl = prod.image || '';
         prod.image = newUrl;
         const br = getBranch();
-        localStorage.setItem(typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${br}_inv_pro`, JSON.stringify(window.inventory));
+        const invKey = typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${br}_inv_pro`;
+        if (window.SKM && typeof window.SKM.safeSetItem === 'function') window.SKM.safeSetItem(invKey, JSON.stringify(window.inventory));
+        else localStorage.setItem(invKey, JSON.stringify(window.inventory));
         if (oldUrl && oldUrl !== newUrl && typeof window.skmDeleteOldCloudImage === 'function') {
             window.skmDeleteOldCloudImage(oldUrl);
         }
@@ -1104,6 +1484,7 @@
                 await window.supabaseClient.from('pos_products')
                     .update({ image: newUrl, updated_at: new Date().toISOString() })
                     .eq('id', String(prod.id)).eq('branch_id', br);
+                if (typeof window.touchCloudSync === 'function') await window.touchCloudSync();
             } catch (e) {}
         }
         if (typeof window.renderInventory === 'function') window.renderInventory();
@@ -1144,7 +1525,11 @@
     }
 
     window.applyMsColorTile = async function (hex) {
-        if (snapMode === 'batch') {
+        if (snapMode === 'item' && snapTargetItem) {
+            const uri = makeColorTileDataUri(hex, snapTargetItem.name);
+            await saveBatchProductImage(snapTargetItem, uri, `🎨 ដាក់កាតពណ៌ 0KB សម្រាប់ "${snapTargetItem.name}"!`);
+            window.closeMsPhotoCamera();
+        } else if (snapMode === 'batch') {
             if (!batchQueue[batchIdx]) return;
             const prod = batchQueue[batchIdx];
             const uri = makeColorTileDataUri(hex, prod.name);
@@ -1180,7 +1565,10 @@
         try {
             const res = await compressAndUploadSquareImage(cap, 360, 0.65);
             if (typeof window.playBeep === 'function') window.playBeep();
-            if (snapMode === 'batch') {
+            if (snapMode === 'item' && snapTargetItem) {
+                await saveBatchProductImage(snapTargetItem, res.url, `✅ ថតរូប "${snapTargetItem.name}" (${res.kb}KB ${res.cloud ? 'Cloud' : 'Local'})!`);
+                window.closeMsPhotoCamera();
+            } else if (snapMode === 'batch') {
                 const prod = batchQueue[batchIdx];
                 await saveBatchProductImage(prod, res.url, `✅ ថត "${prod.name}" (${res.kb}KB ${res.cloud ? 'Cloud' : 'Local'})!`);
                 batchIdx++;
@@ -1425,7 +1813,7 @@
                 </div>`;
             document.body.appendChild(m);
         }
-        m.classList.add('open');
+        openMsModalWithBack('skmMsReportsModal');
         window.switchMsReportTab(defaultTab);
     };
 
@@ -1937,7 +2325,7 @@
     function syncMobileSpeedButtons() {
         const on = window.isMobileSpeedEnabled();
         if (!on) {
-            ['skmMsPosScanBtn', 'skmMsInvScanBtn', 'skmMsPosBarBtns', 'skmMsInvBtns', 'skmMsDashReportBtn', 'skmMsProdScanBtn', 'skmMsProdSnapBtn', 'skmMsSmartCheckoutPanel'].forEach(id => {
+            ['skmMsPosScanBtn', 'skmMsInvScanBtn', 'skmMsInvClearBtn', 'skmMsPosBarBtns', 'skmMsInvBtns', 'skmMsDashReportBtn', 'skmMsProdScanBtn', 'skmMsProdSnapBtn', 'skmMsSmartCheckoutPanel'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.style.display = 'none';
             });
@@ -1984,13 +2372,30 @@
             }
             iScanBtn.style.display = 'inline-flex';
 
+            let clearBtn = document.getElementById('skmMsInvClearBtn');
+            if (!clearBtn) {
+                clearBtn = document.createElement('button');
+                clearBtn.id = 'skmMsInvClearBtn';
+                clearBtn.type = 'button';
+                clearBtn.className = 'skm-ms-clear-btn';
+                clearBtn.title = 'សម្អាតការស្វែងរក (បង្ហាញស្តុកទាំងអស់វិញ)';
+                clearBtn.textContent = '✕';
+                clearBtn.onclick = () => window.clearMsInventorySearch();
+                invSearch.after(clearBtn);
+            }
+            updateInvClearBtnVisibility();
+
             if (!invSearch.__skmInvScanEnterBound) {
+                invSearch.addEventListener('input', updateInvClearBtnVisibility);
                 invSearch.addEventListener('keydown', (ev) => {
                     if (ev.key === 'Enter' && window.isMobileSpeedEnabled()) {
                         const val = String(invSearch.value || '').trim();
                         if (!val) return;
                         ev.preventDefault();
                         window.skmLocateInventoryItemByBarcode(val, false);
+                    } else if (ev.key === 'Escape' && invSearch.value) {
+                        ev.preventDefault();
+                        window.clearMsInventorySearch();
                     }
                 });
                 invSearch.__skmInvScanEnterBound = true;
@@ -2148,7 +2553,43 @@
         }
     }
 
+    let wedgeBuf = '';
+    let wedgeLastTs = 0;
+    function setupGlobalUsbScannerWedge() {
+        if (window.__SKM_MS_USB_WEDGE_BOUND__) return;
+        window.__SKM_MS_USB_WEDGE_BOUND__ = true;
+        document.addEventListener('keydown', (e) => {
+            if (!window.isMobileSpeedEnabled()) return;
+            const invTab = document.getElementById('tab-inventory');
+            if (!invTab || !invTab.classList.contains('active')) return;
+            // Ignore when typing inside any input/select/textarea or when any modal is open
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) return;
+            const anyOpenModal = document.querySelector('.modal-overlay[style*="flex"], .skm-ms-modal-bg.open');
+            if (anyOpenModal) return;
+
+            const now = Date.now();
+            if (e.key === 'Enter') {
+                if (wedgeBuf.length >= 4 && (now - wedgeLastTs) < 120) {
+                    const scanned = wedgeBuf;
+                    wedgeBuf = '';
+                    e.preventDefault();
+                    window.skmLocateInventoryItemByBarcode(scanned, false);
+                } else {
+                    wedgeBuf = '';
+                }
+                return;
+            }
+            if (e.key && e.key.length === 1 && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                if (now - wedgeLastTs > 90) wedgeBuf = '';
+                wedgeBuf += e.key;
+                wedgeLastTs = now;
+            }
+        }, true);
+    }
+
     function bootMobileSpeed() {
+        setupGlobalUsbScannerWedge();
         attachMobileSpeedHooks();
         syncMobileSpeedButtons();
         setTimeout(() => { attachMobileSpeedHooks(); syncMobileSpeedButtons(); }, 1000);

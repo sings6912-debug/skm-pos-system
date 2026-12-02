@@ -256,7 +256,7 @@ window.SKM.loadActiveProPlugins = function() {
         { id: 'skm-sys-smart-commerce', src: 'skm_sys_smart_commerce.js?v=12.42', on: mvPack1 },
         { id: 'skm-sys-vertical-services', src: 'skm_sys_vertical_services.js?v=12.42', on: mvPack2 },
         { id: 'skm-sys-saas-portal',   src: 'skm_sys_saas_portal.js?v=12.42',  on: mvPack3 },
-        { id: 'skm-mobile-speed-suite',src: 'pos_mobile_speed_suite.js?v=12.28', on: Boolean(pf.mobileSpeedSuite) },
+        { id: 'skm-mobile-speed-suite',src: 'pos_mobile_speed_suite.js?v=12.29', on: Boolean(pf.mobileSpeedSuite) },
         { id: 'skm-web-bt-printer',    src: 'pos_web_bluetooth_printer.js',    on: Boolean(pf.webBluetoothPrinter || sys.silentPrintMode === 'web_bluetooth') },
         { id: 'skm-anti-fraud-audit',  src: 'anti_fraud_audit.js',             on: Boolean(pf.antiFraudAudit || pf.antiFraudTelegram) },
         { id: 'skm-expiry-imei-pro',   src: 'expiry_imei_pro.js',              on: Boolean(pf.expiryAlert || pf.serialImei || sys.expiry) }
