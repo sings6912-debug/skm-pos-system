@@ -1997,10 +1997,10 @@
             <div class="t9-top-bar" style="background:linear-gradient(135deg,rgba(245,158,11,0.12),rgba(16,185,129,0.08)); border-color:rgba(245,158,11,0.4);">
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <span class="t9-stat-pill"><i class="fa-solid fa-store" style="color:#d97706;"></i> សាខា៖ <b id="t10BranchLabel">---</b></span>
-                    <span class="t9-stat-pill active-cnt" id="t10TotalOnBadge">🟢 កំពុងបើក៖ 0 / 13 ម៉ូឌុល ERP</span>
+                    <span class="t9-stat-pill active-cnt" id="t10TotalOnBadge">🟢 កំពុងបើក៖ 0 / 19 ម៉ូឌុល ERP</span>
                 </div>
                 <div style="font-size:11.5px; color:var(--text-muted); font-weight:700;">
-                    ⚡ បំបែកជា ៤ ឯកសារដាច់ដោយឡែក — <b>Default OFF ១០០%</b> (មិនផ្ទុកកូដ 0 KB បើមិនបានបើក!)
+                    ⚡ បំបែកជា ៥ ឯកសារដាច់ដោយឡែក — <b>Default OFF ១០០%</b> (មិនផ្ទុកកូដ 0 KB បើមិនបានបើក!)
                 </div>
             </div>
 
@@ -2212,6 +2212,86 @@
                     </div>
                 </div>
             </div>
+
+            <!-- 10.5 ⚡ PACK E: BLIND CLOSE, BANK RECON, PROMO ENGINE, QUOTATION/VAT, CRM REFILL & CYCLE COUNT -->
+            <div class="t9-group" style="border-left: 4px solid #f59e0b;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #d97706;">
+                        <i class="fa-solid fa-bolt"></i> 10.5 ប្រតិបត្តិការជាន់ខ្ពស់ ៦ មុខងារ (Pack E: erp_pro_ops.js — Default OFF)
+                    </div>
+                    <span class="t9-group-count" id="t10BadgePackE">0 / 6 ON</span>
+                </div>
+                <div class="t9-group-body">
+                    <div class="toggle-row">
+                        <div>
+                            <div>🙈 បិទវេនបិទភ្នែក (Blind Cash Close — លាក់តួលេខប្រព័ន្ធមុនរាប់លុយ + ផ្ញើ Telegram ម្ចាស់ហាង) <span class="t9-badge-new">Xilnex/Oracle</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បុគ្គលិករាប់សន្លឹកលុយដុល្លារ/រៀលពិតក្នុងកេសដោយមិនឃើញលេខសរុប POS មុន ➔ បញ្ជាក់ភ្លាមទើបបង្ហាញលើស/ខ្វះ &amp; បាញ់ Telegram</div>
+                        </div>
+                        <input type="checkbox" id="erpBlindClose" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>🏦 ផ្ទៀងផ្ទាត់លុយធនាគារ &amp; KHQR (Bank &amp; Slip Reconciliation — Cash / ABA / ACLEDA / KHQR / Wing) <span class="t9-badge-new">SAP Treasury</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បន្ថែមប៊ូតុងជ្រើសប្រភេទបង់ប្រាក់ក្នុង Checkout + តារាងផ្ទៀងលុយចូល App ធនាគារពិតជាមួយ POS &amp; ធីកបញ្ជាក់ Slip នីមួយៗ</div>
+                        </div>
+                        <input type="checkbox" id="erpBankRecon" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>🎁 ម៉ាស៊ីនប្រូម៉ូសិនឆ្លាតវៃ &amp; Price Book (Buy X Get Y, Bundle, Happy Hour &amp; VIP/ម៉ូយដុំ) <span class="t9-badge-new">Xilnex/SAP</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ទិញ ២ ថែម ១, ទិញ ៣ = $5, បញ្ចុះតាមម៉ោង/សៅរ៍-អាទិត្យ និងតម្លៃពិសេសតាមក្រុមភ្ញៀវ លោតបង្ហាញលើកន្ត្រក POS អូតូ</div>
+                        </div>
+                        <input type="checkbox" id="erpPromoEngine" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>📄 សម្រង់តម្លៃ (Quotation) ➔ វិក្កយបត្រពន្ធអាករ VAT 10% A4 &amp; ១ ចុចបម្លែងកាត់ស្តុកអូតូ <span class="t9-badge-new">SAP SD / GDT</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចេញ Quotation ពីកន្ត្រក POS, ព្រីនទម្រង់ A4 ពន្ធដារកម្ពុជា (VATTIN + USD/KHR) &amp; ចុច ១ ដងបម្លែងជាបុងពិតកាត់ស្តុកអូតូ</div>
+                        </div>
+                        <input type="checkbox" id="erpQuoteVat" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+                    <div class="t9-sub-box amber" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🏛️ លេខ VATTIN ហាង/ក្រុមហ៊ុន (សម្រាប់ Tax Invoice):</label>
+                            <input type="text" id="erpCfgShopVattin" class="input-st" placeholder="ឧ. K001-901234567" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">📊 អត្រាអាករ VAT (% — ស្តង់ដារកម្ពុជា 10%):</label>
+                            <input type="number" id="erpCfgVatRate" class="input-st" value="10" min="0" max="50" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>🔔 រំលឹកភ្ញៀវចាស់បាត់មុខ &amp; ថ្ងៃអស់ថ្នាំប្រចាំខែ (Win-Back &amp; Refill CRM) <span class="t9-badge-new">Oracle CX</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចាប់ភ្ញៀវប្រចាំបាត់មុខលើស 30–60 ថ្ងៃ + កាលវិភាគដាស់តឿនថ្ងៃអស់ថ្នាំមុន ៣ ថ្ងៃ ជាមួយប៊ូតុង Copy សារខ្មែរ &amp; Telegram</div>
+                        </div>
+                        <input type="checkbox" id="erpWinBackCrm" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>🔄 រាប់ស្តុកវិលជុំប្រចាំសប្តាហ៍ (Smart ABC Cycle Count — រើស 10 មុខថ្នាក់ A រាប់មិនបាច់បិទហាង) <span class="t9-badge-new">SAP WM</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">រើសទំនិញលក់ដាច់បំផុត (Class A) ឱ្យបុគ្គលិករាប់ផ្ទៀងរៀងរាល់សប្តាហ៍ + កែតម្រូវស្តុក Sync Cloud &amp; រាយការណ៍លុយបាត់ចូល Telegram</div>
+                        </div>
+                        <input type="checkbox" id="erpCycleCount" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+                    <div class="t9-sub-box" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">👋 ចំនួនថ្ងៃចាប់ភ្ញៀវបាត់មុខ (Win-Back Days):</label>
+                            <input type="number" id="erpCfgWinBackDays" class="input-st" value="30" min="7" max="365" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🔄 ចំនួនមុខទំនិញរាប់វិលជុំម្តង (Cycle Batch Size):</label>
+                            <input type="number" id="erpCfgCycleBatchSize" class="input-st" value="10" min="5" max="50" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
 
         </div>
 
@@ -3055,6 +3135,12 @@
         setPfChk('erpApAging', erpF.apAging === true);
         setPfChk('erpCrossLoyalty', erpF.crossLoyalty === true);
         setPfChk('erpHqPromoPush', erpF.hqPromoPush === true);
+        setPfChk('erpBlindClose', erpF.blindClose === true);
+        setPfChk('erpBankRecon', erpF.bankRecon === true);
+        setPfChk('erpPromoEngine', erpF.promoEngine === true);
+        setPfChk('erpQuoteVat', erpF.quoteVat === true);
+        setPfChk('erpWinBackCrm', erpF.winBackCrm === true);
+        setPfChk('erpCycleCount', erpF.cycleCount === true);
         if (document.getElementById('erpCfgDefaultCreditLimit')) document.getElementById('erpCfgDefaultCreditLimit').value = erpC.defaultCreditLimit || 0;
         if (document.getElementById('erpCfgMaxCreditDays')) document.getElementById('erpCfgMaxCreditDays').value = erpC.maxCreditDays || 30;
         if (document.getElementById('erpCfgMakerMaxDiscPct')) document.getElementById('erpCfgMakerMaxDiscPct').value = erpC.makerMaxDiscPct || 10;
@@ -3063,6 +3149,10 @@
         if (document.getElementById('erpCfgHqBranchesList')) document.getElementById('erpCfgHqBranchesList').value = erpC.hqBranchesList || sys.masterBranchesList || BRANCH;
         if (document.getElementById('erpCfgLoyaltyPtsPerUsd')) document.getElementById('erpCfgLoyaltyPtsPerUsd').value = erpC.loyaltyPtsPerUsd || 10;
         if (document.getElementById('erpCfgLoyaltyUsdPer100')) document.getElementById('erpCfgLoyaltyUsdPer100').value = erpC.loyaltyUsdPer100 || 1;
+        if (document.getElementById('erpCfgShopVattin')) document.getElementById('erpCfgShopVattin').value = erpC.shopVattin || '';
+        if (document.getElementById('erpCfgVatRate')) document.getElementById('erpCfgVatRate').value = erpC.vatRate !== undefined ? erpC.vatRate : 10;
+        if (document.getElementById('erpCfgWinBackDays')) document.getElementById('erpCfgWinBackDays').value = erpC.winBackDays || 30;
+        if (document.getElementById('erpCfgCycleBatchSize')) document.getElementById('erpCfgCycleBatchSize').value = erpC.cycleBatchSize || 10;
         if (typeof refreshTab10UIState === 'function') refreshTab10UIState();
         if (document.getElementById('setAntiFraudDiscountLimit')) document.getElementById('setAntiFraudDiscountLimit').value = sys.antiFraudDiscountLimit || 15;
         if (document.getElementById('setAntiFraudTelegramChatId')) document.getElementById('setAntiFraudTelegramChatId').value = sys.antiFraudTelegramChatId || '';
@@ -3334,7 +3424,13 @@
             profitRadar: Boolean(document.getElementById('erpProfitRadar')?.checked),
             apAging: Boolean(document.getElementById('erpApAging')?.checked),
             crossLoyalty: Boolean(document.getElementById('erpCrossLoyalty')?.checked),
-            hqPromoPush: Boolean(document.getElementById('erpHqPromoPush')?.checked)
+            hqPromoPush: Boolean(document.getElementById('erpHqPromoPush')?.checked),
+            blindClose: Boolean(document.getElementById('erpBlindClose')?.checked),
+            bankRecon: Boolean(document.getElementById('erpBankRecon')?.checked),
+            promoEngine: Boolean(document.getElementById('erpPromoEngine')?.checked),
+            quoteVat: Boolean(document.getElementById('erpQuoteVat')?.checked),
+            winBackCrm: Boolean(document.getElementById('erpWinBackCrm')?.checked),
+            cycleCount: Boolean(document.getElementById('erpCycleCount')?.checked)
         };
         sys.erpConfig = {
             defaultCreditLimit: Math.max(0, parseFloat(document.getElementById('erpCfgDefaultCreditLimit')?.value) || 0),
@@ -3344,7 +3440,11 @@
             mrpBufferDays: Math.max(1, parseInt(document.getElementById('erpCfgMrpBufferDays')?.value) || 7),
             hqBranchesList: (document.getElementById('erpCfgHqBranchesList')?.value || BRANCH).trim(),
             loyaltyPtsPerUsd: Math.max(1, parseInt(document.getElementById('erpCfgLoyaltyPtsPerUsd')?.value) || 10),
-            loyaltyUsdPer100: Math.max(0.1, parseFloat(document.getElementById('erpCfgLoyaltyUsdPer100')?.value) || 1)
+            loyaltyUsdPer100: Math.max(0.1, parseFloat(document.getElementById('erpCfgLoyaltyUsdPer100')?.value) || 1),
+            shopVattin: (document.getElementById('erpCfgShopVattin')?.value || '').trim(),
+            vatRate: Math.max(0, parseFloat(document.getElementById('erpCfgVatRate')?.value) || 10),
+            winBackDays: Math.max(7, parseInt(document.getElementById('erpCfgWinBackDays')?.value) || 30),
+            cycleBatchSize: Math.max(5, Math.min(50, parseInt(document.getElementById('erpCfgCycleBatchSize')?.value) || 10))
         };
         sys.antiFraudDiscountLimit = parseFloat(document.getElementById('setAntiFraudDiscountLimit')?.value) || 15;
         sys.antiFraudTelegramChatId = (document.getElementById('setAntiFraudTelegramChatId')?.value || '').trim();
@@ -5028,7 +5128,8 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         'erpCreditLimit','erpMakerChecker','erpThreeWayMatch',
         'erpSmartReorder','erpAbcAnalytics','erpLotRecall','erpPriceAudit',
         'erpAutoPnL','erpHqCentral',
-        'erpProfitRadar','erpApAging','erpCrossLoyalty','erpHqPromoPush'
+        'erpProfitRadar','erpApAging','erpCrossLoyalty','erpHqPromoPush',
+        'erpBlindClose','erpBankRecon','erpPromoEngine','erpQuoteVat','erpWinBackCrm','erpCycleCount'
     ];
     const TAB10_PRESETS = {
         pharmacy_erp: {
@@ -5062,7 +5163,8 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         const cntB = countSet(['erpSmartReorder','erpAbcAnalytics','erpLotRecall','erpPriceAudit']);
         const cntC = countSet(['erpAutoPnL','erpHqCentral']);
         const cntD = countSet(['erpProfitRadar','erpApAging','erpCrossLoyalty','erpHqPromoPush']);
-        const tot = cntA + cntB + cntC + cntD;
+        const cntE = countSet(['erpBlindClose','erpBankRecon','erpPromoEngine','erpQuoteVat','erpWinBackCrm','erpCycleCount']);
+        const tot = cntA + cntB + cntC + cntD + cntE;
 
         const bTot = document.getElementById('t10TotalOnBadge');
         if (bTot) bTot.textContent = `🟢 កំពុងបើក៖ ${tot} / ${TAB10_ERP_IDS.length} ម៉ូឌុល ERP`;
@@ -5074,6 +5176,7 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         setB('t10BadgePackB', cntB, 4);
         setB('t10BadgePackC', cntC, 2);
         setB('t10BadgePackD', cntD, 4);
+        setB('t10BadgePackE', cntE, 6);
     }
 
     function onTab10ToggleChange() {

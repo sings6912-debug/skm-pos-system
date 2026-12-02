@@ -327,6 +327,11 @@
             .skm-pa-tab.active { background:var(--primary,#10b981); color:#fff; border-color:var(--primary,#10b981); }
             .skm-pa-list { display:flex; flex-direction:column; gap:8px; }
             .skm-pa-row { padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:rgba(15,23,42,0.04); display:flex; flex-direction:column; gap:7px; }
+            .skm-pa-row.dup-pair-a { border-left:4px solid #8b5cf6; }
+            .skm-pa-row.dup-pair-b { border-left:4px solid #06b6d4; }
+            .skm-pa-group-hdr { padding:5px 10px; border-radius:8px; background:rgba(139,92,246,0.12); border:1px dashed rgba(139,92,246,0.45); font-size:11.5px; font-weight:900; color:#a78bfa; display:flex; justify-content:space-between; align-items:center; margin-top:4px; }
+            :root.light-theme .skm-pa-group-hdr { color:#6d28d9; background:rgba(139,92,246,0.08); }
+            .skm-pa-idx { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:20px; padding:0 6px; border-radius:6px; background:rgba(148,163,184,0.18); color:var(--text-muted); font-size:10.5px; font-weight:900; font-family:monospace; }
             .skm-pa-row-top { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; flex-wrap:wrap; }
             .skm-pa-badge { display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:999px; font-size:11px; font-weight:900; white-space:nowrap; }
             .skm-pa-badge.critical { background:rgba(239,68,68,0.16); color:#ef4444; border:1px solid rgba(239,68,68,0.35); }
@@ -352,6 +357,23 @@
     let showAuditRulesPanel = false;
     let auditSearchQuery = '';
     let auditDisplayLimit = 60;
+    const AUDIT_SORT_OPTIONS = [
+        ['smart',      '✨ លំដាប់ឆ្លាតវៃ (ឈ្មោះស្ទួនជិតគ្នា A➔Z)'],
+        ['name_asc',   '🔤 ឈ្មោះ A ➔ Z (ស្ទួននៅជាប់គ្នា)'],
+        ['name_desc',  '🔤 ឈ្មោះ Z ➔ A'],
+        ['code_asc',   '🏷️ កូដ / Barcode តូច ➔ ធំ'],
+        ['code_desc',  '🏷️ កូដ / Barcode ធំ ➔ តូច'],
+        ['price_asc',  '💵 តម្លៃលក់ ទាប ➔ ខ្ពស់'],
+        ['price_desc', '💵 តម្លៃលក់ ខ្ពស់ ➔ ទាប'],
+        ['cost_asc',   '💰 តម្លៃដើម ទាប ➔ ខ្ពស់'],
+        ['cost_desc',  '💰 តម្លៃដើម ខ្ពស់ ➔ ទាប'],
+        ['qty_desc',   '📦 ស្តុក ច្រើន ➔ តិច'],
+        ['qty_asc',    '📦 ស្តុក តិច ➔ ច្រើន'],
+        ['expiry_asc', '📅 ថ្ងៃផុតកំណត់ ជិតបំផុតមុន'],
+        ['original',   '📋 លំដាប់ដើមក្នុងស្តុក']
+    ];
+    function getAuditSortKey() { return `ks2_${getBranch()}_ph_audit_sort`; }
+    let auditSortMode = localStorage.getItem(getAuditSortKey()) || 'smart';
 
     window.openPharmacyPriceAuditModal = function (tab = 'core') {
         if (!window.isPharmacyPriceAuditEnabled()) return;
@@ -509,6 +531,54 @@
         }
     };
 
+    function normNameSort(p) {
+        return String((p && p.name) || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+    function normCodeSort(p) {
+        return String((p && (p.customId || p.id)) || '').trim().toLowerCase();
+    }
+    function sevRank(it) {
+        const r = it && it.rule;
+        if (r === 'loss') return 1;
+        if (r === 'zero_price') return 2;
+        if (r === 'margin_anomaly') return 3;
+        if (r === 'zero_cost') return 4;
+        if (r === 'duplicate_name') return 5;
+        if (r === 'missing_expiry') return 6;
+        if (r === 'zero_riel') return 7;
+        return 9;
+    }
+    function sortAuditItems(list, mode) {
+        const m = mode || auditSortMode || 'smart';
+        if (m === 'original') return [...list];
+        const cmpName = (a, b) => normNameSort(a.prod).localeCompare(normNameSort(b.prod), undefined, { numeric: true, sensitivity: 'base' });
+        const cmpCode = (a, b) => normCodeSort(a.prod).localeCompare(normCodeSort(b.prod), undefined, { numeric: true, sensitivity: 'base' });
+        return [...list].sort((a, b) => {
+            const pa = a.prod || {}, pb = b.prod || {};
+            if (m === 'smart') {
+                // In duplicate_name tab, always group identical names together A->Z!
+                if (activeAuditTab === 'duplicate_name') return cmpName(a, b) || cmpCode(a, b);
+                return (sevRank(a) - sevRank(b)) || cmpName(a, b) || cmpCode(a, b);
+            }
+            if (m === 'name_asc')   return cmpName(a, b) || cmpCode(a, b);
+            if (m === 'name_desc')  return cmpName(b, a) || cmpCode(a, b);
+            if (m === 'code_asc')   return cmpCode(a, b) || cmpName(a, b);
+            if (m === 'code_desc')  return cmpCode(b, a) || cmpName(a, b);
+            if (m === 'price_asc')  return ((parseFloat(pa.price) || 0) - (parseFloat(pb.price) || 0)) || cmpName(a, b);
+            if (m === 'price_desc') return ((parseFloat(pb.price) || 0) - (parseFloat(pa.price) || 0)) || cmpName(a, b);
+            if (m === 'cost_asc')   return ((parseFloat(pa.cost) || 0) - (parseFloat(pb.cost) || 0)) || cmpName(a, b);
+            if (m === 'cost_desc')  return ((parseFloat(pb.cost) || 0) - (parseFloat(pa.cost) || 0)) || cmpName(a, b);
+            if (m === 'qty_desc')   return ((parseFloat(pb.qty) || 0) - (parseFloat(pa.qty) || 0)) || cmpName(a, b);
+            if (m === 'qty_asc')    return ((parseFloat(pa.qty) || 0) - (parseFloat(pb.qty) || 0)) || cmpName(a, b);
+            if (m === 'expiry_asc') {
+                const ea = pa.expiry ? Date.parse(pa.expiry) : Infinity;
+                const eb = pb.expiry ? Date.parse(pb.expiry) : Infinity;
+                return (ea - eb) || cmpName(a, b);
+            }
+            return cmpName(a, b);
+        });
+    }
+
     function getListForActiveTab(res) {
         let arr = [];
         if (activeAuditTab === 'core') arr = res.coreIssues;
@@ -516,22 +586,24 @@
         else arr = res.issues[activeAuditTab] || [];
 
         const q = (auditSearchQuery || '').toLowerCase().trim();
-        if (!q) return arr;
-        return arr.filter(it => {
-            const p = it.prod || {};
-            return String(p.name || '').toLowerCase().includes(q)
-                || String(p.customId || p.id || '').toLowerCase().includes(q)
-                || String(it.label || '').toLowerCase().includes(q);
-        });
+        if (q) {
+            arr = arr.filter(it => {
+                const p = it.prod || {};
+                return String(p.name || '').toLowerCase().includes(q)
+                    || String(p.customId || p.id || '').toLowerCase().includes(q)
+                    || String(it.label || '').toLowerCase().includes(q);
+            });
+        }
+        return sortAuditItems(arr, auditSortMode);
     }
 
     window.exportPhAuditCsv = function () {
         const res = runPharmacyStockAudit();
-        const allActive = [
+        const allActive = sortAuditItems([
             ...res.issues.loss, ...res.issues.zero_price, ...res.issues.margin_anomaly,
             ...res.issues.zero_cost, ...res.issues.duplicate_name,
             ...res.issues.missing_expiry, ...res.issues.zero_riel
-        ];
+        ], auditSortMode);
         if (!allActive.length) return toast('✅ គ្មានបញ្ហាត្រូវ Export ទេ!');
         const rows = [
             ['បញ្ហា', 'កូដ / Barcode', 'ឈ្មោះទំនិញ', 'ប្រភេទ', 'តម្លៃដើម($)', 'តម្លៃលក់($)', 'ស្តុក', 'ថ្ងៃផុតកំណត់', 'ព័ត៌មានលម្អិត', 'យោបល់']
@@ -594,18 +666,39 @@
             ? `<div style="text-align:center; padding:28px 14px; color:#10b981; font-weight:800; border:1px dashed var(--border); border-radius:12px;">
                 ${activeAuditTab === 'ignored' ? 'មិនទាន់មានមុខទំនិញណាត្រូវបានរំលងទេ' : '✅ ស្អាតល្អ! គ្មានបញ្ហានៅក្នុងក្រុមនេះទេ'}
                </div>`
-            : visibleList.map((it, idx) => {
+            : (() => {
+                const showDupGroups = (auditSortMode === 'smart' || auditSortMode === 'name_asc' || auditSortMode === 'name_desc');
+                let lastDupKey = '';
+                let dupGroupSeq = 0;
+                return visibleList.map((it, idx) => {
                 const p = it.prod;
                 const qfId = `skmPaQf_${idx}`;
                 const cId = `skmPaC_${idx}`;
                 const pId = `skmPaP_${idx}`;
                 const eId = `skmPaE_${idx}`;
                 const isIgnoredView = activeAuditTab === 'ignored';
-                return `
-                    <div class="skm-pa-row">
+                const dupKey = (it.rule === 'duplicate_name') ? normNameSort(p) : '';
+                let groupHdrHtml = '';
+                let pairCls = '';
+                if (showDupGroups && dupKey) {
+                    if (dupKey !== lastDupKey) {
+                        dupGroupSeq++;
+                        lastDupKey = dupKey;
+                        const cntInGroup = filteredList.filter(x => x.rule === 'duplicate_name' && normNameSort(x.prod) === dupKey).length;
+                        if (cntInGroup > 1) {
+                            groupHdrHtml = `<div class="skm-pa-group-hdr"><span>🟣 ក្រុមឈ្មោះស្ទួន #${dupGroupSeq}៖ ${esc(p.name)}</span><span>${cntInGroup} មុខនៅជាប់គ្នា</span></div>`;
+                        }
+                    }
+                    pairCls = (dupGroupSeq % 2 === 1) ? 'dup-pair-a' : 'dup-pair-b';
+                } else {
+                    lastDupKey = '';
+                }
+                return `${groupHdrHtml}
+                    <div class="skm-pa-row ${pairCls}">
                         <div class="skm-pa-row-top">
                             <div style="flex:1; min-width:220px;">
                                 <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-bottom:3px;">
+                                    <span class="skm-pa-idx">#${idx + 1}</span>
                                     <span class="skm-pa-badge ${it.severity || 'info'}">${esc(it.label)}</span>
                                     <strong style="font-size:13.5px;">${esc(p.name)}</strong>
                                     <span style="font-size:11px; color:var(--text-muted); font-family:monospace;">[${esc(p.customId || p.id)}]</span>
@@ -633,7 +726,8 @@
                             <button type="button" class="btn btn-success" style="padding:5px 12px; font-size:12px;" onclick="window.savePhAuditQuickFix('${escJs(p.id)}','${cId}','${pId}','${eId}')">💾 រក្សាទុកភ្លាម</button>
                         </div>` : ''}
                     </div>`;
-            }).join('');
+                }).join('');
+            })();
 
         const moreHtml = filteredList.length > auditDisplayLimit
             ? `<div style="text-align:center; padding-top:6px;"><button type="button" class="btn btn-outline" style="padding:7px 16px; font-size:12px;" onclick="window.showMorePhAuditRows()">⬇️ បង្ហាញបន្ថែម (${filteredList.length - auditDisplayLimit} មុខទៀត)</button></div>`
@@ -663,7 +757,10 @@
                 ${tabs.map(([k, lbl]) => `<button type="button" class="skm-pa-tab ${activeAuditTab === k ? 'active' : ''}" onclick="window.switchPhAuditTab('${k}')">${lbl}</button>`).join('')}
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
-                <input type="text" class="form-control" style="flex:1; min-width:190px; height:36px; font-size:12.5px;" placeholder="🔍 ស្វែងរកឈ្មោះថ្នាំ ឬកូដក្នុងបញ្ជី..." value="${esc(auditSearchQuery)}" oninput="window.onPhAuditSearch(this.value)">
+                <input type="text" id="skmPaSearchInp" class="form-control" style="flex:1.2; min-width:180px; height:36px; font-size:12.5px;" placeholder="🔍 ស្វែងរកឈ្មោះថ្នាំ ឬកូដក្នុងបញ្ជី..." value="${esc(auditSearchQuery)}" oninput="window.onPhAuditSearch(this.value)">
+                <select id="skmPaSortSelect" class="form-control" style="width:auto; min-width:210px; max-width:280px; height:36px; font-size:12px; font-weight:800;" onchange="window.onPhAuditSortChange(this.value)" title="តម្រៀបលំដាប់តាមចិត្ត">
+                    ${AUDIT_SORT_OPTIONS.map(([val, lbl]) => `<option value="${val}" ${auditSortMode === val ? 'selected' : ''}>${lbl}</option>`).join('')}
+                </select>
                 ${activeAuditTab === 'ignored'
                     ? (ignoredItems.length ? `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:11.5px; color:#10b981; border-color:#10b981;" onclick="window.clearAllPhAuditIgnored()">🔄 បើកតាមដានទាំងអស់វិញ</button>` : '')
                     : (filteredList.length ? `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:11.5px; color:var(--text-muted);" onclick="window.ignoreAllInPhAuditTab()">🙈 រំលងទាំង ${filteredList.length} មុខនេះ</button>` : '')
@@ -676,6 +773,15 @@
 
     window.onPhAuditSearch = function (val) {
         auditSearchQuery = val || '';
+        auditDisplayLimit = 60;
+        window.renderPhAuditModal();
+        const inp = document.getElementById('skmPaSearchInp');
+        if (inp) { inp.focus(); try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (_) {} }
+    };
+
+    window.onPhAuditSortChange = function (val) {
+        auditSortMode = val || 'smart';
+        try { localStorage.setItem(getAuditSortKey(), auditSortMode); } catch (_) {}
         auditDisplayLimit = 60;
         window.renderPhAuditModal();
     };
