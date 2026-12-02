@@ -88,18 +88,21 @@ window.changeInvPage = function(page) {
 };
 
 window.setInventoryView = function(mode, skipRender = false) { 
-    window.currentInventoryView = mode; 
-    localStorage.setItem(window.getBranchKey('inv_view_mode'), mode); 
+    const safeMode = (mode === 'compact' || mode === 'list') ? mode : 'grid';
+    window.currentInventoryView = safeMode; 
+    localStorage.setItem(window.getBranchKey('inv_view_mode'), safeMode); 
     const btnGrid = document.getElementById('btnGridView'); 
+    const btnCompact = document.getElementById('btnCompactView'); 
     const btnList = document.getElementById('btnListView'); 
-    if(!btnGrid || !btnList) return;
-    if (mode === 'grid') { 
-        btnGrid.style.background = 'var(--primary)'; btnGrid.style.color = '#fff'; 
-        btnList.style.background = 'transparent'; btnList.style.color = 'var(--text-main)'; 
-    } else { 
-        btnList.style.background = 'var(--primary)'; btnList.style.color = '#fff'; 
-        btnGrid.style.background = 'transparent'; btnGrid.style.color = 'var(--text-main)'; 
-    } 
+    [
+        [btnGrid, safeMode === 'grid'],
+        [btnCompact, safeMode === 'compact'],
+        [btnList, safeMode === 'list']
+    ].forEach(([btn, active]) => {
+        if (!btn) return;
+        btn.style.background = active ? 'var(--primary)' : 'transparent';
+        btn.style.color = active ? '#fff' : 'var(--text-main)';
+    });
     if (!skipRender) window.renderInventory(); 
 };
 
@@ -161,20 +164,53 @@ window.renderInventory = function() {
         const showCost = window.sysSettings.cost && (window.currentRole === 'admin' || window.currentRole === 'manager'); 
         let enableEdit = (window.currentRole === 'admin' || window.currentRole === 'manager');
         
-        if (window.currentInventoryView === 'grid') {
-            let finalHtml = `<div class="product-grid">`;
+        if (window.currentInventoryView === 'grid' || window.currentInventoryView === 'compact') {
+            const isCompact = (window.currentInventoryView === 'compact');
+            let finalHtml = `<div class="product-grid${isCompact ? ' inv-compact-grid' : ''}">`;
             displayItems.forEach(p => {
                 if(!p) return;
                 let pQty = parseFloat(p.qty) || 0; 
                 let sCol = pQty <= 0 ? 'var(--danger)' : (pQty <= 5 ? 'var(--warning)' : 'var(--success)'); 
                 let img = p.image ? p.image : 'https://placehold.co/400x300/1e293b/475569?text=No+Image'; 
-                let actionBtns = enableEdit ? `<div class="card-actions"><button class="btn btn-outline" onclick="window.editProduct('${p.id}')">${d.btnEdit || '✏️ កែប្រែ'}</button><button class="btn btn-danger" onclick="window.deleteProduct('${p.id}')">🗑️</button></div>` : ''; 
                 let pRiel = parseFloat(p.riel) || 0; 
                 let rielStr = pRiel > 0 ? `<span style="font-size:var(--fs-11); color:var(--text-muted);">| ${pRiel.toLocaleString()} ៛</span>` : '';
-                let conditionBadge = (window.sysSettings.condition && p.condition) ? `<span style="font-size:11px; background:rgba(255,255,255,0.1); padding:2px 6px; border-radius:4px; margin-left:5px;">${p.condition}</span>` : '';
-                let expiryBadge = (window.sysSettings.expiry && p.expiry) ? `<div style="font-size:11px; color:var(--warning); margin-top:2px;">📅 ផុតកំណត់: ${window.formatDateDMY ? window.formatDateDMY(p.expiry) : p.expiry}</div>` : '';
+                let conditionBadge = (window.sysSettings.condition && p.condition) ? `<span style="font-size:10px; background:rgba(255,255,255,0.12); padding:1px 5px; border-radius:4px; margin-left:4px;">${p.condition}</span>` : '';
+                let expFmt = (window.sysSettings.expiry && p.expiry) ? (window.formatDateDMY ? window.formatDateDMY(p.expiry) : p.expiry) : '';
 
-                finalHtml += `<div class="product-card"><div class="media-container">${p.category?`<div class="badge-cat">${p.category}</div>`:''}<img src="${img}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK;"></div><div class="product-info"><div class="p-title">${p.name} ${conditionBadge}</div><div style="font-size: var(--fs-11); color: var(--primary); margin-bottom: 4px; font-family: monospace;">Barcode: ${p.customId||p.id}</div><div style="font-size: var(--fs-12); color: var(--text-muted); margin-bottom: 8px; line-height: 1.3; flex-grow: 1;">${p.description || p.desc || d.noDesc || 'មិនមានការពណ៌នា'}</div><div class="p-finances"><div style="display:${showCost ? 'block':'none'}">ដើម: <span class="p-cost">${window.fMoney(p.cost)}</span></div><div>${d.lblSellShort || 'លក់:'} <span class="p-price">${window.fMoney(p.price)} ${rielStr} <small style="color:var(--text-muted); font-size:var(--fs-11);">/ ${p.unit||'ឯកតា'}</small></span></div></div>${expiryBadge}<div class="qty-control" style="border-color:${sCol}"><button class="qty-btn" onclick="window.updateQty('${p.id}', -1)">-</button><span class="qty-val" style="color:${sCol}">${pQty} <small style="font-size:var(--fs-11);">${p.unit||'ឯកតា'}</small></span><button class="qty-btn" onclick="window.updateQty('${p.id}', 1)">+</button></div>${actionBtns}</div></div>`;
+                if (isCompact) {
+                    let compactExpiry = expFmt ? `<div class="inv-c-exp">📅 ${expFmt}</div>` : '';
+                    let compactCost = showCost ? `<span class="inv-c-cost">${window.fMoney(p.cost)}</span>` : '';
+                    let compactActions = enableEdit
+                        ? `<div class="inv-c-acts"><button class="btn btn-outline inv-c-btn" onclick="window.editProduct('${p.id}')" title="${d.btnEdit || 'កែប្រែ'}">✏️</button><button class="btn btn-danger inv-c-btn" onclick="window.deleteProduct('${p.id}')" title="${d.btnDelete || 'លុប'}">🗑️</button></div>`
+                        : '';
+                    finalHtml += `<div class="product-card inv-compact-card">
+                        <div class="media-container" onclick="if(window.openImageZoom) window.openImageZoom(this.querySelector('img').src)" style="cursor:zoom-in;">
+                            ${p.category ? `<div class="badge-cat">${p.category}</div>` : ''}
+                            <img src="${img}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK;">
+                        </div>
+                        <div class="product-info">
+                            <div class="p-title" title="${String(p.name || '').replace(/"/g, '&quot;')}">${p.name} ${conditionBadge}</div>
+                            <div class="inv-c-code">${p.customId || p.id}</div>
+                            <div class="inv-c-prices">
+                                <span class="p-price">${window.fMoney(p.price)}</span>
+                                ${compactCost}
+                            </div>
+                            ${compactExpiry}
+                            <div class="inv-c-foot">
+                                <div class="qty-control" style="border-color:${sCol}">
+                                    <button class="qty-btn" onclick="window.updateQty('${p.id}', -1)">-</button>
+                                    <span class="qty-val" style="color:${sCol}">${pQty}</span>
+                                    <button class="qty-btn" onclick="window.updateQty('${p.id}', 1)">+</button>
+                                </div>
+                                ${compactActions}
+                            </div>
+                        </div>
+                    </div>`;
+                } else {
+                    let actionBtns = enableEdit ? `<div class="card-actions"><button class="btn btn-outline" onclick="window.editProduct('${p.id}')">${d.btnEdit || '✏️ កែប្រែ'}</button><button class="btn btn-danger" onclick="window.deleteProduct('${p.id}')">🗑️</button></div>` : ''; 
+                    let expiryBadge = expFmt ? `<div style="font-size:11px; color:var(--warning); margin-top:2px;">📅 ផុតកំណត់: ${expFmt}</div>` : '';
+                    finalHtml += `<div class="product-card"><div class="media-container" onclick="if(window.openImageZoom) window.openImageZoom(this.querySelector('img').src)" style="cursor:zoom-in;">${p.category?`<div class="badge-cat">${p.category}</div>`:''}<img src="${img}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK;"></div><div class="product-info"><div class="p-title">${p.name} ${conditionBadge}</div><div style="font-size: var(--fs-11); color: var(--primary); margin-bottom: 4px; font-family: monospace;">Barcode: ${p.customId||p.id}</div><div style="font-size: var(--fs-12); color: var(--text-muted); margin-bottom: 8px; line-height: 1.3; flex-grow: 1;">${p.description || p.desc || d.noDesc || 'មិនមានការពណ៌នា'}</div><div class="p-finances"><div style="display:${showCost ? 'block':'none'}">ដើម: <span class="p-cost">${window.fMoney(p.cost)}</span></div><div>${d.lblSellShort || 'លក់:'} <span class="p-price">${window.fMoney(p.price)} ${rielStr} <small style="color:var(--text-muted); font-size:var(--fs-11);">/ ${p.unit||'ឯកតា'}</small></span></div></div>${expiryBadge}<div class="qty-control" style="border-color:${sCol}"><button class="qty-btn" onclick="window.updateQty('${p.id}', -1)">-</button><span class="qty-val" style="color:${sCol}">${pQty} <small style="font-size:var(--fs-11);">${p.unit||'ឯកតា'}</small></span><button class="qty-btn" onclick="window.updateQty('${p.id}', 1)">+</button></div>${actionBtns}</div></div>`;
+                }
             });
             finalHtml += `</div>`; 
             container.innerHTML = finalHtml;
