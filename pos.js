@@ -1169,10 +1169,11 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
         }
     }
 
-    const pageMarginMm = isLarge ? Math.max(8, Math.min(16, parseFloat(cfg.padMm) || 10)) : 0;
+    const pageMarginMm = isLarge ? Math.max(8, Math.min(15, parseFloat(cfg.padMm) || 10)) : 0;
+    // @page margin: 0 !important hides Chrome/Edge/Safari printed URL & page header/footer automatically!
     const pageCss = isLarge
-        ? `@page { size: A4 portrait; margin: ${pageMarginMm}mm; }`
-        : `@page { size: ${cfg.paperMm}mm auto; margin: 0; }`;
+        ? `@page { size: A4 portrait; margin: 0 !important; }`
+        : `@page { size: ${cfg.paperMm}mm auto; margin: 0 !important; }`;
 
     // 🖨️ Popup-Free Hidden Iframe Print Engine (មិនជាប់ Popup Block របស់ Browser)
     let oldFrame = document.getElementById('skmHiddenPrintFrame');
@@ -1185,10 +1186,10 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
 
     const doc = iframe.contentWindow.document;
     doc.open();
-    doc.write(`<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title>${customTitle}</title>`);
+    doc.write(`<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title></title>`);
     if (!isLarge) doc.write('<link rel="stylesheet" href="print.css" type="text/css">');
     const containerCss = isLarge
-        ? `width: 100%; max-width: ${cfg.bodyMm || 190}mm; margin: 0 auto; padding: 0;`
+        ? `width: 100%; max-width: 210mm; margin: 0 auto; padding: ${Math.max(8, pageMarginMm - 1)}mm ${pageMarginMm}mm;`
         : `width: 100%; max-width: ${cfg.paperMm}mm; margin: 0 auto; padding: ${cfg.padMm}mm;`;
     doc.write('<link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:wght@400;600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">');
     doc.write(`<style>

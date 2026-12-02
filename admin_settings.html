@@ -2870,10 +2870,10 @@
 
     function testPrintReceiptFromAdmin() {
         const previewEl = document.getElementById('adminReceiptLivePreview'); if (!previewEl) return;
-        const cfg = getCurrentReceiptInputsConfig(); const pageSizeCss = cfg.mode === 'A4' ? `@page { size: A4 portrait; margin: ${cfg.padMm}mm; }` : `@page { size: ${cfg.paperMm}mm auto; margin: 0; }`;
+        const cfg = getCurrentReceiptInputsConfig(); const pageSizeCss = cfg.mode === 'A4' ? `@page { size: A4 portrait; margin: 0 !important; }` : `@page { size: ${cfg.paperMm}mm auto; margin: 0 !important; }`;
         const win = window.open('', '', cfg.paperMm >= 150 ? 'width=850,height=900' : 'width=380,height=650');
         if (!win) return showToast('សូមអនុញ្ញាតផ្ទាំង Popup ដើម្បីសាកល្បងព្រីន!', true);
-        win.document.write(`<html><head><title>Test Print</title><link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&display=swap" rel="stylesheet"><style>${pageSizeCss} * { box-sizing: border-box; font-family: 'Battambang', sans-serif; color: #000 !important; } body { width: ${cfg.bodyMm}mm; max-width: 100%; margin: 0 auto; padding: ${cfg.padMm}mm; font-size: ${cfg.fontPx}px; line-height: 1.45; } thead { display: table-header-group; } tr { break-inside: avoid; page-break-inside: avoid; } </style></head><body>${previewEl.innerHTML}</body></html>`);
+        win.document.write(`<html><head><title></title><link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&display=swap" rel="stylesheet"><style>${pageSizeCss} * { box-sizing: border-box; font-family: 'Battambang', sans-serif; color: #000 !important; } body { width: ${cfg.bodyMm}mm; max-width: 100%; margin: 0 auto; padding: ${cfg.padMm}mm; font-size: ${cfg.fontPx}px; line-height: 1.45; } thead { display: table-header-group; } tr { break-inside: avoid; page-break-inside: avoid; } </style></head><body>${previewEl.innerHTML}</body></html>`);
         win.document.close(); setTimeout(() => { win.print(); win.close(); }, 500);
     }
 

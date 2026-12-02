@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.39';
+window.SKM.version = '12.40';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -4878,14 +4878,14 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
 
         const rowBg = (idx % 2 === 1) ? '#f8fafc' : '#ffffff';
         return `<tr style="background:${rowBg}; break-inside:avoid; page-break-inside:avoid;">
-            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 6px; text-align:center; font-size:${itemRowPx}px; font-weight:800; color:#000000; vertical-align:top;">${idx + 1}</td>
-            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 11px; text-align:left; vertical-align:top; white-space:normal; word-break:break-word;">
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 6px; text-align:center; font-size:${itemRowPx}px; font-weight:800; color:#000000; vertical-align:top;">${idx + 1}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 11px; text-align:left; vertical-align:top; white-space:normal; word-break:break-word;">
                 <div style="font-size:${itemNamePx}px; font-weight:800; color:#000000; line-height:1.38;">${safeName}</div>
                 ${extraLines}
             </td>
-            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 8px; text-align:center; font-size:${itemRowPx}px; font-weight:800; color:#000000; vertical-align:top; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
-            <td class="skm-ink-price" style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 10px; text-align:right; font-size:${itemRowPx}px; ${priceInkCss} vertical-align:top; white-space:nowrap;">${uStr}</td>
-            <td class="skm-ink-price" style="border-bottom:1px solid #e2e8f0; padding:10px 10px; text-align:right; font-size:${itemRowPx}px; ${priceInkCss} vertical-align:top; white-space:nowrap;">${lStr}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 8px; text-align:center; font-size:${itemRowPx}px; font-weight:800; color:#000000; vertical-align:top; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td class="skm-ink-price" style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 10px; text-align:right; font-size:${itemRowPx}px; ${priceInkCss} vertical-align:top; white-space:nowrap;">${uStr}</td>
+            <td class="skm-ink-price" style="border-bottom:1px solid #e2e8f0; padding:8px 10px; text-align:right; font-size:${itemRowPx}px; ${priceInkCss} vertical-align:top; white-space:nowrap;">${lStr}</td>
         </tr>`;
     }).join('');
 
@@ -5031,25 +5031,25 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
         </div>
 
         <!-- 5. MODERN 3-COLUMN SIGNATURE FOOTER -->
-        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; gap:22px; margin-top:30px; text-align:center; font-size:${metaPx}px;">
+        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; gap:22px; margin-top:18px; text-align:center; font-size:${metaPx}px;">
             <div style="flex:1;">
-                <div style="height:40px;"></div>
-                <div style="border-top:1px dashed #94a3b8; padding-top:6px; font-weight:800; color:#0f172a;">អតិថិជន</div>
+                <div style="height:30px;"></div>
+                <div style="border-top:1px dashed #94a3b8; padding-top:5px; font-weight:800; color:#0f172a;">អតិថិជន</div>
                 <div style="font-size:${subPx}px; color:#64748b;">Customer Signature</div>
             </div>
             <div style="flex:1;">
-                <div style="height:40px;"></div>
-                <div style="border-top:1px dashed #94a3b8; padding-top:6px; font-weight:800; color:#0f172a;">អ្នកត្រួតពិនិត្យ</div>
+                <div style="height:30px;"></div>
+                <div style="border-top:1px dashed #94a3b8; padding-top:5px; font-weight:800; color:#0f172a;">អ្នកត្រួតពិនិត្យ</div>
                 <div style="font-size:${subPx}px; color:#64748b;">Checked By</div>
             </div>
             <div style="flex:1;">
-                <div style="height:40px;"></div>
-                <div style="border-top:1px dashed #94a3b8; padding-top:6px; font-weight:800; color:#0f172a;">អ្នកលក់ / អ្នកប្រគល់</div>
+                <div style="height:30px;"></div>
+                <div style="border-top:1px dashed #94a3b8; padding-top:5px; font-weight:800; color:#0f172a;">អ្នកលក់ / អ្នកប្រគល់</div>
                 <div style="font-size:${subPx}px; color:#64748b;">Authorized Signature</div>
             </div>
         </div>
 
-        <div class="skm-a4-no-break" style="text-align:center; margin-top:16px; padding-top:10px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; font-weight:700; color:#475569;">${footerText}</div>
+        <div class="skm-a4-no-break" style="text-align:center; margin-top:12px; padding-top:8px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; font-weight:700; color:#475569;">${footerText}</div>
     </div>`;
 };
 
@@ -5425,12 +5425,13 @@ window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt
         : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380 };
 
     const isA4 = cfg.mode === 'A4' || cfg.paperMm >= 150;
+    const a4Pad = Math.max(8, cfg.padMm || 10);
     const pageCss = isA4
-        ? `@page { size: A4 portrait; margin: ${Math.max(8, cfg.padMm || 10)}mm; }`
-        : `@page { size: ${cfg.paperMm || 80}mm auto; margin: 0; }`;
+        ? `@page { size: A4 portrait; margin: 0 !important; }`
+        : `@page { size: ${cfg.paperMm || 80}mm auto; margin: 0 !important; }`;
 
     const imgWrapStyle = isA4
-        ? `width: 100%; max-width: ${cfg.bodyMm || 190}mm; margin: 0 auto; text-align: center;`
+        ? `width: 100%; max-width: 210mm; margin: 0 auto; padding: ${a4Pad}mm; box-sizing: border-box; text-align: center;`
         : `width: 100%; max-width: ${cfg.bodyMm || cfg.paperMm || 76}mm; margin: 0 auto; padding: ${Math.max(1, Math.min(3, (cfg.padMm || 2) / 2))}mm; box-sizing: border-box;`;
 
     const pagesHtml = urls.map((u, idx) =>
@@ -5460,7 +5461,7 @@ window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt
 
     const doc = iframe.contentWindow.document;
     doc.open();
-    doc.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${customTitle}</title><style>
+    doc.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title></title><style>
         ${pageCss}
         html, body { width: 100%; margin: 0; padding: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         img { image-rendering: -webkit-optimize-contrast; max-width: 100%; height: auto; display: block; }
