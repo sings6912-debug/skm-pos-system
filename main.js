@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.34';
+window.SKM.version = '12.35';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -194,7 +194,7 @@ window.SKM.loadActiveProPlugins = function() {
         { id: 'skm-erp-stock-brain',   src: 'erp_stock_brain.js?v=12.32',      on: erpPackB },
         { id: 'skm-erp-finance-hq',    src: 'erp_finance_hq.js?v=12.32',       on: erpPackC },
         { id: 'skm-erp-hq-loyalty-ap', src: 'erp_hq_loyalty_ap.js?v=12.33',    on: erpPackD },
-        { id: 'skm-erp-pro-ops',       src: 'erp_pro_ops.js?v=12.34',          on: erpPackE },
+        { id: 'skm-erp-pro-ops',       src: 'erp_pro_ops.js?v=12.35',          on: erpPackE },
         { id: 'skm-mobile-speed-suite',src: 'pos_mobile_speed_suite.js?v=12.27', on: Boolean(pf.mobileSpeedSuite) },
         { id: 'skm-web-bt-printer',    src: 'pos_web_bluetooth_printer.js',    on: Boolean(pf.webBluetoothPrinter || sys.silentPrintMode === 'web_bluetooth') },
         { id: 'skm-anti-fraud-audit',  src: 'anti_fraud_audit.js',             on: Boolean(pf.antiFraudAudit || pf.antiFraudTelegram) },
@@ -2915,7 +2915,7 @@ window.saveSysSettings = async function() {
         const defaultPresets = {
             '80mm': { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 },
             '58mm': { mode: '58mm', paperMm: 57, bodyMm: 54, padMm: 2, downloadWidthPx: 260, downloadScale: 2, fontPx: 10, titlePx: 13, logoPx: 65, qrPx: 125 },
-            'A4':   { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 720, downloadScale: 2, fontPx: 14, titlePx: 20, logoPx: 120, qrPx: 190 }
+            'A4':   { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 760, downloadScale: 2, fontPx: 19, titlePx: 30, logoPx: 140, qrPx: 210 }
         };
         if (defaultPresets[selSize]) {
             window.sysSettings.customReceiptConfig = defaultPresets[selSize];
@@ -4552,21 +4552,25 @@ window.downloadInvoicePNG = async function() {
         const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile|wv/i.test(navigator.userAgent || '')
             || (window.innerWidth <= 820 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
 
-        const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || 380, isMobileDevice ? 480 : 900));
+        const isA4Mode = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+        const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || (isA4Mode ? 760 : 380), isA4Mode ? 960 : (isMobileDevice ? 480 : 900)));
         let safeScale = parseInt(cfg.downloadScale) || 2;
         if (isMobileDevice) safeScale = Math.min(safeScale, 2);
 
         // Clone offscreen so mobile scroll containers & narrow viewports NEVER clip the receipt!
         offscreenHost = document.createElement('div');
-        offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:18px; box-sizing:border-box; z-index:-1;`;
+        const hostPad = isA4Mode ? 28 : 18;
+        offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:${hostPad}px; box-sizing:border-box; z-index:-1;`;
         const clone = captureArea.cloneNode(true);
         clone.removeAttribute('id');
         clone.style.cssText = 'width:100%; max-width:100%; background:#ffffff !important; color:#000000 !important; border:none !important; box-shadow:none !important; padding:0 !important; margin:0 !important; overflow:visible !important;';
-        clone.querySelectorAll('*').forEach(el => {
-            if (el.tagName !== 'IMG') el.style.color = '#000000';
-        });
         offscreenHost.appendChild(clone);
         document.body.appendChild(offscreenHost);
+        if (typeof window._skmScaleReceiptDomForConfig === 'function') {
+            window._skmScaleReceiptDomForConfig(clone, cfg);
+        } else {
+            clone.querySelectorAll('*').forEach(el => { if (el.tagName !== 'IMG') el.style.color = '#000000'; });
+        }
 
         // Pre-inline all external images (Supabase Logo, QR Code, Dynamic KHQR) to eliminate CORS tainted canvas
         const imgs = Array.from(clone.querySelectorAll('img'));
@@ -4749,10 +4753,13 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
         ? window.getActiveReceiptConfig()
         : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 };
 
-    const fontPx = parseInt(cfg.fontPx) || 12;
-    const titlePx = parseInt(cfg.titlePx) || 16;
-    const logoPx = parseInt(cfg.logoPx) || 100;
-    const qrPx = parseInt(cfg.qrPx) || 170;
+    const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+    const fontPx = parseInt(cfg.fontPx) || (isA4 ? 19 : 12);
+    const titlePx = parseInt(cfg.titlePx) || (isA4 ? 30 : 16);
+    const logoPx = parseInt(cfg.logoPx) || (isA4 ? 140 : 100);
+    const qrPx = parseInt(cfg.qrPx) || (isA4 ? 210 : 170);
+    const cellPad = isA4 ? '10px 7px' : '6px 4px';
+    const hdrPad = isA4 ? '10px 7px' : '7px 4px';
 
     const status = String(inv.status || 'unpaid').toLowerCase();
     const docType = status === 'paid'
@@ -4807,9 +4814,9 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
     html += `<table style="border-collapse:collapse; width:100%; table-layout:fixed; font-size:${fontPx}px;">
         <thead>
             <tr>
-                <th style="width:52%; text-align:left; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">ទំនិញ</th>
-                <th style="width:20%; text-align:center; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">ចំនួន</th>
-                <th style="width:28%; text-align:right; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">សរុប</th>
+                <th style="width:52%; text-align:left; border-bottom:1px dashed #000; padding:${hdrPad}; font-weight:800;">ទំនិញ</th>
+                <th style="width:20%; text-align:center; border-bottom:1px dashed #000; padding:${hdrPad}; font-weight:800;">ចំនួន</th>
+                <th style="width:28%; text-align:right; border-bottom:1px dashed #000; padding:${hdrPad}; font-weight:800;">សរុប</th>
             </tr>
         </thead>
         <tbody>`;
@@ -4839,13 +4846,13 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
         ].filter(Boolean).map(x => `<div style="font-size:${Math.max(9, fontPx - 2)}px; color:#333; margin-top:1px;">${x}</div>`).join('');
 
         html += `<tr>
-            <td style="padding:6px 4px; vertical-align:top; word-break:break-word;">
+            <td style="padding:${cellPad}; vertical-align:top; word-break:break-word;">
                 <div style="font-weight:700;">${idx + 1}. ${safeName}</div>
                 <div style="font-size:${Math.max(9, fontPx - 2)}px; color:#444;">${uStr}${safeUnit ? ' / ' + safeUnit : ''}</div>
                 ${extraMeta}
             </td>
-            <td style="padding:6px 4px; text-align:center; vertical-align:top; font-weight:700;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
-            <td style="padding:6px 4px; text-align:right; vertical-align:top; font-weight:800;">${lStr}</td>
+            <td style="padding:${cellPad}; text-align:center; vertical-align:top; font-weight:700;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td style="padding:${cellPad}; text-align:right; vertical-align:top; font-weight:800;">${lStr}</td>
         </tr>`;
     });
 
@@ -4864,13 +4871,13 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
         html += `<tr><td style="padding:3px 4px;">VAT (${taxRate}%):</td><td style="padding:3px 4px; text-align:right;">បូកបញ្ចូល</td></tr>`;
     }
     html += `<tr>
-        <td style="padding:5px 4px 2px; font-weight:900; font-size:${fontPx + 2}px;">សរុបប្រាក់ (Total):</td>
-        <td style="padding:5px 4px 2px; text-align:right; font-weight:900; font-size:${fontPx + 2}px;">${fM(totalUsd)}</td>
+        <td style="padding:5px 4px 2px; font-weight:900; font-size:${fontPx + (isA4 ? 4 : 2)}px;">សរុបប្រាក់ (Total):</td>
+        <td style="padding:5px 4px 2px; text-align:right; font-weight:900; font-size:${fontPx + (isA4 ? 4 : 2)}px;">${fM(totalUsd)}</td>
     </tr>`;
     if (totalRiel > 0) {
         html += `<tr>
             <td style="padding:0 4px 4px;"></td>
-            <td style="padding:0 4px 4px; text-align:right; font-weight:800; font-size:${fontPx + 1}px;">${totalRiel.toLocaleString()} ៛</td>
+            <td style="padding:0 4px 4px; text-align:right; font-weight:800; font-size:${fontPx + (isA4 ? 3 : 1)}px;">${totalRiel.toLocaleString()} ៛</td>
         </tr>`;
     }
 
@@ -4923,6 +4930,56 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
     return html;
 };
 
+
+window._skmScaleReceiptDomForConfig = function(rootEl, cfg) {
+    if (!rootEl || !cfg) return;
+    const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+    const targetBodyPx = Math.max(9, parseFloat(cfg.fontPx) || (isA4 ? 19 : 12));
+    const targetTitlePx = Math.max(12, parseFloat(cfg.titlePx) || (isA4 ? 30 : 16));
+    const targetLogoPx = parseInt(cfg.logoPx) || (isA4 ? 140 : 100);
+    const targetQrPx = parseInt(cfg.qrPx) || (isA4 ? 210 : 170);
+    const ratio = targetBodyPx / 12;
+
+    rootEl.style.fontSize = `${targetBodyPx}px`;
+    rootEl.style.lineHeight = isA4 ? '1.55' : '1.42';
+
+    // Capture computed font sizes BEFORE mutating so nested children don't double-scale!
+    const allEls = Array.from(rootEl.querySelectorAll('*'));
+    const origSizes = allEls.map(el => {
+        if (el.tagName === 'IMG') return 0;
+        const cs = window.getComputedStyle(el);
+        return parseFloat(cs.fontSize) || 12;
+    });
+
+    allEls.forEach((el, i) => {
+        if (el.tagName === 'IMG') {
+            if (el.id === 'viewInvoiceLogo' || el.classList.contains('receipt-logo')) {
+                el.style.width = `${targetLogoPx}px`;
+                el.style.height = `${targetLogoPx}px`;
+            } else if (el.classList.contains('receipt-qr') || /qr/i.test(el.alt || el.src || '')) {
+                el.style.width = `${targetQrPx}px`;
+                el.style.height = `${targetQrPx}px`;
+            }
+            return;
+        }
+        el.style.color = '#000000';
+        if (el.tagName === 'TABLE') {
+            el.style.borderCollapse = 'collapse';
+            el.style.width = '100%';
+        }
+        if (el.id === 'viewShopName' || el.tagName === 'H2' || el.tagName === 'H3') {
+            el.style.setProperty('font-size', `${targetTitlePx}px`, 'important');
+        } else if (Math.abs(ratio - 1) > 0.05) {
+            const base = origSizes[i] || 12;
+            const scaled = Math.max(Math.round(targetBodyPx * 0.78), Math.round(base * ratio));
+            el.style.setProperty('font-size', `${scaled}px`, 'important');
+        }
+        if (isA4 && (el.tagName === 'TH' || el.tagName === 'TD')) {
+            el.style.padding = '10px 7px';
+        }
+    });
+};
+
 window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
     const h2c = await window._skmEnsureHtml2Canvas();
     if (document.fonts && document.fonts.ready) {
@@ -4936,36 +4993,45 @@ window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
     const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile|wv/i.test(navigator.userAgent || '')
         || (window.innerWidth <= 820 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
 
-    const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || 380, isMobileDevice ? 480 : 860));
+    const isA4Mode = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+    const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || (isA4Mode ? 760 : 380), isA4Mode ? 960 : (isMobileDevice ? 480 : 860)));
     let safeScale = Math.max(2, parseInt(cfg.downloadScale) || 2);
     if (isMobileDevice) safeScale = Math.min(safeScale, 2);
     else safeScale = Math.min(safeScale, 3);
 
     const offscreenHost = document.createElement('div');
-    offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:18px; box-sizing:border-box; z-index:-1; font-family:'Kantumruy Pro','Battambang',sans-serif;`;
+    const hostPad = isA4Mode ? 28 : 18;
+    offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:${hostPad}px; box-sizing:border-box; z-index:-1; font-family:'Kantumruy Pro','Battambang',sans-serif;`;
 
     try {
-        if (typeof nodeOrHtml === 'string') {
+        const isDomClone = typeof nodeOrHtml !== 'string';
+        let contentRoot = null;
+        if (!isDomClone) {
             const inner = document.createElement('div');
             inner.style.cssText = 'width:100%; background:#ffffff; color:#000000;';
             inner.innerHTML = nodeOrHtml;
             offscreenHost.appendChild(inner);
+            contentRoot = inner;
         } else {
             const clone = nodeOrHtml.cloneNode(true);
             clone.removeAttribute('id');
             clone.style.cssText = 'width:100%; max-width:100%; background:#ffffff !important; color:#000000 !important; border:none !important; box-shadow:none !important; padding:0 !important; margin:0 !important; overflow:visible !important;';
             offscreenHost.appendChild(clone);
+            contentRoot = clone;
         }
 
-        offscreenHost.querySelectorAll('*').forEach(el => {
-            if (el.tagName !== 'IMG') el.style.color = '#000000';
-            if (el.tagName === 'TABLE') {
-                el.style.borderCollapse = 'collapse';
-                el.style.width = '100%';
-            }
-        });
-
         document.body.appendChild(offscreenHost);
+        if (isDomClone && typeof window._skmScaleReceiptDomForConfig === 'function') {
+            window._skmScaleReceiptDomForConfig(contentRoot, cfg);
+        } else {
+            offscreenHost.querySelectorAll('*').forEach(el => {
+                if (el.tagName !== 'IMG') el.style.color = '#000000';
+                if (el.tagName === 'TABLE') {
+                    el.style.borderCollapse = 'collapse';
+                    el.style.width = '100%';
+                }
+            });
+        }
 
         const imgs = Array.from(offscreenHost.querySelectorAll('img'));
         await Promise.all(imgs.map(im => window._skmInlineImageForCanvas(im)));

@@ -727,6 +727,9 @@
         const rate = parseFloat(q.rate) || getRate();
         const titleKm = isTax ? 'វិក្កយបត្រអាករ / TAX INVOICE' : 'សម្រង់តម្លៃ / QUOTATION';
         const totalRiel = Math.round((q.grandTotal || 0) * rate);
+        const rCfg = (typeof window.getActiveReceiptConfig === 'function') ? window.getActiveReceiptConfig() : {};
+        const docFont = Math.max(16, parseInt(rCfg.fontPx) || 18);
+        const docTitle = Math.max(24, parseInt(rCfg.titlePx) || 26);
 
         const win = window.open('', '', 'width=860,height=920');
         if (!win) return ERP.toast('⚠️ សូមអនុញ្ញាតផ្ទាំង Popup ដើម្បីព្រីន A4!', true);
@@ -734,11 +737,11 @@
             <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&display=swap" rel="stylesheet">
             <style>
                 @page { size: A4 portrait; margin: 12mm; }
-                body { font-family:'Battambang',sans-serif; color:#0f172a; font-size:13px; line-height:1.5; max-width:780px; margin:0 auto; }
+                body { font-family:'Battambang',sans-serif; color:#0f172a; font-size:${docFont}px; line-height:1.55; max-width:780px; margin:0 auto; }
                 .hdr { display:flex; justify-content:space-between; border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:12px; }
-                .title { text-align:center; font-size:20px; font-weight:900; margin:10px 0 14px; letter-spacing:0.5px; }
-                table { width:100%; border-collapse:collapse; margin-top:10px; }
-                th, td { border:1px solid #334155; padding:7px 8px; }
+                .title { text-align:center; font-size:${docTitle}px; font-weight:900; margin:10px 0 14px; letter-spacing:0.5px; }
+                table { width:100%; border-collapse:collapse; margin-top:10px; font-size:${docFont}px; }
+                th, td { border:1px solid #334155; padding:9px 10px; }
                 th { background:#f1f5f9; font-weight:700; }
                 .r { text-align:right; } .c { text-align:center; }
                 .sigs { display:flex; justify-content:space-between; margin-top:46px; text-align:center; }

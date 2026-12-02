@@ -1113,11 +1113,11 @@
                     </div>
                     <div class="form-group" style="margin-bottom: 0;">
                         <label>ទំហំអក្សរវិក្កយបត្រ (Font px):</label>
-                        <input type="number" id="setReceiptFontPx" class="input-st" value="12" min="8" max="24" oninput="onCustomDimensionEdit()">
+                        <input type="number" id="setReceiptFontPx" class="input-st" value="12" min="8" max="36" oninput="onCustomDimensionEdit()">
                     </div>
                     <div class="form-group" style="margin-bottom: 0;">
                         <label>ទំហំឈ្មោះហាង (Title px):</label>
-                        <input type="number" id="setReceiptTitlePx" class="input-st" value="16" min="11" max="32" oninput="onCustomDimensionEdit()">
+                        <input type="number" id="setReceiptTitlePx" class="input-st" value="16" min="11" max="52" oninput="onCustomDimensionEdit()">
                     </div>
                     <div class="form-group" style="margin-bottom: 0;">
                         <label>ទំហំ Logo លើវិក្កយបត្រ (px):</label>
@@ -1127,6 +1127,14 @@
                         <label>ទំហំ QR ទូទាត់លើវិក្កយបត្រ (px):</label>
                         <input type="number" id="setReceiptQrPx" class="input-st" value="170" min="80" max="300" oninput="onCustomDimensionEdit()">
                     </div>
+                </div>
+
+                <div style="margin-top: 14px; padding: 10px 12px; border-radius: 10px; background: rgba(16,185,129,0.08); border: 1px dashed #10b981; display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+                    <span style="font-size:12px; font-weight:900; color:#059669;">🔎 ជ្រើសទំហំអក្សរវិក្កយបត្ររហ័ស (ពិសេសសម្រាប់ A4)៖</span>
+                    <button type="button" class="t9-mini-btn" onclick="quickSetReceiptFont(12, 16)">តូច 80mm (12px)</button>
+                    <button type="button" class="t9-mini-btn" onclick="quickSetReceiptFont(16, 24)">មធ្យម A4 (16px)</button>
+                    <button type="button" class="t9-mini-btn" style="background:#10b981; color:#fff; border-color:#10b981;" onclick="quickSetReceiptFont(19, 30, true)">ធំច្បាស់ A4 (19px ★)</button>
+                    <button type="button" class="t9-mini-btn" style="background:#0284c7; color:#fff; border-color:#0284c7;" onclick="quickSetReceiptFont(23, 36, true)">ធំខ្លាំង A4 (23px)</button>
                 </div>
 
                 <div class="form-group" style="margin-top: 15px; margin-bottom: 0;">
@@ -2695,7 +2703,7 @@
     const DEFAULT_RECEIPT_PRESETS = {
         '80mm': { paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 },
         '58mm': { paperMm: 57, bodyMm: 54, padMm: 2, downloadWidthPx: 260, downloadScale: 2, fontPx: 10, titlePx: 13, logoPx: 65, qrPx: 125 },
-        'A4':   { paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 720, downloadScale: 2, fontPx: 14, titlePx: 20, logoPx: 120, qrPx: 190 }
+        'A4':   { paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 760, downloadScale: 2, fontPx: 19, titlePx: 30, logoPx: 140, qrPx: 210 }
     };
 
     function applyReceiptConfigToInputs(cfg) {
@@ -2711,6 +2719,24 @@
 
     function onAdminReceiptPresetChange(val) {
         if (DEFAULT_RECEIPT_PRESETS[val]) { applyReceiptConfigToInputs(DEFAULT_RECEIPT_PRESETS[val]); } else if (val.startsWith('preset_')) { const found = customPrinterPresets.find(p => p.id === val); if (found) applyReceiptConfigToInputs(found); } else { updateLiveReceiptPreview(); }
+    }
+
+    function quickSetReceiptFont(fontPx, titlePx, forceA4 = false) {
+        if (forceA4) {
+            const sel = document.getElementById('setAdminReceiptSize');
+            if (sel) sel.value = 'A4';
+            document.getElementById('setPrintPaperMm').value = 210;
+            document.getElementById('setPrintBodyMm').value = 190;
+            document.getElementById('setPrintPadMm').value = 10;
+            document.getElementById('setDownloadWidthPx').value = 760;
+            document.getElementById('setReceiptLogoPx').value = 140;
+            document.getElementById('setReceiptQrPx').value = 210;
+        }
+        document.getElementById('setReceiptFontPx').value = fontPx;
+        document.getElementById('setReceiptTitlePx').value = titlePx;
+        updateLiveReceiptPreview();
+        saveAdminSettings();
+        showToast(`✅ បានប្តូរទំហំអក្សរវិក្កយបត្រទៅ ${fontPx}px (ឈ្មោះហាង ${titlePx}px)!`);
     }
 
     function onCustomDimensionEdit() {

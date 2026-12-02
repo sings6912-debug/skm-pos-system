@@ -1117,13 +1117,18 @@ window.getActiveReceiptConfig = function() {
     const defaults = {
         '80mm': { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 },
         '58mm': { mode: '58mm', paperMm: 57, bodyMm: 54, padMm: 2, downloadWidthPx: 260, downloadScale: 2, fontPx: 10, titlePx: 13, logoPx: 65, qrPx: 125 },
-        'A4':   { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 720, downloadScale: 2, fontPx: 14, titlePx: 20, logoPx: 120, qrPx: 190 }
+        'A4':   { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 760, downloadScale: 2, fontPx: 19, titlePx: 30, logoPx: 140, qrPx: 210 }
     };
     const sys = window.sysSettings || {};
     const sizeKey = sys.receiptSize || '80mm';
     if (sys.customReceiptConfig && typeof sys.customReceiptConfig === 'object') {
         if (sizeKey === 'custom' || sys.customReceiptConfig.mode === sizeKey) {
-            return Object.assign({}, defaults['80mm'], sys.customReceiptConfig);
+            const merged = Object.assign({}, defaults[sizeKey] || defaults['80mm'], sys.customReceiptConfig);
+            // Auto-upgrade legacy small A4 default (14px/20px) to crisp readable A4 (19px/30px)
+            if (sizeKey === 'A4' && Number(merged.fontPx) === 14 && Number(merged.titlePx) === 20 && Number(merged.downloadWidthPx) === 720) {
+                return Object.assign({}, merged, defaults['A4']);
+            }
+            return merged;
         }
     }
     if (sizeKey.startsWith('preset_') && Array.isArray(sys.customPrinterPresets)) {
