@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.37';
+window.SKM.version = '12.38';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -4805,6 +4805,8 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
     const qrPx = Math.max(78, Math.min(140, parseInt(cfg.qrPx) || 100));
     const metaPx = Math.max(12, fontPx - 2);
     const subPx = Math.max(10, fontPx - 4);
+    const itemRowPx = Math.min(30, fontPx + 3);
+    const itemNamePx = Math.min(32, fontPx + 4);
 
     const status = String(inv.status || 'unpaid').toLowerCase();
     const docKm = status === 'paid' ? 'វិក្កយបត្រ / បង្កាន់ដៃ' : (status === 'preorder' ? 'បង្កាន់ដៃកក់ប្រាក់' : 'វិក្កយបត្រ');
@@ -4875,14 +4877,14 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
 
         const rowBg = (idx % 2 === 1) ? '#f8fafc' : '#ffffff';
         return `<tr style="background:${rowBg}; break-inside:avoid; page-break-inside:avoid;">
-            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:9px 6px; text-align:center; font-weight:700; color:#475569; vertical-align:top;">${idx + 1}</td>
-            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:9px 11px; text-align:left; vertical-align:top; word-break:break-word;">
-                <div style="font-weight:700; color:#0f172a;">${safeName}</div>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 6px; text-align:center; font-size:${itemRowPx}px; font-weight:700; color:#475569; vertical-align:top;">${idx + 1}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 11px; text-align:left; vertical-align:top; white-space:normal; word-break:break-word;">
+                <div style="font-size:${itemNamePx}px; font-weight:800; color:#0f172a; line-height:1.38;">${safeName}</div>
                 ${extraLines}
             </td>
-            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:9px 8px; text-align:center; font-weight:700; color:#0f172a; vertical-align:top; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
-            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:9px 10px; text-align:right; color:#334155; vertical-align:top; white-space:nowrap;">${uStr}</td>
-            <td style="border-bottom:1px solid #e2e8f0; padding:9px 10px; text-align:right; font-weight:800; color:#0f172a; vertical-align:top; white-space:nowrap;">${lStr}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 8px; text-align:center; font-size:${itemRowPx}px; font-weight:700; color:#0f172a; vertical-align:top; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 10px; text-align:right; font-size:${itemRowPx}px; color:#334155; vertical-align:top; white-space:nowrap;">${uStr}</td>
+            <td style="border-bottom:1px solid #e2e8f0; padding:10px 10px; text-align:right; font-size:${itemRowPx}px; font-weight:800; color:#0f172a; vertical-align:top; white-space:nowrap;">${lStr}</td>
         </tr>`;
     }).join('');
 
@@ -4976,10 +4978,10 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
             <thead style="display:table-header-group;">
                 <tr style="background:#f1f5f9; color:#0f172a;">
                     <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 6px; width:7%; text-align:center; font-weight:800; line-height:1.25;">ល.រ<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">No.</span></th>
-                    <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 11px; width:47%; text-align:left; font-weight:800; line-height:1.25;">បរិយាយមុខទំនិញ<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Items Description</span></th>
+                    <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 11px; width:46%; text-align:left; font-weight:800; line-height:1.25;">បរិយាយមុខទំនិញ<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Items Description</span></th>
                     <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 8px; width:14%; text-align:center; font-weight:800; line-height:1.25;">ចំនួន<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Qty</span></th>
                     <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 10px; width:15%; text-align:right; font-weight:800; line-height:1.25;">តម្លៃរាយ<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Unit Price</span></th>
-                    <th style="border-bottom:1.5px solid #0f172a; padding:9px 10px; width:17%; text-align:right; font-weight:800; line-height:1.25;">សរុប<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Amount</span></th>
+                    <th style="border-bottom:1.5px solid #0f172a; padding:9px 10px; width:18%; text-align:right; font-weight:800; line-height:1.25;">សរុប<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Amount</span></th>
                 </tr>
             </thead>
             <tbody>
