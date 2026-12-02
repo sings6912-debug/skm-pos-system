@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.44';
+window.SKM.version = '12.45';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -243,7 +243,7 @@ window.SKM.loadActiveProPlugins = function() {
     const specs = [
         { id: 'skm-dinein-table-tabs', src: 'pos_dinein_table_tabs.js?v=12.8', on: Boolean(pf.restaurantPro || pf.spicyNoodlePro || pf.kitchenAutoPrint || sys.toggleTableFeature) },
         { id: 'skm-spicy-noodle-pro',  src: 'pos_spicy_noodle_pro.js?v=12.8',  on: Boolean(pf.spicyNoodlePro) },
-        { id: 'skm-noodle-hotpot-dual', src: 'pos_noodle_hotpot_dual.js?v=12.44', on: Boolean(pf.noodleHotpotDual) },
+        { id: 'skm-noodle-hotpot-dual', src: 'pos_noodle_hotpot_dual.js?v=12.45', on: Boolean(pf.noodleHotpotDual) },
         { id: 'skm-pharmacy-pro',      src: 'pos_pharmacy_pro.js',             on: Boolean(pf.pharmacyPro) },
         { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.34', on: priceAuditOn },
         { id: 'skm-erp-suite-core',    src: 'erp_suite_core.js?v=12.32',       on: erpAnyOn },
