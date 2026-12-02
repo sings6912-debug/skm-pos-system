@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.36';
+window.SKM.version = '12.37';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -4770,6 +4770,24 @@ window._skmFindCurrentViewingInvoice = function() {
     return null;
 };
 
+window._skmFormatA4InvoiceDate = function(inv) {
+    const ts = parseInt(inv && inv.timestamp) || 0;
+    if (ts > 0) {
+        const d = new Date(ts);
+        if (!isNaN(d.getTime())) {
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const yyyy = d.getFullYear();
+            let hrs = d.getHours();
+            const ampm = hrs >= 12 ? 'PM' : 'AM';
+            hrs = hrs % 12 || 12;
+            const mins = String(d.getMinutes()).padStart(2, '0');
+            return `${dd}/${mm}/${yyyy} • ${String(hrs).padStart(2, '0')}:${mins} ${ampm}`;
+        }
+    }
+    return (inv && inv.date) || (typeof window.fDate === 'function' ? window.fDate() : new Date().toLocaleString('km-KH'));
+};
+
 window._skmBuildFormalA4InvoiceHTML = function(inv) {
     const esc = (typeof window.escapeHTML === 'function')
         ? window.escapeHTML
@@ -4781,21 +4799,25 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
         ? window.getActiveReceiptConfig()
         : { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, fontPx: 16, titlePx: 26, logoPx: 88, qrPx: 108 };
 
-    const fontPx = Math.max(12, Math.min(30, parseInt(cfg.fontPx) || 16));
-    const titlePx = Math.max(18, Math.min(44, parseInt(cfg.titlePx) || 26));
-    const logoPx = Math.max(48, Math.min(120, parseInt(cfg.logoPx) || 84));
-    const qrPx = Math.max(76, Math.min(150, parseInt(cfg.qrPx) || 104));
+    const fontPx = Math.max(12, Math.min(28, parseInt(cfg.fontPx) || 16));
+    const titlePx = Math.max(18, Math.min(42, parseInt(cfg.titlePx) || 26));
+    const logoPx = Math.max(52, Math.min(116, parseInt(cfg.logoPx) || 82));
+    const qrPx = Math.max(78, Math.min(140, parseInt(cfg.qrPx) || 100));
     const metaPx = Math.max(12, fontPx - 2);
     const subPx = Math.max(10, fontPx - 4);
 
     const status = String(inv.status || 'unpaid').toLowerCase();
     const docKm = status === 'paid' ? 'វិក្កយបត្រ / បង្កាន់ដៃ' : (status === 'preorder' ? 'បង្កាន់ដៃកក់ប្រាក់' : 'វិក្កយបត្រ');
     const docEn = status === 'paid' ? 'INVOICE / RECEIPT' : (status === 'preorder' ? 'PRE-ORDER RECEIPT' : 'INVOICE');
-    const statusBadge = status === 'paid'
-        ? '<span style="display:inline-block; padding:2px 10px; border:1.5px solid #000; border-radius:4px; font-weight:800; font-size:' + subPx + 'px;">✓ ទូទាត់រួច (PAID)</span>'
+
+    const pillStyle = status === 'paid'
+        ? 'background:#ecfdf5; color:#047857; border:1px solid #6ee7b7;'
         : (status === 'preorder'
-            ? '<span style="display:inline-block; padding:2px 10px; border:1.5px solid #000; border-radius:4px; font-weight:800; font-size:' + subPx + 'px;">កក់មុន (PRE-ORDER)</span>'
-            : '<span style="display:inline-block; padding:2px 10px; border:1.5px solid #000; border-radius:4px; font-weight:800; font-size:' + subPx + 'px;">រង់ចាំទូទាត់ (UNPAID)</span>');
+            ? 'background:#f5f3ff; color:#6d28d9; border:1px solid #c4b5fd;'
+            : 'background:#fffbeb; color:#b45309; border:1px solid #fcd34d;');
+    const pillLabel = status === 'paid'
+        ? '✓ ទូទាត់រួច • PAID'
+        : (status === 'preorder' ? '● កក់មុន • PRE-ORDER' : '● រង់ចាំទូទាត់ • UNPAID');
 
     const shopNm = window.shopName || 'SKM INTEGRATE';
     const shopPh = window.shopPhone || '';
@@ -4803,7 +4825,7 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
     const custName = inv.customerName || inv.customer || 'អតិថិជនទូទៅ';
     const custPhone = inv.customerPhone || inv.phone || '-';
     const sellerName = inv.seller || 'Admin';
-    const invDate = inv.date || (typeof window.fDate === 'function' ? window.fDate() : new Date().toLocaleString('km-KH'));
+    const invDate = window._skmFormatA4InvoiceDate(inv);
     const invId = inv.id || inv.invoiceNo || '';
     const rate = parseFloat(inv.rate || window.cartRate || window.sysSettings?.exchangeRate || 4000) || 4000;
 
@@ -4811,17 +4833,17 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
     if (window.shopLogo) {
         const shape = window.sysSettings?.logoShape || 'circle';
         const scale = parseFloat(window.sysSettings?.logoScale) || 1;
-        const radius = shape === 'circle' ? '50%' : '8px';
+        const radius = shape === 'circle' ? '50%' : '12px';
         const fit = shape === 'circle' ? 'cover' : 'contain';
-        logoHtml = `<div style="width:${logoPx}px; height:${logoPx}px; flex-shrink:0; border-radius:${radius}; overflow:hidden; border:1px solid #cbd5e1; display:flex; align-items:center; justify-content:center; background:#fff;">
-            <img crossorigin="anonymous" src="${window.shopLogo}" style="width:100%; height:100%; object-fit:${fit}; transform:scale(${scale}); display:block;">
+        logoHtml = `<div style="width:${logoPx}px; height:${logoPx}px; flex-shrink:0; border-radius:${radius}; overflow:hidden; border:1px solid #e2e8f0; background:#ffffff; padding:3px; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(15,23,42,0.06);">
+            <img crossorigin="anonymous" src="${window.shopLogo}" style="width:100%; height:100%; object-fit:${fit}; border-radius:${radius}; transform:scale(${scale}); display:block;">
         </div>`;
     }
 
-    // Build rows & compute accurate subtotal + total item qty
     const items = Array.isArray(inv.items) ? inv.items.filter(Boolean) : [];
     let itemsSubtotalUsd = 0;
     let totalUnitsCount = 0;
+
     const rowsHtml = items.map((it, idx) => {
         const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
         totalUnitsCount += qty;
@@ -4843,59 +4865,30 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
         itemsSubtotalUsd += lineUsd;
 
         const safeName = esc(it.name || 'ទំនិញ')
-            + (it.isTakeaway ? ' <span style="font-size:' + subPx + 'px; font-weight:800;">[ខ្ចប់]</span>' : '')
-            + (it.isFoc ? ' <span style="font-size:' + subPx + 'px; font-weight:800;">[ថែមហ្វ្រី FOC]</span>' : '');
+            + (it.isTakeaway ? ` <span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#fff7ed; color:#c2410c; border:1px solid #fed7aa; font-size:${subPx}px; font-weight:800;">ខ្ចប់</span>` : '')
+            + (it.isFoc ? ` <span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; font-size:${subPx}px; font-weight:800;">ថែម FOC</span>` : '');
         const safeUnit = esc(it.unit || '');
-        const itemDiscNote = (parseFloat(it.itemDiscVal) > 0)
-            ? `បញ្ចុះ ${it.itemDiscType === '$' ? fM(it.itemDiscVal) : it.itemDiscVal + '%'}`
-            : '';
-        // NO Expire Date / Lot printed per user request!
         const extraLines = [
             it.serialNo ? `S/N: ${esc(it.serialNo)}` : '',
-            it.kitchenNote ? `📝 ${esc(it.kitchenNote)}` : '',
-            itemDiscNote
-        ].filter(Boolean).map(x => `<div style="font-size:${subPx}px; color:#334155; margin-top:2px;">${x}</div>`).join('');
+            it.kitchenNote ? `📝 ${esc(it.kitchenNote)}` : ''
+        ].filter(Boolean).map(x => `<div style="font-size:${subPx}px; color:#64748b; margin-top:2px;">${x}</div>`).join('');
 
         const rowBg = (idx % 2 === 1) ? '#f8fafc' : '#ffffff';
         return `<tr style="background:${rowBg}; break-inside:avoid; page-break-inside:avoid;">
-            <td style="border:1px solid #1e293b; padding:7px 6px; text-align:center; font-weight:700; vertical-align:top;">${idx + 1}</td>
-            <td style="border:1px solid #1e293b; padding:7px 9px; text-align:left; vertical-align:top; word-break:break-word;">
-                <div style="font-weight:700; color:#000;">${safeName}</div>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:9px 6px; text-align:center; font-weight:700; color:#475569; vertical-align:top;">${idx + 1}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:9px 11px; text-align:left; vertical-align:top; word-break:break-word;">
+                <div style="font-weight:700; color:#0f172a;">${safeName}</div>
                 ${extraLines}
             </td>
-            <td style="border:1px solid #1e293b; padding:7px 6px; text-align:center; font-weight:700; vertical-align:top; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
-            <td style="border:1px solid #1e293b; padding:7px 8px; text-align:right; vertical-align:top; white-space:nowrap;">${uStr}</td>
-            <td style="border:1px solid #1e293b; padding:7px 8px; text-align:right; font-weight:800; vertical-align:top; white-space:nowrap;">${lStr}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:9px 8px; text-align:center; font-weight:700; color:#0f172a; vertical-align:top; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:9px 10px; text-align:right; color:#334155; vertical-align:top; white-space:nowrap;">${uStr}</td>
+            <td style="border-bottom:1px solid #e2e8f0; padding:9px 10px; text-align:right; font-weight:800; color:#0f172a; vertical-align:top; white-space:nowrap;">${lStr}</td>
         </tr>`;
     }).join('');
 
-    // Neat empty filler rows ONLY for short invoices (< 6 items) so A4 looks balanced like a formal invoice
-    let fillerRowsHtml = '';
-    if (items.length > 0 && items.length < 6) {
-        const fillCount = 6 - items.length;
-        for (let k = 0; k < fillCount; k++) {
-            const rBg = ((items.length + k) % 2 === 1) ? '#f8fafc' : '#ffffff';
-            fillerRowsHtml += `<tr style="background:${rBg}; height:32px;">
-                <td style="border:1px solid #1e293b; padding:6px;">&nbsp;</td>
-                <td style="border:1px solid #1e293b; padding:6px;">&nbsp;</td>
-                <td style="border:1px solid #1e293b; padding:6px;">&nbsp;</td>
-                <td style="border:1px solid #1e293b; padding:6px;">&nbsp;</td>
-                <td style="border:1px solid #1e293b; padding:6px;">&nbsp;</td>
-            </tr>`;
-        }
-    }
-
     const totalUsd = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || itemsSubtotalUsd)) || 0;
     const totalRiel = inv.totalRiel !== undefined ? Math.round(inv.totalRiel) : Math.round(totalUsd * rate);
-    const discVal = parseFloat(inv.discount) || 0;
-    const discType = inv.discountType || '%';
     const taxRate = parseFloat(inv.taxRate) || 0;
-    const discAmtUsd = discVal > 0
-        ? (discType === '%' ? (itemsSubtotalUsd * (Math.min(100, discVal) / 100)) : Math.min(itemsSubtotalUsd, discVal))
-        : 0;
-    const discDisplay = discAmtUsd > 0.001
-        ? `-${fM(discAmtUsd)}${discType === '%' ? ` (${discVal}%)` : ''}`
-        : '$0.00';
 
     const rUsd = parseFloat(inv.receivedUsd) || 0;
     const rRiel = parseFloat(inv.receivedRiel) || 0;
@@ -4906,33 +4899,32 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
         : (parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || (rUsd + rRiel / rate));
     const remUsd = Math.max(0, totalUsd - paidUsd);
 
-    let payRowsHtml = '';
+    let payBlockHtml = '';
     if (status === 'paid') {
         const recvTxt = (rUsd > 0 || rRiel > 0)
             ? [rUsd > 0 ? fM(rUsd) : '', rRiel > 0 ? Math.round(rRiel).toLocaleString() + ' ៛' : ''].filter(Boolean).join(' + ')
             : fM(totalUsd);
-        payRowsHtml += `<tr>
-            <td style="border:1px solid #1e293b; padding:6px 9px; font-weight:700;">ទឹកប្រាក់ទូទាត់ / Paid</td>
-            <td style="border:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:800;">${recvTxt}</td>
-        </tr>`;
+        payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; color:#334155;">
+            <span style="font-weight:700;">ទឹកប្រាក់បានទូទាត់ (Paid)</span>
+            <span style="font-weight:800; color:#0f172a;">${recvTxt}</span>
+        </div>`;
         if (cUsd > 0.005 || cRiel > 50) {
-            payRowsHtml += `<tr>
-                <td style="border:1px solid #1e293b; padding:6px 9px; font-weight:700;">ប្រាក់អាប់ / Change</td>
-                <td style="border:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:700;">${fM(cUsd)} | ${Math.round(cRiel).toLocaleString()} ៛</td>
-            </tr>`;
+            payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; color:#475569;">
+                <span style="font-weight:700;">ប្រាក់អាប់ (Change)</span>
+                <span style="font-weight:700; color:#0f172a;">${fM(cUsd)} | ${Math.round(cRiel).toLocaleString()} ៛</span>
+            </div>`;
         }
     } else {
-        payRowsHtml += `<tr>
-            <td style="border:1px solid #1e293b; padding:6px 9px; font-weight:700;">ប្រាក់បានទូទាត់ / Paid</td>
-            <td style="border:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:700;">${fM(paidUsd)}</td>
-        </tr>
-        <tr>
-            <td style="border:1px solid #1e293b; padding:6px 9px; font-weight:800; background:#f8fafc;">នៅខ្វះ / Balance Due</td>
-            <td style="border:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:900; background:#f8fafc;">${fM(remUsd)}</td>
-        </tr>`;
+        payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; color:#334155;">
+            <span style="font-weight:700;">បានទូទាត់ (Paid)</span>
+            <span style="font-weight:800; color:#0f172a;">${fM(paidUsd)}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:9px 14px; border-top:1px solid #fecaca; background:#fef2f2; font-size:${metaPx}px; color:#b91c1c;">
+            <span style="font-weight:800;">ប្រាក់នៅខ្វះ (Balance Due)</span>
+            <span style="font-weight:900; font-size:${fontPx}px;">${fM(remUsd)}</span>
+        </div>`;
     }
 
-    // Compact QR inside Note Box (keeps invoice clean & compact!)
     const rcptBakongId = (window.sysSettings && window.sysSettings.bakongId) ? String(window.sysSettings.bakongId).trim() : '';
     const rcptBakongName = (window.sysSettings && window.sysSettings.bakongName) ? window.sysSettings.bakongName : shopNm;
     const rcptQrUrl = (rcptBakongId && navigator.onLine && totalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
@@ -4943,115 +4935,118 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
         ? esc(window.sysSettings.receiptFooter).replace(/\n/g, '<br>')
         : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។';
 
-    return `<div class="skm-a4-invoice" style="background:#ffffff; color:#000000; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; line-height:1.45; width:100%; box-sizing:border-box;">
-        <!-- 1. TOP BRANDING HEADER -->
-        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; align-items:center; gap:14px; border-bottom:2.5px solid #000; padding-bottom:10px; margin-bottom:10px;">
-            <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
+    return `<div class="skm-a4-invoice" style="background:#ffffff; color:#0f172a; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; line-height:1.48; width:100%; padding:2px; box-sizing:border-box;">
+        <!-- 0. MODERN TOP GRADIENT ACCENT BAR -->
+        <div style="height:5px; width:100%; border-radius:999px; background:linear-gradient(90deg, #0f172a 0%, #0f766e 55%, #0ea5e9 100%); margin-bottom:14px;"></div>
+
+        <!-- 1. MODERN BRAND & DOCUMENT HEADER -->
+        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding-bottom:14px; margin-bottom:14px; border-bottom:1.5px solid #e2e8f0;">
+            <div style="display:flex; align-items:center; gap:13px; min-width:0; flex:1.3;">
                 ${logoHtml}
                 <div style="min-width:0;">
-                    <div style="font-size:${titlePx}px; font-weight:900; color:#000; line-height:1.2;">${esc(shopNm)}</div>
-                    ${shopAddr ? `<div style="font-size:${metaPx}px; color:#1e293b; margin-top:2px;">📍 ${esc(shopAddr)}</div>` : ''}
-                    ${shopPh ? `<div style="font-size:${metaPx}px; color:#1e293b; font-weight:700;">📞 ${esc(shopPh)}</div>` : ''}
+                    <div style="font-size:${titlePx}px; font-weight:900; color:#0f172a; line-height:1.2; letter-spacing:-0.2px;">${esc(shopNm)}</div>
+                    ${shopAddr ? `<div style="font-size:${metaPx}px; color:#475569; margin-top:4px; line-height:1.38;">📍 ${esc(shopAddr)}</div>` : ''}
+                    ${shopPh ? `<div style="font-size:${metaPx}px; color:#0f172a; font-weight:700; margin-top:2px;">📞 ${esc(shopPh)}</div>` : ''}
                 </div>
             </div>
             <div style="text-align:right; flex-shrink:0;">
-                <div style="font-size:${Math.max(20, Math.round(titlePx * 0.85))}px; font-weight:900; color:#000; line-height:1.2;">${docKm}</div>
-                <div style="font-size:${Math.max(12, metaPx - 1)}px; font-weight:800; letter-spacing:1px; color:#334155; margin-bottom:4px;">${docEn}</div>
-                ${statusBadge}
+                <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; letter-spacing:1.4px; color:#0f766e; text-transform:uppercase;">${docEn}</div>
+                <div style="font-size:${Math.max(20, Math.round(titlePx * 0.85))}px; font-weight:900; color:#0f172a; line-height:1.2; margin:2px 0 7px;">${docKm}</div>
+                <span style="display:inline-block; padding:4px 12px; border-radius:999px; font-weight:800; font-size:${Math.max(11, subPx)}px; ${pillStyle}">${pillLabel}</span>
             </div>
         </div>
 
-        <!-- 2. CUSTOMER & INVOICE METADATA BOX (2 COLUMNS) -->
-        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; gap:12px; border:1.2px solid #1e293b; border-radius:6px; padding:9px 12px; margin-bottom:12px; background:#f8fafc; font-size:${metaPx}px;">
-            <table style="width:54%; border-collapse:collapse; font-size:${metaPx}px;">
-                <tr><td style="padding:2px 6px 2px 0; width:96px; color:#334155; white-space:nowrap;">អតិថិជន</td><td style="padding:2px 0; font-weight:800; color:#000;">: ${esc(custName)}</td></tr>
-                <tr><td style="padding:2px 6px 2px 0; color:#334155; white-space:nowrap;">លេខទូរស័ព្ទ</td><td style="padding:2px 0; font-weight:700; color:#000;">: ${esc(custPhone)}</td></tr>
-            </table>
-            <table style="width:46%; border-collapse:collapse; font-size:${metaPx}px;">
-                <tr><td style="padding:2px 6px 2px 0; width:108px; color:#334155; white-space:nowrap;">លេខវិក្កយបត្រ</td><td style="padding:2px 0; font-weight:800; color:#000;">: ${esc(invId)}</td></tr>
-                <tr><td style="padding:2px 6px 2px 0; color:#334155; white-space:nowrap;">ថ្ងៃ-ខែ-ឆ្នាំ</td><td style="padding:2px 0; font-weight:700; color:#000;">: ${esc(invDate)}</td></tr>
-                <tr><td style="padding:2px 6px 2px 0; color:#334155; white-space:nowrap;">អ្នកលក់ / តំណាង</td><td style="padding:2px 0; font-weight:700; color:#000;">: ${esc(sellerName)}</td></tr>
-            </table>
+        <!-- 2. TWO SEPARATE ROUNDED METADATA CARDS (MODERN SAAS LAYOUT) -->
+        <div class="skm-a4-no-break" style="display:flex; gap:12px; align-items:stretch; margin-bottom:14px; font-size:${metaPx}px;">
+            <div style="flex:1; background:#f8fafc; border:1px solid #e2e8f0; border-left:3.5px solid #0f766e; border-radius:10px; padding:10px 14px;">
+                <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; color:#0f766e; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:6px;">ព័ត៌មានអតិថិជន • BILL TO</div>
+                <div style="display:flex; gap:8px; margin-bottom:3px;"><span style="color:#64748b; min-width:78px;">អតិថិជន</span><span style="font-weight:800; color:#0f172a;">: ${esc(custName)}</span></div>
+                <div style="display:flex; gap:8px;"><span style="color:#64748b; min-width:78px;">ទូរស័ព្ទ</span><span style="font-weight:700; color:#334155;">: ${esc(custPhone)}</span></div>
+            </div>
+            <div style="flex:1; background:#f8fafc; border:1px solid #e2e8f0; border-left:3.5px solid #0f172a; border-radius:10px; padding:10px 14px;">
+                <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; color:#0f172a; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:6px;">ព័ត៌មានវិក្កយបត្រ • INVOICE INFO</div>
+                <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:3px;"><span style="color:#64748b;">លេខវិក្កយបត្រ</span><span style="font-weight:800; color:#0f172a;">${esc(invId)}</span></div>
+                <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:3px;"><span style="color:#64748b;">កាលបរិច្ឆេទ</span><span style="font-weight:700; color:#334155;">${esc(invDate)}</span></div>
+                <div style="display:flex; justify-content:space-between; gap:8px;"><span style="color:#64748b;">អ្នកលក់ / តំណាង</span><span style="font-weight:700; color:#334155;">${esc(sellerName)}</span></div>
+            </div>
         </div>
 
-        <!-- 3. MAIN BOXED ITEMS TABLE (5 CLEAN COLUMNS — NO EXPIRE DATE, REPEATING THEAD) -->
-        <table style="width:100%; border-collapse:collapse; border:1.5px solid #000; font-size:${fontPx}px;">
+        <!-- 3. MODERN CRISP ITEMS TABLE (5 CLEAN COLUMNS, ZERO EMPTY FILLER ROWS) -->
+        <table style="width:100%; border-collapse:collapse; border:1px solid #cbd5e1; border-top:2.5px solid #0f172a; font-size:${fontPx}px;">
             <thead style="display:table-header-group;">
-                <tr style="background:#e2e8f0; color:#000;">
-                    <th style="border:1.2px solid #000; padding:8px 5px; width:7%; text-align:center; font-weight:900; line-height:1.25;">ល.រ<br><span style="font-size:${subPx}px; font-weight:700;">No.</span></th>
-                    <th style="border:1.2px solid #000; padding:8px 9px; width:47%; text-align:left; font-weight:900; line-height:1.25;">បរិយាយមុខទំនិញ<br><span style="font-size:${subPx}px; font-weight:700;">Items Description</span></th>
-                    <th style="border:1.2px solid #000; padding:8px 6px; width:14%; text-align:center; font-weight:900; line-height:1.25;">ចំនួន<br><span style="font-size:${subPx}px; font-weight:700;">Qty</span></th>
-                    <th style="border:1.2px solid #000; padding:8px 8px; width:15%; text-align:right; font-weight:900; line-height:1.25;">តម្លៃរាយ<br><span style="font-size:${subPx}px; font-weight:700;">Unit Price</span></th>
-                    <th style="border:1.2px solid #000; padding:8px 8px; width:17%; text-align:right; font-weight:900; line-height:1.25;">សរុប<br><span style="font-size:${subPx}px; font-weight:700;">Amount</span></th>
+                <tr style="background:#f1f5f9; color:#0f172a;">
+                    <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 6px; width:7%; text-align:center; font-weight:800; line-height:1.25;">ល.រ<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">No.</span></th>
+                    <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 11px; width:47%; text-align:left; font-weight:800; line-height:1.25;">បរិយាយមុខទំនិញ<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Items Description</span></th>
+                    <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 8px; width:14%; text-align:center; font-weight:800; line-height:1.25;">ចំនួន<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Qty</span></th>
+                    <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 10px; width:15%; text-align:right; font-weight:800; line-height:1.25;">តម្លៃរាយ<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Unit Price</span></th>
+                    <th style="border-bottom:1.5px solid #0f172a; padding:9px 10px; width:17%; text-align:right; font-weight:800; line-height:1.25;">សរុប<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Amount</span></th>
                 </tr>
             </thead>
             <tbody>
-                ${rowsHtml || `<tr><td colspan="5" style="border:1px solid #1e293b; padding:16px; text-align:center; color:#64748b;">គ្មានទំនិញ</td></tr>`}
-                ${fillerRowsHtml}
+                ${rowsHtml || `<tr><td colspan="5" style="padding:18px; text-align:center; color:#64748b;">គ្មានទំនិញ</td></tr>`}
             </tbody>
         </table>
 
-        <!-- 4. BOTTOM SPLIT BOX (NOTE + QR ON LEFT | BOXED TOTALS & DISCOUNT ON RIGHT) -->
-        <div class="skm-a4-no-break" style="display:flex; align-items:stretch; margin-top:-1px; border:1.5px solid #000; border-top:none;">
-            <div style="flex:1.15; padding:10px 12px; border-right:1.5px solid #000; display:flex; justify-content:space-between; align-items:flex-start; gap:10px; font-size:${metaPx}px;">
+        <!-- 4. PERFECTLY ALIGNED 2-CARD FOOTER (ZERO COLLIDING BORDERS, NO DISCOUNT ROW) -->
+        <div class="skm-a4-no-break" style="display:flex; gap:12px; align-items:stretch; margin-top:14px;">
+            <!-- LEFT CARD: NOTE + SUMMARY META + COMPACT QR -->
+            <div style="flex:1.1; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:${metaPx}px;">
                 <div style="flex:1; min-width:0;">
-                    <div style="font-weight:900; margin-bottom:4px; color:#000;">សំគាល់ / Note:</div>
-                    ${inv.note ? `<div style="margin-bottom:5px; color:#0f172a; font-weight:700;">${esc(inv.note)}</div>` : ''}
-                    <div style="font-size:${subPx + 1}px; color:#334155; line-height:1.55;">
-                        • ចំនួនមុខទំនិញ៖ <b>${items.length} មុខ</b> (សរុប <b>${totalUnitsCount}</b>)<br>
-                        • អត្រាប្តូរប្រាក់៖ <b>1$ = ${rate.toLocaleString()} ៛</b>
+                    <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; color:#0f766e; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:5px;">សំគាល់ • NOTE & SUMMARY</div>
+                    ${inv.note ? `<div style="margin-bottom:6px; color:#0f172a; font-weight:700;">${esc(inv.note)}</div>` : ''}
+                    <div style="font-size:${subPx + 1}px; color:#475569; line-height:1.65;">
+                        <div>• ចំនួនមុខទំនិញ៖ <b style="color:#0f172a;">${items.length} មុខ</b> (សរុប <b style="color:#0f172a;">${totalUnitsCount}</b>)</div>
+                        <div>• អត្រាប្តូរប្រាក់៖ <b style="color:#0f172a;">1$ = ${rate.toLocaleString()} ៛</b></div>
                     </div>
                 </div>
-                ${rcptQrUrl ? `<div style="text-align:center; flex-shrink:0;">
-                    <img class="receipt-qr" crossorigin="anonymous" src="${rcptQrUrl}" style="width:${qrPx}px; height:${qrPx}px; object-fit:contain; display:block; margin:0 auto; border:1px solid #cbd5e1; padding:2px; background:#fff;">
-                    <div style="font-size:${Math.max(9, subPx - 1)}px; font-weight:800; margin-top:2px;">ស្កេនទូទាត់</div>
+                ${rcptQrUrl ? `<div style="text-align:center; flex-shrink:0; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:5px;">
+                    <img class="receipt-qr" crossorigin="anonymous" src="${rcptQrUrl}" style="width:${qrPx}px; height:${qrPx}px; object-fit:contain; display:block; margin:0 auto;">
+                    <div style="font-size:${Math.max(9, subPx - 1)}px; font-weight:800; color:#0f172a; margin-top:3px;">ស្កេនទូទាត់</div>
                 </div>` : ''}
             </div>
-            <div style="flex:0.85; min-width:255px;">
-                <table style="width:100%; height:100%; border-collapse:collapse; font-size:${metaPx}px;">
-                    <tr>
-                        <td style="border-bottom:1px solid #1e293b; border-right:1px solid #1e293b; padding:6px 9px; font-weight:700; width:56%;">ទឹកប្រាក់សរុបរង</td>
-                        <td style="border-bottom:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:800;">${fM(itemsSubtotalUsd)}</td>
-                    </tr>
-                    <tr>
-                        <td style="border-bottom:1px solid #1e293b; border-right:1px solid #1e293b; padding:6px 9px; font-weight:700;">បញ្ចុះតម្លៃ / Discount</td>
-                        <td style="border-bottom:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:800;">${discDisplay}</td>
-                    </tr>
-                    ${taxRate > 0 ? `<tr>
-                        <td style="border-bottom:1px solid #1e293b; border-right:1px solid #1e293b; padding:6px 9px; font-weight:700;">ពន្ធអាករ VAT (${taxRate}%)</td>
-                        <td style="border-bottom:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:700;">បូកបញ្ចូល</td>
-                    </tr>` : ''}
-                    <tr style="background:#e2e8f0;">
-                        <td style="border-bottom:1px solid #1e293b; border-right:1px solid #1e293b; padding:8px 9px; font-weight:900; font-size:${fontPx + 1}px;">សរុបត្រូវបង់</td>
-                        <td style="border-bottom:1px solid #1e293b; padding:8px 9px; text-align:right; font-weight:900; font-size:${fontPx + 2}px; line-height:1.25;">
-                            ${fM(totalUsd)}
-                            ${totalRiel > 0 ? `<div style="font-size:${metaPx}px; font-weight:800; color:#1e293b;">${totalRiel.toLocaleString()} ៛</div>` : ''}
-                        </td>
-                    </tr>
-                    ${payRowsHtml}
-                </table>
+
+            <!-- RIGHT CARD: MODERN TOTALS CARD (NO DISCOUNT ROW) -->
+            <div style="flex:0.9; min-width:255px; background:#ffffff; border:1.5px solid #0f172a; border-radius:10px; overflow:hidden; display:flex; flex-direction:column; justify-content:center;">
+                ${taxRate > 0 ? `<div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-bottom:1px solid #e2e8f0; font-size:${metaPx}px; color:#475569;">
+                    <span>សរុបរង (Subtotal)</span><span style="font-weight:700; color:#0f172a;">${fM(itemsSubtotalUsd)}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-bottom:1px solid #e2e8f0; font-size:${metaPx}px; color:#475569;">
+                    <span>ពន្ធអាករ VAT (${taxRate}%)</span><span style="font-weight:700; color:#0f172a;">បូកបញ្ចូល</span>
+                </div>` : ''}
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 14px; background:#f1f5f9;">
+                    <div>
+                        <div style="font-weight:900; font-size:${fontPx}px; color:#0f172a; line-height:1.2;">សរុបប្រាក់ត្រូវបង់</div>
+                        <div style="font-size:${subPx}px; font-weight:700; color:#64748b;">Grand Total</div>
+                    </div>
+                    <div style="text-align:right; line-height:1.2;">
+                        <div style="font-weight:900; font-size:${fontPx + 6}px; color:#0f766e;">${fM(totalUsd)}</div>
+                        ${totalRiel > 0 ? `<div style="font-size:${metaPx}px; font-weight:800; color:#334155; margin-top:2px;">${totalRiel.toLocaleString()} ៛</div>` : ''}
+                    </div>
+                </div>
+                ${payBlockHtml}
             </div>
         </div>
 
-        <!-- 5. 3-COLUMN SIGNATURE FOOTER -->
-        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; gap:18px; margin-top:34px; text-align:center; font-size:${metaPx}px;">
+        <!-- 5. MODERN 3-COLUMN SIGNATURE FOOTER -->
+        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; gap:22px; margin-top:30px; text-align:center; font-size:${metaPx}px;">
             <div style="flex:1;">
-                <div style="height:42px;"></div>
-                <div style="border-top:1px solid #1e293b; padding-top:5px; font-weight:800;">អតិថិជន</div>
-                <div style="font-size:${subPx}px; color:#475569;">Customer Signature</div>
+                <div style="height:40px;"></div>
+                <div style="border-top:1px dashed #94a3b8; padding-top:6px; font-weight:800; color:#0f172a;">អតិថិជន</div>
+                <div style="font-size:${subPx}px; color:#64748b;">Customer Signature</div>
             </div>
             <div style="flex:1;">
-                <div style="height:42px;"></div>
-                <div style="border-top:1px solid #1e293b; padding-top:5px; font-weight:800;">អ្នកត្រួតពិនិត្យ</div>
-                <div style="font-size:${subPx}px; color:#475569;">Checked By</div>
+                <div style="height:40px;"></div>
+                <div style="border-top:1px dashed #94a3b8; padding-top:6px; font-weight:800; color:#0f172a;">អ្នកត្រួតពិនិត្យ</div>
+                <div style="font-size:${subPx}px; color:#64748b;">Checked By</div>
             </div>
             <div style="flex:1;">
-                <div style="height:42px;"></div>
-                <div style="border-top:1px solid #1e293b; padding-top:5px; font-weight:800;">អ្នកលក់ / អ្នកប្រគល់</div>
-                <div style="font-size:${subPx}px; color:#475569;">Authorized Signature</div>
+                <div style="height:40px;"></div>
+                <div style="border-top:1px dashed #94a3b8; padding-top:6px; font-weight:800; color:#0f172a;">អ្នកលក់ / អ្នកប្រគល់</div>
+                <div style="font-size:${subPx}px; color:#64748b;">Authorized Signature</div>
             </div>
         </div>
-        <div class="skm-a4-no-break" style="text-align:center; margin-top:14px; font-size:${metaPx}px; font-weight:800; color:#1e293b;">${footerText}</div>
+
+        <div class="skm-a4-no-break" style="text-align:center; margin-top:16px; padding-top:10px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; font-weight:700; color:#475569;">${footerText}</div>
     </div>`;
 };
 
@@ -5311,11 +5306,13 @@ window._skmScaleReceiptDomForConfig = function(rootEl, cfg) {
                 const inv = window._skmFindCurrentViewingInvoice();
 
                 if (isA4 && inv && viewContent) {
-                    if (modalBox) { modalBox.style.maxWidth = '840px'; modalBox.style.width = '96%'; }
+                    if (modalBox) { modalBox.style.maxWidth = '880px'; modalBox.style.width = '96%'; }
+                    if (capArea) capArea.classList.add('skm-a4-mode');
                     if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = 'none';
                     viewContent.innerHTML = window._skmBuildFormalA4InvoiceHTML(inv);
                 } else {
                     if (modalBox) { modalBox.style.maxWidth = '500px'; modalBox.style.width = ''; }
+                    if (capArea) capArea.classList.remove('skm-a4-mode');
                     if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = '';
                 }
             } catch (err) {

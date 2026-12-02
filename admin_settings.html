@@ -2787,52 +2787,60 @@
             const metaPx = Math.max(12, cfg.fontPx - 2);
             const subPx = Math.max(10, cfg.fontPx - 4);
             box.innerHTML = `
-                <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:2.5px solid #000; padding-bottom:10px; margin-bottom:10px;">
+                <div style="height:5px; width:100%; border-radius:999px; background:linear-gradient(90deg,#0f172a 0%,#0f766e 55%,#0ea5e9 100%); margin-bottom:12px;"></div>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom:1.5px solid #e2e8f0; padding-bottom:10px; margin-bottom:10px;">
                     <div>
-                        <div style="font-weight:900; font-size:${cfg.titlePx}px; color:#000;">${shopNm}</div>
-                        <div style="font-size:${metaPx}px; color:#1e293b;">📍 ${shopAddr} • 📞 ${shopPh}</div>
+                        <div style="font-weight:900; font-size:${cfg.titlePx}px; color:#0f172a;">${shopNm}</div>
+                        <div style="font-size:${metaPx}px; color:#475569; margin-top:2px;">📍 ${shopAddr} • 📞 ${shopPh}</div>
                     </div>
                     <div style="text-align:right;">
-                        <div style="font-size:${Math.max(18, Math.round(cfg.titlePx * 0.85))}px; font-weight:900;">វិក្កយបត្រ</div>
-                        <div style="font-size:${subPx}px; font-weight:800; color:#334155;">INVOICE</div>
+                        <div style="font-size:${subPx}px; font-weight:800; color:#0f766e; letter-spacing:1.2px;">INVOICE / RECEIPT</div>
+                        <div style="font-size:${Math.max(18, Math.round(cfg.titlePx * 0.85))}px; font-weight:900; color:#0f172a;">វិក្កយបត្រ</div>
+                        <span style="display:inline-block; padding:2px 10px; border-radius:999px; background:#ecfdf5; color:#047857; border:1px solid #6ee7b7; font-size:${subPx}px; font-weight:800;">✓ ទូទាត់រួច • PAID</span>
                     </div>
                 </div>
-                <div style="display:flex; justify-content:space-between; border:1.2px solid #1e293b; border-radius:6px; padding:8px 10px; margin-bottom:10px; background:#f8fafc; font-size:${metaPx}px;">
-                    <div><div>អតិថិជន: <b>អតិថិជនគំរូ</b></div><div>លេខទូរស័ព្ទ: <b>012 345 678</b></div></div>
-                    <div><div>លេខវិក្កយបត្រ: <b>INV-SAMPLE-001</b></div><div>អ្នកលក់: <b>Admin</b></div></div>
+                <div style="display:flex; gap:10px; margin-bottom:10px; font-size:${metaPx}px;">
+                    <div style="flex:1; background:#f8fafc; border:1px solid #e2e8f0; border-left:3.5px solid #0f766e; border-radius:8px; padding:8px 10px;">
+                        <div style="font-size:${subPx}px; font-weight:800; color:#0f766e;">ព័ត៌មានអតិថិជន • BILL TO</div>
+                        <div>អតិថិជន: <b>អតិថិជនគំរូ</b></div><div>ទូរស័ព្ទ: <b>012 345 678</b></div>
+                    </div>
+                    <div style="flex:1; background:#f8fafc; border:1px solid #e2e8f0; border-left:3.5px solid #0f172a; border-radius:8px; padding:8px 10px;">
+                        <div style="font-size:${subPx}px; font-weight:800; color:#0f172a;">ព័ត៌មានវិក្កយបត្រ • INFO</div>
+                        <div>លេខវិក្កយបត្រ: <b>INV-SAMPLE-001</b></div><div>អ្នកលក់: <b>Admin</b></div>
+                    </div>
                 </div>
-                <table style="width:100%; border-collapse:collapse; border:1.5px solid #000; font-size:${cfg.fontPx}px;">
-                    <thead><tr style="background:#e2e8f0;">
-                        <th style="border:1.2px solid #000; padding:7px 5px; width:8%; text-align:center;">ល.រ</th>
-                        <th style="border:1.2px solid #000; padding:7px 8px; width:46%; text-align:left;">បរិយាយមុខទំនិញ</th>
-                        <th style="border:1.2px solid #000; padding:7px 6px; width:14%; text-align:center;">ចំនួន</th>
-                        <th style="border:1.2px solid #000; padding:7px 8px; width:15%; text-align:right;">តម្លៃរាយ</th>
-                        <th style="border:1.2px solid #000; padding:7px 8px; width:17%; text-align:right;">សរុប</th>
+                <table style="width:100%; border-collapse:collapse; border:1px solid #cbd5e1; border-top:2.5px solid #0f172a; font-size:${cfg.fontPx}px;">
+                    <thead><tr style="background:#f1f5f9;">
+                        <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:8px 5px; width:8%; text-align:center;">ល.រ</th>
+                        <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:8px 8px; width:46%; text-align:left;">បរិយាយមុខទំនិញ</th>
+                        <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:8px 6px; width:14%; text-align:center;">ចំនួន</th>
+                        <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:8px 8px; width:15%; text-align:right;">តម្លៃរាយ</th>
+                        <th style="border-bottom:1.5px solid #0f172a; padding:8px 8px; width:17%; text-align:right;">សរុប</th>
                     </tr></thead>
                     <tbody>
-                        <tr><td style="border:1px solid #1e293b; padding:7px 5px; text-align:center; font-weight:700;">1</td><td style="border:1px solid #1e293b; padding:7px 8px; font-weight:700;">TUSSIPAX CPR BT15 FR</td><td style="border:1px solid #1e293b; padding:7px 6px; text-align:center;">50 ប្រអប់</td><td style="border:1px solid #1e293b; padding:7px 8px; text-align:right;">$2.80</td><td style="border:1px solid #1e293b; padding:7px 8px; text-align:right; font-weight:800;">$140.00</td></tr>
-                        <tr style="background:#f8fafc;"><td style="border:1px solid #1e293b; padding:7px 5px; text-align:center; font-weight:700;">2</td><td style="border:1px solid #1e293b; padding:7px 8px; font-weight:700;">Zepam-5</td><td style="border:1px solid #1e293b; padding:7px 6px; text-align:center;">2 ប្រអប់</td><td style="border:1px solid #1e293b; padding:7px 8px; text-align:right;">$4.00</td><td style="border:1px solid #1e293b; padding:7px 8px; text-align:right; font-weight:800;">$8.00</td></tr>
+                        <tr><td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 5px; text-align:center; color:#475569;">1</td><td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 8px; font-weight:700;">Laroxyl 25mg</td><td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 6px; text-align:center;">1 ប្រអប់</td><td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 8px; text-align:right;">$5.80</td><td style="border-bottom:1px solid #e2e8f0; padding:8px 8px; text-align:right; font-weight:800;">$5.80</td></tr>
+                        <tr style="background:#f8fafc;"><td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 5px; text-align:center; color:#475569;">2</td><td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 8px; font-weight:700;">Elevit DHA</td><td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 6px; text-align:center;">1 ប្រអប់</td><td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 8px; text-align:right;">$21.00</td><td style="border-bottom:1px solid #e2e8f0; padding:8px 8px; text-align:right; font-weight:800;">$21.00</td></tr>
                     </tbody>
                 </table>
-                <div style="display:flex; border:1.5px solid #000; border-top:none; font-size:${metaPx}px;">
-                    <div style="flex:1.15; padding:8px 10px; border-right:1.5px solid #000; display:flex; justify-content:space-between; gap:8px;">
-                        <div><b>សំគាល់ / Note:</b><div style="font-size:${subPx}px; color:#334155; margin-top:4px;">• ចំនួនមុខទំនិញ៖ 2 មុខ<br>• Rate: 1$ = 4,000 ៛</div></div>
-                        ${qrSrc ? `<img src="${qrSrc}" style="width:${Math.min(cfg.qrPx, 100)}px; height:${Math.min(cfg.qrPx, 100)}px; object-fit:contain; border:1px solid #cbd5e1; padding:2px;">` : ''}
+                <div style="display:flex; gap:10px; align-items:stretch; margin-top:12px; font-size:${metaPx}px;">
+                    <div style="flex:1.1; background:#f8fafc; border:1px solid #cbd5e1; border-radius:8px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                        <div><div style="font-size:${subPx}px; font-weight:800; color:#0f766e;">សំគាល់ • NOTE</div><div style="font-size:${subPx}px; color:#475569; margin-top:4px;">• ចំនួនមុខទំនិញ៖ 2 មុខ<br>• Rate: 1$ = 4,100 ៛</div></div>
+                        ${qrSrc ? `<div style="background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:3px;"><img src="${qrSrc}" style="width:${Math.min(cfg.qrPx, 86)}px; height:${Math.min(cfg.qrPx, 86)}px; object-fit:contain; display:block;"></div>` : ''}
                     </div>
-                    <div style="flex:0.85;">
-                        <table style="width:100%; border-collapse:collapse; font-size:${metaPx}px;">
-                            <tr><td style="border-bottom:1px solid #1e293b; border-right:1px solid #1e293b; padding:5px 8px;">ទឹកប្រាក់សរុបរង</td><td style="border-bottom:1px solid #1e293b; padding:5px 8px; text-align:right; font-weight:800;">$148.00</td></tr>
-                            <tr><td style="border-bottom:1px solid #1e293b; border-right:1px solid #1e293b; padding:5px 8px;">បញ្ចុះតម្លៃ / Discount</td><td style="border-bottom:1px solid #1e293b; padding:5px 8px; text-align:right; font-weight:800;">$0.00</td></tr>
-                            <tr style="background:#e2e8f0;"><td style="border-right:1px solid #1e293b; padding:7px 8px; font-weight:900;">សរុបត្រូវបង់</td><td style="padding:7px 8px; text-align:right; font-weight:900;">$148.00</td></tr>
-                        </table>
+                    <div style="flex:0.9; border:1.5px solid #0f172a; border-radius:8px; overflow:hidden; display:flex; flex-direction:column; justify-content:center;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; background:#f1f5f9;">
+                            <div><div style="font-weight:900;">សរុបប្រាក់ត្រូវបង់</div><div style="font-size:${subPx}px; color:#64748b;">Grand Total</div></div>
+                            <div style="text-align:right;"><div style="font-weight:900; font-size:${cfg.fontPx + 4}px; color:#0f766e;">$26.80</div><div style="font-size:${subPx}px; font-weight:800; color:#334155;">109,880 ៛</div></div>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; padding:7px 12px; border-top:1px solid #e2e8f0; font-size:${metaPx}px;"><span>បានទូទាត់ (Paid)</span><b>$26.80</b></div>
                     </div>
                 </div>
-                <div style="display:flex; justify-content:space-between; gap:14px; margin-top:24px; text-align:center; font-size:${metaPx}px;">
-                    <div style="flex:1; border-top:1px solid #1e293b; padding-top:4px; font-weight:800;">អតិថិជន</div>
-                    <div style="flex:1; border-top:1px solid #1e293b; padding-top:4px; font-weight:800;">អ្នកត្រួតពិនិត្យ</div>
-                    <div style="flex:1; border-top:1px solid #1e293b; padding-top:4px; font-weight:800;">អ្នកលក់ / អ្នកប្រគល់</div>
+                <div style="display:flex; justify-content:space-between; gap:16px; margin-top:24px; text-align:center; font-size:${metaPx}px;">
+                    <div style="flex:1; border-top:1px dashed #94a3b8; padding-top:5px; font-weight:800;">អតិថិជន</div>
+                    <div style="flex:1; border-top:1px dashed #94a3b8; padding-top:5px; font-weight:800;">អ្នកត្រួតពិនិត្យ</div>
+                    <div style="flex:1; border-top:1px dashed #94a3b8; padding-top:5px; font-weight:800;">អ្នកលក់ / អ្នកប្រគល់</div>
                 </div>
-                <div style="text-align:center; margin-top:10px; font-weight:800; font-size:${metaPx}px;">${footerTxt}</div>
+                <div style="text-align:center; margin-top:12px; padding-top:8px; border-top:1px solid #e2e8f0; font-weight:700; color:#475569; font-size:${metaPx}px;">${footerTxt}</div>
             `;
             return;
         }
