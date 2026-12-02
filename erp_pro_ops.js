@@ -741,6 +741,8 @@
                 .hdr { display:flex; justify-content:space-between; border-bottom:2px solid #0f172a; padding-bottom:10px; margin-bottom:12px; }
                 .title { text-align:center; font-size:${docTitle}px; font-weight:900; margin:10px 0 14px; letter-spacing:0.5px; }
                 table { width:100%; border-collapse:collapse; margin-top:10px; font-size:${docFont}px; }
+                thead { display:table-header-group; }
+                tr, .sigs { break-inside:avoid; page-break-inside:avoid; }
                 th, td { border:1px solid #334155; padding:9px 10px; }
                 th { background:#f1f5f9; font-weight:700; }
                 .r { text-align:right; } .c { text-align:center; }

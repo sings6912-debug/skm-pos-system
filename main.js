@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.35';
+window.SKM.version = '12.36';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -194,7 +194,7 @@ window.SKM.loadActiveProPlugins = function() {
         { id: 'skm-erp-stock-brain',   src: 'erp_stock_brain.js?v=12.32',      on: erpPackB },
         { id: 'skm-erp-finance-hq',    src: 'erp_finance_hq.js?v=12.32',       on: erpPackC },
         { id: 'skm-erp-hq-loyalty-ap', src: 'erp_hq_loyalty_ap.js?v=12.33',    on: erpPackD },
-        { id: 'skm-erp-pro-ops',       src: 'erp_pro_ops.js?v=12.35',          on: erpPackE },
+        { id: 'skm-erp-pro-ops',       src: 'erp_pro_ops.js?v=12.36',          on: erpPackE },
         { id: 'skm-mobile-speed-suite',src: 'pos_mobile_speed_suite.js?v=12.27', on: Boolean(pf.mobileSpeedSuite) },
         { id: 'skm-web-bt-printer',    src: 'pos_web_bluetooth_printer.js',    on: Boolean(pf.webBluetoothPrinter || sys.silentPrintMode === 'web_bluetooth') },
         { id: 'skm-anti-fraud-audit',  src: 'anti_fraud_audit.js',             on: Boolean(pf.antiFraudAudit || pf.antiFraudTelegram) },
@@ -2915,7 +2915,7 @@ window.saveSysSettings = async function() {
         const defaultPresets = {
             '80mm': { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 },
             '58mm': { mode: '58mm', paperMm: 57, bodyMm: 54, padMm: 2, downloadWidthPx: 260, downloadScale: 2, fontPx: 10, titlePx: 13, logoPx: 65, qrPx: 125 },
-            'A4':   { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 760, downloadScale: 2, fontPx: 19, titlePx: 30, logoPx: 140, qrPx: 210 }
+            'A4':   { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 780, downloadScale: 2, fontPx: 16, titlePx: 26, logoPx: 88, qrPx: 108 }
         };
         if (defaultPresets[selSize]) {
             window.sysSettings.customReceiptConfig = defaultPresets[selSize];
@@ -4561,15 +4561,25 @@ window.downloadInvoicePNG = async function() {
         offscreenHost = document.createElement('div');
         const hostPad = isA4Mode ? 28 : 18;
         offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:${hostPad}px; box-sizing:border-box; z-index:-1;`;
-        const clone = captureArea.cloneNode(true);
-        clone.removeAttribute('id');
-        clone.style.cssText = 'width:100%; max-width:100%; background:#ffffff !important; color:#000000 !important; border:none !important; box-shadow:none !important; padding:0 !important; margin:0 !important; overflow:visible !important;';
-        offscreenHost.appendChild(clone);
-        document.body.appendChild(offscreenHost);
-        if (typeof window._skmScaleReceiptDomForConfig === 'function') {
-            window._skmScaleReceiptDomForConfig(clone, cfg);
+        const curInvObj = (isA4Mode && typeof window._skmFindCurrentViewingInvoice === 'function') ? window._skmFindCurrentViewingInvoice() : null;
+        let clone = null;
+        if (isA4Mode && curInvObj && typeof window._skmBuildFormalA4InvoiceHTML === 'function') {
+            clone = document.createElement('div');
+            clone.style.cssText = 'width:100%; background:#ffffff; color:#000000;';
+            clone.innerHTML = window._skmBuildFormalA4InvoiceHTML(curInvObj);
+            offscreenHost.appendChild(clone);
+            document.body.appendChild(offscreenHost);
         } else {
-            clone.querySelectorAll('*').forEach(el => { if (el.tagName !== 'IMG') el.style.color = '#000000'; });
+            clone = captureArea.cloneNode(true);
+            clone.removeAttribute('id');
+            clone.style.cssText = 'width:100%; max-width:100%; background:#ffffff !important; color:#000000 !important; border:none !important; box-shadow:none !important; padding:0 !important; margin:0 !important; overflow:visible !important;';
+            offscreenHost.appendChild(clone);
+            document.body.appendChild(offscreenHost);
+            if (typeof window._skmScaleReceiptDomForConfig === 'function') {
+                window._skmScaleReceiptDomForConfig(clone, cfg);
+            } else {
+                clone.querySelectorAll('*').forEach(el => { if (el.tagName !== 'IMG') el.style.color = '#000000'; });
+            }
         }
 
         // Pre-inline all external images (Supabase Logo, QR Code, Dynamic KHQR) to eliminate CORS tainted canvas
@@ -4739,10 +4749,28 @@ window.sendExpiryTelegramAlert = async function(isAuto = false) {
 
 
 // ==========================================
-// 23. UNIFIED PRINT-EXACT-LIKE-PNG ENGINE (v12.23)
-// Makes Checkout Print & Reprint 100% Pixel-Identical to Downloaded PNG Image!
+// 23. FORMAL BOXED A4 INVOICE + THERMAL PNG PRINT ENGINE (v12.36)
+// - A4 Mode: Executive Boxed Table (ល.រ, បរិយាយ, ចំនួន, តម្លៃរាយ, សរុប — NO Expire Date),
+//   Boxed Summary (សរុបរង / បញ្ចុះតម្លៃ / ត្រូវបង់ / ទូទាត់), 3 Signatures,
+//   AND Crisp Vector Multi-Page Print (thead repeats on Page 2+, ZERO cut-in-half rows!)
+// - Thermal 80mm / 58mm Mode: Print-Exact-Like-PNG (Crisp Khmer & QR)
 // ==========================================
-window._skmBuildPngStyledReceiptHTML = function(inv) {
+window._skmFindCurrentViewingInvoice = function() {
+    const invs = Array.isArray(window.invoices) ? window.invoices : [];
+    if (window.__skmViewingInvoiceId) {
+        const direct = invs.find(i => i && (String(i.id) === String(window.__skmViewingInvoiceId) || String(i.invoiceNo) === String(window.__skmViewingInvoiceId)));
+        if (direct) return direct;
+    }
+    const rawIdTxt = (document.getElementById('viewInvoiceIdDisplay')?.innerText || '').trim();
+    if (rawIdTxt) {
+        const cleaned = rawIdTxt.replace(/^.*?(?:លេខវិក្កយបត្រ|Invoice|ID|No\.?)\s*[:#]?\s*/i, '').trim();
+        const found = invs.find(i => i && (String(i.id) === cleaned || String(i.invoiceNo) === cleaned || rawIdTxt.includes(String(i.id || ''))));
+        if (found) return found;
+    }
+    return null;
+};
+
+window._skmBuildFormalA4InvoiceHTML = function(inv) {
     const esc = (typeof window.escapeHTML === 'function')
         ? window.escapeHTML
         : (s) => String(s == null ? '' : s).replace(/[&<>'"]/g, t => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[t]));
@@ -4751,15 +4779,302 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
         : (n) => '$' + (parseFloat(n) || 0).toFixed(2);
     const cfg = (typeof window.getActiveReceiptConfig === 'function')
         ? window.getActiveReceiptConfig()
-        : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 };
+        : { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, fontPx: 16, titlePx: 26, logoPx: 88, qrPx: 108 };
 
+    const fontPx = Math.max(12, Math.min(30, parseInt(cfg.fontPx) || 16));
+    const titlePx = Math.max(18, Math.min(44, parseInt(cfg.titlePx) || 26));
+    const logoPx = Math.max(48, Math.min(120, parseInt(cfg.logoPx) || 84));
+    const qrPx = Math.max(76, Math.min(150, parseInt(cfg.qrPx) || 104));
+    const metaPx = Math.max(12, fontPx - 2);
+    const subPx = Math.max(10, fontPx - 4);
+
+    const status = String(inv.status || 'unpaid').toLowerCase();
+    const docKm = status === 'paid' ? 'វិក្កយបត្រ / បង្កាន់ដៃ' : (status === 'preorder' ? 'បង្កាន់ដៃកក់ប្រាក់' : 'វិក្កយបត្រ');
+    const docEn = status === 'paid' ? 'INVOICE / RECEIPT' : (status === 'preorder' ? 'PRE-ORDER RECEIPT' : 'INVOICE');
+    const statusBadge = status === 'paid'
+        ? '<span style="display:inline-block; padding:2px 10px; border:1.5px solid #000; border-radius:4px; font-weight:800; font-size:' + subPx + 'px;">✓ ទូទាត់រួច (PAID)</span>'
+        : (status === 'preorder'
+            ? '<span style="display:inline-block; padding:2px 10px; border:1.5px solid #000; border-radius:4px; font-weight:800; font-size:' + subPx + 'px;">កក់មុន (PRE-ORDER)</span>'
+            : '<span style="display:inline-block; padding:2px 10px; border:1.5px solid #000; border-radius:4px; font-weight:800; font-size:' + subPx + 'px;">រង់ចាំទូទាត់ (UNPAID)</span>');
+
+    const shopNm = window.shopName || 'SKM INTEGRATE';
+    const shopPh = window.shopPhone || '';
+    const shopAddr = window.shopAddress || '';
+    const custName = inv.customerName || inv.customer || 'អតិថិជនទូទៅ';
+    const custPhone = inv.customerPhone || inv.phone || '-';
+    const sellerName = inv.seller || 'Admin';
+    const invDate = inv.date || (typeof window.fDate === 'function' ? window.fDate() : new Date().toLocaleString('km-KH'));
+    const invId = inv.id || inv.invoiceNo || '';
+    const rate = parseFloat(inv.rate || window.cartRate || window.sysSettings?.exchangeRate || 4000) || 4000;
+
+    let logoHtml = '';
+    if (window.shopLogo) {
+        const shape = window.sysSettings?.logoShape || 'circle';
+        const scale = parseFloat(window.sysSettings?.logoScale) || 1;
+        const radius = shape === 'circle' ? '50%' : '8px';
+        const fit = shape === 'circle' ? 'cover' : 'contain';
+        logoHtml = `<div style="width:${logoPx}px; height:${logoPx}px; flex-shrink:0; border-radius:${radius}; overflow:hidden; border:1px solid #cbd5e1; display:flex; align-items:center; justify-content:center; background:#fff;">
+            <img crossorigin="anonymous" src="${window.shopLogo}" style="width:100%; height:100%; object-fit:${fit}; transform:scale(${scale}); display:block;">
+        </div>`;
+    }
+
+    // Build rows & compute accurate subtotal + total item qty
+    const items = Array.isArray(inv.items) ? inv.items.filter(Boolean) : [];
+    let itemsSubtotalUsd = 0;
+    let totalUnitsCount = 0;
+    const rowsHtml = items.map((it, idx) => {
+        const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+        totalUnitsCount += qty;
+        const unitPrice = parseFloat(it.price) || 0;
+        const pRiel = parseFloat(it.riel) || 0;
+        let uStr = '', lStr = '', lineUsd = 0;
+        if (unitPrice > 0 || it.isCombo || it.isFoc) {
+            lineUsd = unitPrice * qty;
+            uStr = fM(unitPrice);
+            lStr = fM(lineUsd);
+        } else if (pRiel > 0) {
+            lineUsd = (pRiel * qty) / rate;
+            uStr = pRiel.toLocaleString() + ' ៛';
+            lStr = Math.round(pRiel * qty).toLocaleString() + ' ៛';
+        } else {
+            uStr = fM(0);
+            lStr = fM(0);
+        }
+        itemsSubtotalUsd += lineUsd;
+
+        const safeName = esc(it.name || 'ទំនិញ')
+            + (it.isTakeaway ? ' <span style="font-size:' + subPx + 'px; font-weight:800;">[ខ្ចប់]</span>' : '')
+            + (it.isFoc ? ' <span style="font-size:' + subPx + 'px; font-weight:800;">[ថែមហ្វ្រី FOC]</span>' : '');
+        const safeUnit = esc(it.unit || '');
+        const itemDiscNote = (parseFloat(it.itemDiscVal) > 0)
+            ? `បញ្ចុះ ${it.itemDiscType === '$' ? fM(it.itemDiscVal) : it.itemDiscVal + '%'}`
+            : '';
+        // NO Expire Date / Lot printed per user request!
+        const extraLines = [
+            it.serialNo ? `S/N: ${esc(it.serialNo)}` : '',
+            it.kitchenNote ? `📝 ${esc(it.kitchenNote)}` : '',
+            itemDiscNote
+        ].filter(Boolean).map(x => `<div style="font-size:${subPx}px; color:#334155; margin-top:2px;">${x}</div>`).join('');
+
+        const rowBg = (idx % 2 === 1) ? '#f8fafc' : '#ffffff';
+        return `<tr style="background:${rowBg}; break-inside:avoid; page-break-inside:avoid;">
+            <td style="border:1px solid #1e293b; padding:7px 6px; text-align:center; font-weight:700; vertical-align:top;">${idx + 1}</td>
+            <td style="border:1px solid #1e293b; padding:7px 9px; text-align:left; vertical-align:top; word-break:break-word;">
+                <div style="font-weight:700; color:#000;">${safeName}</div>
+                ${extraLines}
+            </td>
+            <td style="border:1px solid #1e293b; padding:7px 6px; text-align:center; font-weight:700; vertical-align:top; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td style="border:1px solid #1e293b; padding:7px 8px; text-align:right; vertical-align:top; white-space:nowrap;">${uStr}</td>
+            <td style="border:1px solid #1e293b; padding:7px 8px; text-align:right; font-weight:800; vertical-align:top; white-space:nowrap;">${lStr}</td>
+        </tr>`;
+    }).join('');
+
+    // Neat empty filler rows ONLY for short invoices (< 6 items) so A4 looks balanced like a formal invoice
+    let fillerRowsHtml = '';
+    if (items.length > 0 && items.length < 6) {
+        const fillCount = 6 - items.length;
+        for (let k = 0; k < fillCount; k++) {
+            const rBg = ((items.length + k) % 2 === 1) ? '#f8fafc' : '#ffffff';
+            fillerRowsHtml += `<tr style="background:${rBg}; height:32px;">
+                <td style="border:1px solid #1e293b; padding:6px;">&nbsp;</td>
+                <td style="border:1px solid #1e293b; padding:6px;">&nbsp;</td>
+                <td style="border:1px solid #1e293b; padding:6px;">&nbsp;</td>
+                <td style="border:1px solid #1e293b; padding:6px;">&nbsp;</td>
+                <td style="border:1px solid #1e293b; padding:6px;">&nbsp;</td>
+            </tr>`;
+        }
+    }
+
+    const totalUsd = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || itemsSubtotalUsd)) || 0;
+    const totalRiel = inv.totalRiel !== undefined ? Math.round(inv.totalRiel) : Math.round(totalUsd * rate);
+    const discVal = parseFloat(inv.discount) || 0;
+    const discType = inv.discountType || '%';
+    const taxRate = parseFloat(inv.taxRate) || 0;
+    const discAmtUsd = discVal > 0
+        ? (discType === '%' ? (itemsSubtotalUsd * (Math.min(100, discVal) / 100)) : Math.min(itemsSubtotalUsd, discVal))
+        : 0;
+    const discDisplay = discAmtUsd > 0.001
+        ? `-${fM(discAmtUsd)}${discType === '%' ? ` (${discVal}%)` : ''}`
+        : '$0.00';
+
+    const rUsd = parseFloat(inv.receivedUsd) || 0;
+    const rRiel = parseFloat(inv.receivedRiel) || 0;
+    const cUsd = parseFloat(inv.changeUsd) || 0;
+    const cRiel = parseFloat(inv.changeRiel) || 0;
+    const paidUsd = status === 'paid'
+        ? totalUsd
+        : (parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || (rUsd + rRiel / rate));
+    const remUsd = Math.max(0, totalUsd - paidUsd);
+
+    let payRowsHtml = '';
+    if (status === 'paid') {
+        const recvTxt = (rUsd > 0 || rRiel > 0)
+            ? [rUsd > 0 ? fM(rUsd) : '', rRiel > 0 ? Math.round(rRiel).toLocaleString() + ' ៛' : ''].filter(Boolean).join(' + ')
+            : fM(totalUsd);
+        payRowsHtml += `<tr>
+            <td style="border:1px solid #1e293b; padding:6px 9px; font-weight:700;">ទឹកប្រាក់ទូទាត់ / Paid</td>
+            <td style="border:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:800;">${recvTxt}</td>
+        </tr>`;
+        if (cUsd > 0.005 || cRiel > 50) {
+            payRowsHtml += `<tr>
+                <td style="border:1px solid #1e293b; padding:6px 9px; font-weight:700;">ប្រាក់អាប់ / Change</td>
+                <td style="border:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:700;">${fM(cUsd)} | ${Math.round(cRiel).toLocaleString()} ៛</td>
+            </tr>`;
+        }
+    } else {
+        payRowsHtml += `<tr>
+            <td style="border:1px solid #1e293b; padding:6px 9px; font-weight:700;">ប្រាក់បានទូទាត់ / Paid</td>
+            <td style="border:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:700;">${fM(paidUsd)}</td>
+        </tr>
+        <tr>
+            <td style="border:1px solid #1e293b; padding:6px 9px; font-weight:800; background:#f8fafc;">នៅខ្វះ / Balance Due</td>
+            <td style="border:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:900; background:#f8fafc;">${fM(remUsd)}</td>
+        </tr>`;
+    }
+
+    // Compact QR inside Note Box (keeps invoice clean & compact!)
+    const rcptBakongId = (window.sysSettings && window.sysSettings.bakongId) ? String(window.sysSettings.bakongId).trim() : '';
+    const rcptBakongName = (window.sysSettings && window.sysSettings.bakongName) ? window.sysSettings.bakongName : shopNm;
+    const rcptQrUrl = (rcptBakongId && navigator.onLine && totalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
+        ? window.getBakongQrImageUrl(rcptBakongId, rcptBakongName, totalUsd, 'USD')
+        : (window.shopQR || window.sysSettings?.menuQR || '');
+
+    const footerText = (window.sysSettings && window.sysSettings.receiptFooter)
+        ? esc(window.sysSettings.receiptFooter).replace(/\n/g, '<br>')
+        : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។';
+
+    return `<div class="skm-a4-invoice" style="background:#ffffff; color:#000000; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; line-height:1.45; width:100%; box-sizing:border-box;">
+        <!-- 1. TOP BRANDING HEADER -->
+        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; align-items:center; gap:14px; border-bottom:2.5px solid #000; padding-bottom:10px; margin-bottom:10px;">
+            <div style="display:flex; align-items:center; gap:12px; min-width:0; flex:1;">
+                ${logoHtml}
+                <div style="min-width:0;">
+                    <div style="font-size:${titlePx}px; font-weight:900; color:#000; line-height:1.2;">${esc(shopNm)}</div>
+                    ${shopAddr ? `<div style="font-size:${metaPx}px; color:#1e293b; margin-top:2px;">📍 ${esc(shopAddr)}</div>` : ''}
+                    ${shopPh ? `<div style="font-size:${metaPx}px; color:#1e293b; font-weight:700;">📞 ${esc(shopPh)}</div>` : ''}
+                </div>
+            </div>
+            <div style="text-align:right; flex-shrink:0;">
+                <div style="font-size:${Math.max(20, Math.round(titlePx * 0.85))}px; font-weight:900; color:#000; line-height:1.2;">${docKm}</div>
+                <div style="font-size:${Math.max(12, metaPx - 1)}px; font-weight:800; letter-spacing:1px; color:#334155; margin-bottom:4px;">${docEn}</div>
+                ${statusBadge}
+            </div>
+        </div>
+
+        <!-- 2. CUSTOMER & INVOICE METADATA BOX (2 COLUMNS) -->
+        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; gap:12px; border:1.2px solid #1e293b; border-radius:6px; padding:9px 12px; margin-bottom:12px; background:#f8fafc; font-size:${metaPx}px;">
+            <table style="width:54%; border-collapse:collapse; font-size:${metaPx}px;">
+                <tr><td style="padding:2px 6px 2px 0; width:96px; color:#334155; white-space:nowrap;">អតិថិជន</td><td style="padding:2px 0; font-weight:800; color:#000;">: ${esc(custName)}</td></tr>
+                <tr><td style="padding:2px 6px 2px 0; color:#334155; white-space:nowrap;">លេខទូរស័ព្ទ</td><td style="padding:2px 0; font-weight:700; color:#000;">: ${esc(custPhone)}</td></tr>
+            </table>
+            <table style="width:46%; border-collapse:collapse; font-size:${metaPx}px;">
+                <tr><td style="padding:2px 6px 2px 0; width:108px; color:#334155; white-space:nowrap;">លេខវិក្កយបត្រ</td><td style="padding:2px 0; font-weight:800; color:#000;">: ${esc(invId)}</td></tr>
+                <tr><td style="padding:2px 6px 2px 0; color:#334155; white-space:nowrap;">ថ្ងៃ-ខែ-ឆ្នាំ</td><td style="padding:2px 0; font-weight:700; color:#000;">: ${esc(invDate)}</td></tr>
+                <tr><td style="padding:2px 6px 2px 0; color:#334155; white-space:nowrap;">អ្នកលក់ / តំណាង</td><td style="padding:2px 0; font-weight:700; color:#000;">: ${esc(sellerName)}</td></tr>
+            </table>
+        </div>
+
+        <!-- 3. MAIN BOXED ITEMS TABLE (5 CLEAN COLUMNS — NO EXPIRE DATE, REPEATING THEAD) -->
+        <table style="width:100%; border-collapse:collapse; border:1.5px solid #000; font-size:${fontPx}px;">
+            <thead style="display:table-header-group;">
+                <tr style="background:#e2e8f0; color:#000;">
+                    <th style="border:1.2px solid #000; padding:8px 5px; width:7%; text-align:center; font-weight:900; line-height:1.25;">ល.រ<br><span style="font-size:${subPx}px; font-weight:700;">No.</span></th>
+                    <th style="border:1.2px solid #000; padding:8px 9px; width:47%; text-align:left; font-weight:900; line-height:1.25;">បរិយាយមុខទំនិញ<br><span style="font-size:${subPx}px; font-weight:700;">Items Description</span></th>
+                    <th style="border:1.2px solid #000; padding:8px 6px; width:14%; text-align:center; font-weight:900; line-height:1.25;">ចំនួន<br><span style="font-size:${subPx}px; font-weight:700;">Qty</span></th>
+                    <th style="border:1.2px solid #000; padding:8px 8px; width:15%; text-align:right; font-weight:900; line-height:1.25;">តម្លៃរាយ<br><span style="font-size:${subPx}px; font-weight:700;">Unit Price</span></th>
+                    <th style="border:1.2px solid #000; padding:8px 8px; width:17%; text-align:right; font-weight:900; line-height:1.25;">សរុប<br><span style="font-size:${subPx}px; font-weight:700;">Amount</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                ${rowsHtml || `<tr><td colspan="5" style="border:1px solid #1e293b; padding:16px; text-align:center; color:#64748b;">គ្មានទំនិញ</td></tr>`}
+                ${fillerRowsHtml}
+            </tbody>
+        </table>
+
+        <!-- 4. BOTTOM SPLIT BOX (NOTE + QR ON LEFT | BOXED TOTALS & DISCOUNT ON RIGHT) -->
+        <div class="skm-a4-no-break" style="display:flex; align-items:stretch; margin-top:-1px; border:1.5px solid #000; border-top:none;">
+            <div style="flex:1.15; padding:10px 12px; border-right:1.5px solid #000; display:flex; justify-content:space-between; align-items:flex-start; gap:10px; font-size:${metaPx}px;">
+                <div style="flex:1; min-width:0;">
+                    <div style="font-weight:900; margin-bottom:4px; color:#000;">សំគាល់ / Note:</div>
+                    ${inv.note ? `<div style="margin-bottom:5px; color:#0f172a; font-weight:700;">${esc(inv.note)}</div>` : ''}
+                    <div style="font-size:${subPx + 1}px; color:#334155; line-height:1.55;">
+                        • ចំនួនមុខទំនិញ៖ <b>${items.length} មុខ</b> (សរុប <b>${totalUnitsCount}</b>)<br>
+                        • អត្រាប្តូរប្រាក់៖ <b>1$ = ${rate.toLocaleString()} ៛</b>
+                    </div>
+                </div>
+                ${rcptQrUrl ? `<div style="text-align:center; flex-shrink:0;">
+                    <img class="receipt-qr" crossorigin="anonymous" src="${rcptQrUrl}" style="width:${qrPx}px; height:${qrPx}px; object-fit:contain; display:block; margin:0 auto; border:1px solid #cbd5e1; padding:2px; background:#fff;">
+                    <div style="font-size:${Math.max(9, subPx - 1)}px; font-weight:800; margin-top:2px;">ស្កេនទូទាត់</div>
+                </div>` : ''}
+            </div>
+            <div style="flex:0.85; min-width:255px;">
+                <table style="width:100%; height:100%; border-collapse:collapse; font-size:${metaPx}px;">
+                    <tr>
+                        <td style="border-bottom:1px solid #1e293b; border-right:1px solid #1e293b; padding:6px 9px; font-weight:700; width:56%;">ទឹកប្រាក់សរុបរង</td>
+                        <td style="border-bottom:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:800;">${fM(itemsSubtotalUsd)}</td>
+                    </tr>
+                    <tr>
+                        <td style="border-bottom:1px solid #1e293b; border-right:1px solid #1e293b; padding:6px 9px; font-weight:700;">បញ្ចុះតម្លៃ / Discount</td>
+                        <td style="border-bottom:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:800;">${discDisplay}</td>
+                    </tr>
+                    ${taxRate > 0 ? `<tr>
+                        <td style="border-bottom:1px solid #1e293b; border-right:1px solid #1e293b; padding:6px 9px; font-weight:700;">ពន្ធអាករ VAT (${taxRate}%)</td>
+                        <td style="border-bottom:1px solid #1e293b; padding:6px 9px; text-align:right; font-weight:700;">បូកបញ្ចូល</td>
+                    </tr>` : ''}
+                    <tr style="background:#e2e8f0;">
+                        <td style="border-bottom:1px solid #1e293b; border-right:1px solid #1e293b; padding:8px 9px; font-weight:900; font-size:${fontPx + 1}px;">សរុបត្រូវបង់</td>
+                        <td style="border-bottom:1px solid #1e293b; padding:8px 9px; text-align:right; font-weight:900; font-size:${fontPx + 2}px; line-height:1.25;">
+                            ${fM(totalUsd)}
+                            ${totalRiel > 0 ? `<div style="font-size:${metaPx}px; font-weight:800; color:#1e293b;">${totalRiel.toLocaleString()} ៛</div>` : ''}
+                        </td>
+                    </tr>
+                    ${payRowsHtml}
+                </table>
+            </div>
+        </div>
+
+        <!-- 5. 3-COLUMN SIGNATURE FOOTER -->
+        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; gap:18px; margin-top:34px; text-align:center; font-size:${metaPx}px;">
+            <div style="flex:1;">
+                <div style="height:42px;"></div>
+                <div style="border-top:1px solid #1e293b; padding-top:5px; font-weight:800;">អតិថិជន</div>
+                <div style="font-size:${subPx}px; color:#475569;">Customer Signature</div>
+            </div>
+            <div style="flex:1;">
+                <div style="height:42px;"></div>
+                <div style="border-top:1px solid #1e293b; padding-top:5px; font-weight:800;">អ្នកត្រួតពិនិត្យ</div>
+                <div style="font-size:${subPx}px; color:#475569;">Checked By</div>
+            </div>
+            <div style="flex:1;">
+                <div style="height:42px;"></div>
+                <div style="border-top:1px solid #1e293b; padding-top:5px; font-weight:800;">អ្នកលក់ / អ្នកប្រគល់</div>
+                <div style="font-size:${subPx}px; color:#475569;">Authorized Signature</div>
+            </div>
+        </div>
+        <div class="skm-a4-no-break" style="text-align:center; margin-top:14px; font-size:${metaPx}px; font-weight:800; color:#1e293b;">${footerText}</div>
+    </div>`;
+};
+
+window._skmBuildPngStyledReceiptHTML = function(inv) {
+    const cfg = (typeof window.getActiveReceiptConfig === 'function')
+        ? window.getActiveReceiptConfig()
+        : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 };
     const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
-    const fontPx = parseInt(cfg.fontPx) || (isA4 ? 19 : 12);
-    const titlePx = parseInt(cfg.titlePx) || (isA4 ? 30 : 16);
-    const logoPx = parseInt(cfg.logoPx) || (isA4 ? 140 : 100);
-    const qrPx = parseInt(cfg.qrPx) || (isA4 ? 210 : 170);
-    const cellPad = isA4 ? '10px 7px' : '6px 4px';
-    const hdrPad = isA4 ? '10px 7px' : '7px 4px';
+    if (isA4) {
+        return window._skmBuildFormalA4InvoiceHTML(inv);
+    }
+
+    const esc = (typeof window.escapeHTML === 'function')
+        ? window.escapeHTML
+        : (s) => String(s == null ? '' : s).replace(/[&<>'"]/g, t => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[t]));
+    const fM = (typeof window.fMoney === 'function')
+        ? window.fMoney
+        : (n) => '$' + (parseFloat(n) || 0).toFixed(2);
+
+    const fontPx = parseInt(cfg.fontPx) || 12;
+    const titlePx = parseInt(cfg.titlePx) || 16;
+    const logoPx = parseInt(cfg.logoPx) || 100;
+    const qrPx = parseInt(cfg.qrPx) || 170;
 
     const status = String(inv.status || 'unpaid').toLowerCase();
     const docType = status === 'paid'
@@ -4803,20 +5118,18 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
     html += `<p style="text-align:center; font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin:0 0 8px;">លេខវិក្កយបត្រ: <b>${esc(invId)}</b></p>`;
     html += `</div>`;
 
-    // Customer / Seller Info Block (clean matching #invoiceCaptureArea)
     html += `<div style="border-top:1px dashed #000; border-bottom:1px dashed #000; padding:6px 2px; margin-bottom:8px; font-size:${Math.max(10, fontPx - 1)}px;">`;
     if (custName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អតិថិជន:</span><b>${esc(custName)}${custPhone ? ' (' + esc(custPhone) + ')' : ''}</b></div>`;
     if (sellerName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អ្នកលក់:</span><span>${esc(sellerName)}</span></div>`;
     if (inv.note) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>ចំណាំ:</span><span style="text-align:right;">${esc(inv.note)}</span></div>`;
     html += `</div>`;
 
-    // Items Table (exact #invoiceCaptureArea style)
     html += `<table style="border-collapse:collapse; width:100%; table-layout:fixed; font-size:${fontPx}px;">
         <thead>
             <tr>
-                <th style="width:52%; text-align:left; border-bottom:1px dashed #000; padding:${hdrPad}; font-weight:800;">ទំនិញ</th>
-                <th style="width:20%; text-align:center; border-bottom:1px dashed #000; padding:${hdrPad}; font-weight:800;">ចំនួន</th>
-                <th style="width:28%; text-align:right; border-bottom:1px dashed #000; padding:${hdrPad}; font-weight:800;">សរុប</th>
+                <th style="width:52%; text-align:left; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">ទំនិញ</th>
+                <th style="width:20%; text-align:center; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">ចំនួន</th>
+                <th style="width:28%; text-align:right; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">សរុប</th>
             </tr>
         </thead>
         <tbody>`;
@@ -4841,24 +5154,22 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
         const safeUnit = esc(it.unit || '');
         const extraMeta = [
             it.serialNo ? `S/N: ${esc(it.serialNo)}` : '',
-            it.phBatchLabel ? `Lot/EXP: ${esc(it.phBatchLabel)}` : '',
             it.kitchenNote ? `📝 ${esc(it.kitchenNote)}` : ''
         ].filter(Boolean).map(x => `<div style="font-size:${Math.max(9, fontPx - 2)}px; color:#333; margin-top:1px;">${x}</div>`).join('');
 
         html += `<tr>
-            <td style="padding:${cellPad}; vertical-align:top; word-break:break-word;">
+            <td style="padding:6px 4px; vertical-align:top; word-break:break-word;">
                 <div style="font-weight:700;">${idx + 1}. ${safeName}</div>
                 <div style="font-size:${Math.max(9, fontPx - 2)}px; color:#444;">${uStr}${safeUnit ? ' / ' + safeUnit : ''}</div>
                 ${extraMeta}
             </td>
-            <td style="padding:${cellPad}; text-align:center; vertical-align:top; font-weight:700;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
-            <td style="padding:${cellPad}; text-align:right; vertical-align:top; font-weight:800;">${lStr}</td>
+            <td style="padding:6px 4px; text-align:center; vertical-align:top; font-weight:700;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td style="padding:6px 4px; text-align:right; vertical-align:top; font-weight:800;">${lStr}</td>
         </tr>`;
     });
 
     html += `</tbody></table>`;
 
-    // Totals Section
     html += `<div style="border-top:1px dashed #000; margin-top:6px; padding-top:6px;">
         <table style="border-collapse:collapse; width:100%; font-size:${fontPx}px;">`;
     const discVal = parseFloat(inv.discount) || 0;
@@ -4871,13 +5182,13 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
         html += `<tr><td style="padding:3px 4px;">VAT (${taxRate}%):</td><td style="padding:3px 4px; text-align:right;">បូកបញ្ចូល</td></tr>`;
     }
     html += `<tr>
-        <td style="padding:5px 4px 2px; font-weight:900; font-size:${fontPx + (isA4 ? 4 : 2)}px;">សរុបប្រាក់ (Total):</td>
-        <td style="padding:5px 4px 2px; text-align:right; font-weight:900; font-size:${fontPx + (isA4 ? 4 : 2)}px;">${fM(totalUsd)}</td>
+        <td style="padding:5px 4px 2px; font-weight:900; font-size:${fontPx + 2}px;">សរុបប្រាក់ (Total):</td>
+        <td style="padding:5px 4px 2px; text-align:right; font-weight:900; font-size:${fontPx + 2}px;">${fM(totalUsd)}</td>
     </tr>`;
     if (totalRiel > 0) {
         html += `<tr>
             <td style="padding:0 4px 4px;"></td>
-            <td style="padding:0 4px 4px; text-align:right; font-weight:800; font-size:${fontPx + (isA4 ? 3 : 1)}px;">${totalRiel.toLocaleString()} ៛</td>
+            <td style="padding:0 4px 4px; text-align:right; font-weight:800; font-size:${fontPx + 1}px;">${totalRiel.toLocaleString()} ៛</td>
         </tr>`;
     }
 
@@ -4903,7 +5214,6 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
     }
     html += `</table></div>`;
 
-    // Payment QR (Dynamic Bakong KHQR or Static Shop QR)
     const rcptBakongId = (window.sysSettings && window.sysSettings.bakongId) ? String(window.sysSettings.bakongId).trim() : '';
     const rcptBakongName = (window.sysSettings && window.sysSettings.bakongName) ? window.sysSettings.bakongName : shopNm;
     const rcptQrUrl = (rcptBakongId && navigator.onLine && totalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
@@ -4930,20 +5240,23 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
     return html;
 };
 
-
 window._skmScaleReceiptDomForConfig = function(rootEl, cfg) {
     if (!rootEl || !cfg) return;
+    // Skip re-scaling if rootEl already contains our pre-styled Formal Boxed A4 invoice!
+    if (rootEl.querySelector('.skm-a4-invoice')) {
+        rootEl.querySelectorAll('table').forEach(t => { t.style.borderCollapse = 'collapse'; });
+        return;
+    }
     const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
-    const targetBodyPx = Math.max(9, parseFloat(cfg.fontPx) || (isA4 ? 19 : 12));
-    const targetTitlePx = Math.max(12, parseFloat(cfg.titlePx) || (isA4 ? 30 : 16));
-    const targetLogoPx = parseInt(cfg.logoPx) || (isA4 ? 140 : 100);
-    const targetQrPx = parseInt(cfg.qrPx) || (isA4 ? 210 : 170);
+    const targetBodyPx = Math.max(9, parseFloat(cfg.fontPx) || (isA4 ? 16 : 12));
+    const targetTitlePx = Math.max(12, parseFloat(cfg.titlePx) || (isA4 ? 26 : 16));
+    const targetLogoPx = parseInt(cfg.logoPx) || (isA4 ? 88 : 100);
+    const targetQrPx = parseInt(cfg.qrPx) || (isA4 ? 108 : 170);
     const ratio = targetBodyPx / 12;
 
     rootEl.style.fontSize = `${targetBodyPx}px`;
-    rootEl.style.lineHeight = isA4 ? '1.55' : '1.42';
+    rootEl.style.lineHeight = isA4 ? '1.5' : '1.42';
 
-    // Capture computed font sizes BEFORE mutating so nested children don't double-scale!
     const allEls = Array.from(rootEl.querySelectorAll('*'));
     const origSizes = allEls.map(el => {
         if (el.tagName === 'IMG') return 0;
@@ -4975,10 +5288,47 @@ window._skmScaleReceiptDomForConfig = function(rootEl, cfg) {
             el.style.setProperty('font-size', `${scaled}px`, 'important');
         }
         if (isA4 && (el.tagName === 'TH' || el.tagName === 'TD')) {
-            el.style.padding = '10px 7px';
+            el.style.padding = '8px 7px';
         }
     });
 };
+
+// 👁️ Hook window.viewInvoice -> Shows our Formal Boxed A4 Invoice right inside the View Modal when A4 is active!
+(function installA4ViewInvoiceHook() {
+    function wrapFn() {
+        if (typeof window.viewInvoice !== 'function' || window.viewInvoice.__skmA4BoxedWrapped) return;
+        const origView = window.viewInvoice;
+        window.viewInvoice = function(id) {
+            window.__skmViewingInvoiceId = id;
+            const res = origView.apply(this, arguments);
+            try {
+                const cfg = (typeof window.getActiveReceiptConfig === 'function') ? window.getActiveReceiptConfig() : {};
+                const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+                const modalBox = document.querySelector('#invoiceViewModal .modal');
+                const capArea = document.getElementById('invoiceCaptureArea');
+                const legacyHdr = capArea ? capArea.firstElementChild : null;
+                const viewContent = document.getElementById('invoiceViewContent');
+                const inv = window._skmFindCurrentViewingInvoice();
+
+                if (isA4 && inv && viewContent) {
+                    if (modalBox) { modalBox.style.maxWidth = '840px'; modalBox.style.width = '96%'; }
+                    if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = 'none';
+                    viewContent.innerHTML = window._skmBuildFormalA4InvoiceHTML(inv);
+                } else {
+                    if (modalBox) { modalBox.style.maxWidth = '500px'; modalBox.style.width = ''; }
+                    if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = '';
+                }
+            } catch (err) {
+                console.warn('[SKM A4 View Preview Hook]', err);
+            }
+            return res;
+        };
+        window.viewInvoice.__skmA4BoxedWrapped = true;
+    }
+    wrapFn();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wrapFn);
+    window.addEventListener('load', wrapFn);
+})();
 
 window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
     const h2c = await window._skmEnsureHtml2Canvas();
@@ -4994,13 +5344,13 @@ window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
         || (window.innerWidth <= 820 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
 
     const isA4Mode = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
-    const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || (isA4Mode ? 760 : 380), isA4Mode ? 960 : (isMobileDevice ? 480 : 860)));
+    const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || (isA4Mode ? 780 : 380), isA4Mode ? 960 : (isMobileDevice ? 480 : 860)));
     let safeScale = Math.max(2, parseInt(cfg.downloadScale) || 2);
     if (isMobileDevice) safeScale = Math.min(safeScale, 2);
     else safeScale = Math.min(safeScale, 3);
 
     const offscreenHost = document.createElement('div');
-    const hostPad = isA4Mode ? 28 : 18;
+    const hostPad = isA4Mode ? 26 : 18;
     offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:${hostPad}px; box-sizing:border-box; z-index:-1; font-family:'Kantumruy Pro','Battambang',sans-serif;`;
 
     try {
@@ -5025,7 +5375,6 @@ window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
             window._skmScaleReceiptDomForConfig(contentRoot, cfg);
         } else {
             offscreenHost.querySelectorAll('*').forEach(el => {
-                if (el.tagName !== 'IMG') el.style.color = '#000000';
                 if (el.tagName === 'TABLE') {
                     el.style.borderCollapse = 'collapse';
                     el.style.width = '100%';
@@ -5077,7 +5426,7 @@ window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt
 
     const isA4 = cfg.mode === 'A4' || cfg.paperMm >= 150;
     const pageCss = isA4
-        ? `@page { size: A4 portrait; margin: ${Math.max(4, cfg.padMm || 8)}mm; }`
+        ? `@page { size: A4 portrait; margin: ${Math.max(8, cfg.padMm || 10)}mm; }`
         : `@page { size: ${cfg.paperMm || 80}mm auto; margin: 0; }`;
 
     const imgWrapStyle = isA4
@@ -5088,7 +5437,6 @@ window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt
         `<div class="skm-png-page" style="${imgWrapStyle}${idx < urls.length - 1 ? ' page-break-after: always; break-after: page;' : ''}"><img src="${u}" style="width:100%; height:auto; display:block; margin:0 auto;" /></div>`
     ).join('');
 
-    // If PC Desktop Silent App is active, print the exact PNG via Desktop Bridge
     const sys = window.sysSettings || {};
     if (window.SKMDesktopBridge && window.SKMDesktopBridge.isDesktopApp && (sys.silentPrintMode === 'desktop_silent' || sys.silentPrintMode === 'bridge')) {
         try {
@@ -5102,7 +5450,6 @@ window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt
         } catch (_) {}
     }
 
-    // Standard Hidden Iframe Print (Works on iPad Safari, Android Chrome, Windows/Mac Chrome & Edge)
     const oldFrame = document.getElementById('skmHiddenPrintFrame');
     if (oldFrame) oldFrame.remove();
 
@@ -5142,7 +5489,9 @@ window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt
     return true;
 };
 
-// 🖨️ Override Reprint Button inside Invoice View Modal -> Prints EXACT #invoiceCaptureArea as PNG!
+// 🖨️ Reprint Button inside Invoice View Modal:
+// - A4 Mode: Prints Crisp Multi-Page Vector Boxed HTML (NO sliced rows across page breaks!)
+// - Thermal 80mm / 58mm Mode: Prints Exact PNG identical to Download PNG
 window.reprintInvoice = async function() {
     const captureArea = document.getElementById('invoiceCaptureArea');
     if (!captureArea) {
@@ -5150,10 +5499,23 @@ window.reprintInvoice = async function() {
         return;
     }
 
-    const invIdTxt = (document.getElementById('viewInvoiceIdDisplay')?.innerText || 'Receipt').trim();
-    if (window.SKMWebBtPrinter && window.SKMWebBtPrinter.isEnabled() && window.SKMWebBtPrinter.isConnected()) {
+    const inv = window._skmFindCurrentViewingInvoice();
+    const invIdTxt = (inv && (inv.id || inv.invoiceNo)) || (document.getElementById('viewInvoiceIdDisplay')?.innerText || 'Receipt').trim();
+    const cfg = (typeof window.getActiveReceiptConfig === 'function') ? window.getActiveReceiptConfig() : {};
+    const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+
+    if (!isA4 && window.SKMWebBtPrinter && window.SKMWebBtPrinter.isEnabled() && window.SKMWebBtPrinter.isConnected()) {
         window.SKMWebBtPrinter.printHtml(captureArea.innerHTML, { title: invIdTxt, isPaid: false });
         return;
+    }
+
+    // ✅ A4 Formal Vector Print (Zero sliced rows + repeating header across pages!)
+    if (isA4) {
+        const a4Html = inv ? window._skmBuildFormalA4InvoiceHTML(inv) : captureArea.innerHTML;
+        if (typeof window.executePrint === 'function') {
+            window.executePrint(a4Html, `Invoice - ${invIdTxt}`, { skipPngRaster: true });
+            return;
+        }
     }
 
     if (typeof window.showToast === 'function') window.showToast('🖨️ កំពុងរៀបចំបោះពុម្ពឱ្យដូចរូបភាព PNG...');
@@ -5167,7 +5529,6 @@ window.reprintInvoice = async function() {
         console.warn('[SKM Reprint PNG Fallback]', err);
     }
 
-    // Safe fallback to HTML print if html2canvas fails offline
     if (typeof window.executePrint === 'function') {
         window.executePrint(captureArea.innerHTML, `Receipt - ${invIdTxt}`, { skipPngRaster: true });
     }

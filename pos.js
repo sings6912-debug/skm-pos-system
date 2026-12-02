@@ -1117,14 +1117,14 @@ window.getActiveReceiptConfig = function() {
     const defaults = {
         '80mm': { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 },
         '58mm': { mode: '58mm', paperMm: 57, bodyMm: 54, padMm: 2, downloadWidthPx: 260, downloadScale: 2, fontPx: 10, titlePx: 13, logoPx: 65, qrPx: 125 },
-        'A4':   { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 760, downloadScale: 2, fontPx: 19, titlePx: 30, logoPx: 140, qrPx: 210 }
+        'A4':   { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 780, downloadScale: 2, fontPx: 16, titlePx: 26, logoPx: 88, qrPx: 108 }
     };
     const sys = window.sysSettings || {};
     const sizeKey = sys.receiptSize || '80mm';
     if (sys.customReceiptConfig && typeof sys.customReceiptConfig === 'object') {
         if (sizeKey === 'custom' || sys.customReceiptConfig.mode === sizeKey) {
             const merged = Object.assign({}, defaults[sizeKey] || defaults['80mm'], sys.customReceiptConfig);
-            // Auto-upgrade legacy small A4 default (14px/20px) to crisp readable A4 (19px/30px)
+            // Auto-upgrade legacy small A4 default (14px/20px) to crisp readable Formal A4 (16px/26px)
             if (sizeKey === 'A4' && Number(merged.fontPx) === 14 && Number(merged.titlePx) === 20 && Number(merged.downloadWidthPx) === 720) {
                 return Object.assign({}, merged, defaults['A4']);
             }
@@ -1146,8 +1146,11 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
     }
     window.__skmBypassWebBtOnce = false;
 
-    // 🖼️ Print-Exact-Like-PNG Mode (v12.23): Captures receipt to crisp PNG identical to Download PNG!
-    if (!opts.skipPngRaster && typeof window._skmCaptureNodeOrHtmlToPng === 'function' && typeof window._skmPrintPngDataUrls === 'function') {
+    const cfg = window.getActiveReceiptConfig();
+    const isLarge = cfg.paperMm >= 150 || cfg.mode === 'A4';
+
+    // 🖼️ Print-Exact-Like-PNG Mode (Thermal 58mm/80mm ONLY — A4 uses crisp Vector HTML so multi-page rows NEVER slice in half!)
+    if (!isLarge && !opts.skipPngRaster && typeof window._skmCaptureNodeOrHtmlToPng === 'function' && typeof window._skmPrintPngDataUrls === 'function') {
         try {
             const segments = String(htmlContent || '').split('<div class="skm-page-break"></div>').map(s => s.trim()).filter(Boolean);
             if (segments.length > 0) {
@@ -1165,11 +1168,10 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
             console.warn('[SKM Print-As-PNG fallback -> HTML]', pngErr);
         }
     }
-    const cfg = window.getActiveReceiptConfig();
-    const isLarge = cfg.paperMm >= 150 || cfg.mode === 'A4';
-    const winFeatures = isLarge ? 'width=850,height=900' : 'width=380,height=650';
-    const pageCss = cfg.mode === 'A4'
-        ? `@page { size: A4 portrait; margin: ${cfg.padMm}mm; }`
+
+    const pageMarginMm = isLarge ? Math.max(8, Math.min(16, parseFloat(cfg.padMm) || 10)) : 0;
+    const pageCss = isLarge
+        ? `@page { size: A4 portrait; margin: ${pageMarginMm}mm; }`
         : `@page { size: ${cfg.paperMm}mm auto; margin: 0; }`;
 
     // 🖨️ Popup-Free Hidden Iframe Print Engine (មិនជាប់ Popup Block របស់ Browser)
@@ -1183,20 +1185,23 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
 
     const doc = iframe.contentWindow.document;
     doc.open();
-    doc.write(`<html><head><title>${customTitle}</title>`);
-    doc.write('<link rel="stylesheet" href="print.css" type="text/css">');
-    const containerWidthCss = cfg.mode === 'A4'
-        ? `width: 100%; max-width: 190mm;`
-        : `width: 100%; max-width: ${cfg.paperMm}mm;`;
-    doc.write('<link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:wght@400;700;800&display=swap" rel="stylesheet">');
+    doc.write(`<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title>${customTitle}</title>`);
+    if (!isLarge) doc.write('<link rel="stylesheet" href="print.css" type="text/css">');
+    const containerCss = isLarge
+        ? `width: 100%; max-width: ${cfg.bodyMm || 190}mm; margin: 0 auto; padding: 0;`
+        : `width: 100%; max-width: ${cfg.paperMm}mm; margin: 0 auto; padding: ${cfg.padMm}mm;`;
+    doc.write('<link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&family=Kantumruy+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">');
     doc.write(`<style>
         ${pageCss}
+        * { box-sizing: border-box; }
         html, body { width: 100%; margin: 0; padding: 0; background: #fff; color: #000; font-family: 'Kantumruy Pro', 'Battambang', sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        #receipt-container { ${containerWidthCss} margin: 0 auto; padding: ${cfg.padMm}mm; font-size: ${cfg.fontPx}px; line-height: 1.4; box-sizing: border-box; }
-        #receipt-container h2 { font-size: ${cfg.titlePx}px !important; }
-        #receipt-container img.receipt-logo { width: ${cfg.logoPx}px !important; height: ${cfg.logoPx}px !important; }
-        #receipt-container img.receipt-qr { width: ${cfg.qrPx}px !important; height: ${cfg.qrPx}px !important; }
+        #receipt-container { ${containerCss} font-size: ${cfg.fontPx}px; line-height: 1.45; }
+        table { width: 100%; border-collapse: collapse; }
+        thead { display: table-header-group; }
+        tfoot { display: table-footer-group; }
+        tr, .skm-a4-no-break { break-inside: avoid !important; page-break-inside: avoid !important; }
         .skm-page-break { page-break-after: always; break-after: page; height: 1px; margin: 10px 0; border-top: 1px dashed #ccc; }
+        ${!isLarge ? `#receipt-container h2 { font-size: ${cfg.titlePx}px !important; } #receipt-container img.receipt-logo { width: ${cfg.logoPx}px !important; height: ${cfg.logoPx}px !important; } #receipt-container img.receipt-qr { width: ${cfg.qrPx}px !important; height: ${cfg.qrPx}px !important; }` : ''}
     </style>`);
     doc.write('</head><body><div id="receipt-container">' + htmlContent + '</div></body></html>');
     doc.close();
@@ -1389,7 +1394,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         
         let safeItemName = window.escapeHTML(c.name) + (c.isTakeaway && window.currentPosOrderMode !== 'takeaway' ? ' <b>[🛍️ ខ្ចប់]</b>' : '');
         let safeItemUnit = window.escapeHTML(c.unit) || '';
-        const snHtml = (c.serialNo ? `<div style="font-size:10px; font-family:monospace; color:#333; margin-top:1px;">S/N: ${window.escapeHTML(c.serialNo)}</div>` : '') + (c.phBatchLabel ? `<div style="font-size:10px; color:#333; margin-top:1px;">Lot/EXP: ${window.escapeHTML(c.phBatchLabel)}</div>` : '') + (c.kitchenNote ? `<div style="font-size:10.5px; font-weight:700; color:#222; margin-top:1px;">📝 ${window.escapeHTML(c.kitchenNote)}</div>` : '');
+        const snHtml = (c.serialNo ? `<div style="font-size:10px; font-family:monospace; color:#333; margin-top:1px;">S/N: ${window.escapeHTML(c.serialNo)}</div>` : '') + (c.kitchenNote ? `<div style="font-size:10.5px; font-weight:700; color:#222; margin-top:1px;">📝 ${window.escapeHTML(c.kitchenNote)}</div>` : '');
         receiptHTML += `<tr><td colspan="3" style="padding-top: 4px; font-weight:bold; font-size: 12px;">${index + 1}. ${safeItemName}${snHtml}</td></tr><tr><td style="padding-bottom: 4px; font-size: 11px;">${uPriceStr}</td><td style="text-align:center; padding-bottom: 4px; font-size: 11px;">${c.cartQty} ${safeItemUnit}</td><td style="text-align:right; font-weight:bold; padding-bottom: 4px;">${lineStr}</td></tr>`;
     });
     receiptHTML += `</tbody></table><div class="print-dashed-line"></div>`;
@@ -1924,7 +1929,8 @@ window.dispatchSilentOrBrowserPrint = async function(order, printerJobs, fallbac
             } else {
                 hasCashierUsb = true;
                 let cashierOnlyHtml = fallbackHTML.split('<div class="skm-page-break"></div>')[0] || fallbackHTML;
-                if (typeof window._skmCaptureNodeOrHtmlToPng === 'function') {
+                const isA4Paper = rCfg.mode === 'A4' || (parseFloat(rCfg.paperMm) || 80) >= 150;
+                if (!isA4Paper && typeof window._skmCaptureNodeOrHtmlToPng === 'function') {
                     try {
                         const pngObj = await window._skmCaptureNodeOrHtmlToPng(cashierOnlyHtml);
                         if (pngObj && pngObj.dataUrl) {
