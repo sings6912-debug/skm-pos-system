@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.38';
+window.SKM.version = '12.39';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -4807,6 +4807,7 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
     const subPx = Math.max(10, fontPx - 4);
     const itemRowPx = Math.min(30, fontPx + 3);
     const itemNamePx = Math.min(32, fontPx + 4);
+    const priceInkCss = "color:#000000; font-weight:900; font-family:'Nunito','Kantumruy Pro','Battambang',sans-serif; font-variant-numeric:tabular-nums; -webkit-text-stroke:0.35px #000000;";
 
     const status = String(inv.status || 'unpaid').toLowerCase();
     const docKm = status === 'paid' ? 'វិក្កយបត្រ / បង្កាន់ដៃ' : (status === 'preorder' ? 'បង្កាន់ដៃកក់ប្រាក់' : 'វិក្កយបត្រ');
@@ -4877,14 +4878,14 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
 
         const rowBg = (idx % 2 === 1) ? '#f8fafc' : '#ffffff';
         return `<tr style="background:${rowBg}; break-inside:avoid; page-break-inside:avoid;">
-            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 6px; text-align:center; font-size:${itemRowPx}px; font-weight:700; color:#475569; vertical-align:top;">${idx + 1}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 6px; text-align:center; font-size:${itemRowPx}px; font-weight:800; color:#000000; vertical-align:top;">${idx + 1}</td>
             <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 11px; text-align:left; vertical-align:top; white-space:normal; word-break:break-word;">
-                <div style="font-size:${itemNamePx}px; font-weight:800; color:#0f172a; line-height:1.38;">${safeName}</div>
+                <div style="font-size:${itemNamePx}px; font-weight:800; color:#000000; line-height:1.38;">${safeName}</div>
                 ${extraLines}
             </td>
-            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 8px; text-align:center; font-size:${itemRowPx}px; font-weight:700; color:#0f172a; vertical-align:top; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
-            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 10px; text-align:right; font-size:${itemRowPx}px; color:#334155; vertical-align:top; white-space:nowrap;">${uStr}</td>
-            <td style="border-bottom:1px solid #e2e8f0; padding:10px 10px; text-align:right; font-size:${itemRowPx}px; font-weight:800; color:#0f172a; vertical-align:top; white-space:nowrap;">${lStr}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 8px; text-align:center; font-size:${itemRowPx}px; font-weight:800; color:#000000; vertical-align:top; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td class="skm-ink-price" style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:10px 10px; text-align:right; font-size:${itemRowPx}px; ${priceInkCss} vertical-align:top; white-space:nowrap;">${uStr}</td>
+            <td class="skm-ink-price" style="border-bottom:1px solid #e2e8f0; padding:10px 10px; text-align:right; font-size:${itemRowPx}px; ${priceInkCss} vertical-align:top; white-space:nowrap;">${lStr}</td>
         </tr>`;
     }).join('');
 
@@ -4906,24 +4907,24 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
         const recvTxt = (rUsd > 0 || rRiel > 0)
             ? [rUsd > 0 ? fM(rUsd) : '', rRiel > 0 ? Math.round(rRiel).toLocaleString() + ' ៛' : ''].filter(Boolean).join(' + ')
             : fM(totalUsd);
-        payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; color:#334155;">
-            <span style="font-weight:700;">ទឹកប្រាក់បានទូទាត់ (Paid)</span>
-            <span style="font-weight:800; color:#0f172a;">${recvTxt}</span>
+        payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:9px 14px; border-top:1px solid #cbd5e1; font-size:${metaPx}px; color:#000000;">
+            <span style="font-weight:800;">ទឹកប្រាក់បានទូទាត់ (Paid)</span>
+            <span class="skm-ink-price" style="font-size:${fontPx + 2}px; ${priceInkCss}">${recvTxt}</span>
         </div>`;
         if (cUsd > 0.005 || cRiel > 50) {
-            payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; color:#475569;">
-                <span style="font-weight:700;">ប្រាក់អាប់ (Change)</span>
-                <span style="font-weight:700; color:#0f172a;">${fM(cUsd)} | ${Math.round(cRiel).toLocaleString()} ៛</span>
+            payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; border-top:1px solid #cbd5e1; font-size:${metaPx}px; color:#000000;">
+                <span style="font-weight:800;">ប្រាក់អាប់ (Change)</span>
+                <span class="skm-ink-price" style="font-size:${fontPx + 1}px; ${priceInkCss}">${fM(cUsd)} | ${Math.round(cRiel).toLocaleString()} ៛</span>
             </div>`;
         }
     } else {
-        payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; color:#334155;">
-            <span style="font-weight:700;">បានទូទាត់ (Paid)</span>
-            <span style="font-weight:800; color:#0f172a;">${fM(paidUsd)}</span>
+        payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:9px 14px; border-top:1px solid #cbd5e1; font-size:${metaPx}px; color:#000000;">
+            <span style="font-weight:800;">បានទូទាត់ (Paid)</span>
+            <span class="skm-ink-price" style="font-size:${fontPx + 2}px; ${priceInkCss}">${fM(paidUsd)}</span>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:9px 14px; border-top:1px solid #fecaca; background:#fef2f2; font-size:${metaPx}px; color:#b91c1c;">
-            <span style="font-weight:800;">ប្រាក់នៅខ្វះ (Balance Due)</span>
-            <span style="font-weight:900; font-size:${fontPx}px;">${fM(remUsd)}</span>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 14px; border-top:1.5px solid #000000; background:#fef2f2; font-size:${metaPx}px; color:#000000;">
+            <span style="font-weight:900;">ប្រាក់នៅខ្វះ (Balance Due)</span>
+            <span class="skm-ink-price" style="font-size:${fontPx + 3}px; ${priceInkCss}">${fM(remUsd)}</span>
         </div>`;
     }
 
@@ -5007,22 +5008,22 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
                 </div>` : ''}
             </div>
 
-            <!-- RIGHT CARD: MODERN TOTALS CARD (NO DISCOUNT ROW) -->
-            <div style="flex:0.9; min-width:255px; background:#ffffff; border:1.5px solid #0f172a; border-radius:10px; overflow:hidden; display:flex; flex-direction:column; justify-content:center;">
-                ${taxRate > 0 ? `<div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-bottom:1px solid #e2e8f0; font-size:${metaPx}px; color:#475569;">
-                    <span>សរុបរង (Subtotal)</span><span style="font-weight:700; color:#0f172a;">${fM(itemsSubtotalUsd)}</span>
+            <!-- RIGHT CARD: MODERN TOTALS CARD (NO DISCOUNT ROW, HEAVY BLACK INK PRICES) -->
+            <div style="flex:0.9; min-width:255px; background:#ffffff; border:1.8px solid #000000; border-radius:10px; overflow:hidden; display:flex; flex-direction:column; justify-content:center;">
+                ${taxRate > 0 ? `<div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-bottom:1px solid #cbd5e1; font-size:${metaPx}px; color:#000000;">
+                    <span style="font-weight:700;">សរុបរង (Subtotal)</span><span class="skm-ink-price" style="font-size:${fontPx}px; ${priceInkCss}">${fM(itemsSubtotalUsd)}</span>
                 </div>
-                <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-bottom:1px solid #e2e8f0; font-size:${metaPx}px; color:#475569;">
-                    <span>ពន្ធអាករ VAT (${taxRate}%)</span><span style="font-weight:700; color:#0f172a;">បូកបញ្ចូល</span>
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-bottom:1px solid #cbd5e1; font-size:${metaPx}px; color:#000000;">
+                    <span style="font-weight:700;">ពន្ធអាករ VAT (${taxRate}%)</span><span style="font-weight:800; color:#000000;">បូកបញ្ចូល</span>
                 </div>` : ''}
                 <div style="display:flex; justify-content:space-between; align-items:center; padding:12px 14px; background:#f1f5f9;">
                     <div>
-                        <div style="font-weight:900; font-size:${fontPx}px; color:#0f172a; line-height:1.2;">សរុបប្រាក់ត្រូវបង់</div>
-                        <div style="font-size:${subPx}px; font-weight:700; color:#64748b;">Grand Total</div>
+                        <div style="font-weight:900; font-size:${fontPx + 1}px; color:#000000; line-height:1.2;">សរុបប្រាក់ត្រូវបង់</div>
+                        <div style="font-size:${subPx}px; font-weight:800; color:#334155;">Grand Total</div>
                     </div>
-                    <div style="text-align:right; line-height:1.2;">
-                        <div style="font-weight:900; font-size:${fontPx + 6}px; color:#0f766e;">${fM(totalUsd)}</div>
-                        ${totalRiel > 0 ? `<div style="font-size:${metaPx}px; font-weight:800; color:#334155; margin-top:2px;">${totalRiel.toLocaleString()} ៛</div>` : ''}
+                    <div style="text-align:right; line-height:1.22;">
+                        <div class="skm-ink-price" style="font-size:${fontPx + 8}px; ${priceInkCss} -webkit-text-stroke:0.45px #000000;">${fM(totalUsd)}</div>
+                        ${totalRiel > 0 ? `<div class="skm-ink-price" style="font-size:${fontPx + 1}px; ${priceInkCss} margin-top:2px;">${totalRiel.toLocaleString()} ៛</div>` : ''}
                     </div>
                 </div>
                 ${payBlockHtml}
