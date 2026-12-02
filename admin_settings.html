@@ -1312,7 +1312,7 @@
             <div class="t9-top-bar">
                 <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                     <span class="t9-stat-pill"><i class="fa-solid fa-store" style="color:#7c3aed;"></i> សាខា៖ <b id="t9BranchLabel">---</b></span>
-                    <span class="t9-stat-pill active-cnt" id="t9TotalOnBadge">🟢 កំពុងបើក៖ 0 / 45 មុខងារ</span>
+                    <span class="t9-stat-pill active-cnt" id="t9TotalOnBadge">🟢 កំពុងបើក៖ 0 / 46 មុខងារ</span>
                 </div>
                 <div style="font-size:11.5px; color:var(--text-muted); font-weight:700;">
                     🔒 គ្រប់មុខងារថ្មីគឺ <b>Default OFF ១០០%</b> — បើកសាខាណា ដើរតែសាខានោះ (មិនប៉ះពាល់សាខាផ្សេងឡើយ)
@@ -1322,7 +1322,7 @@
             <!-- ⚡ UNIFIED 1-CLICK BUSINESS PRESETS (Controls ALL 41 switches in 1 click — zero leftover flags!) -->
             <div style="background: rgba(124, 58, 237, 0.06); border: 1px solid rgba(124, 58, 237, 0.28); padding: 14px; border-radius: 14px; margin-bottom: 16px;">
                 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:10px;">
-                    <span style="font-size: 13px; font-weight: 900; color: #6d28d9;"><i class="fa-solid fa-wand-magic-sparkles"></i> រៀបចំកញ្ចប់ ១ ចុចតាមប្រភេទអាជីវកម្ម (គ្រប់គ្រងទាំង ៤៥ មុខងារក្នុងពេលតែមួយ)</span>
+                    <span style="font-size: 13px; font-weight: 900; color: #6d28d9;"><i class="fa-solid fa-wand-magic-sparkles"></i> រៀបចំកញ្ចប់ ១ ចុចតាមប្រភេទអាជីវកម្ម (គ្រប់គ្រងទាំង ៤៦ មុខងារក្នុងពេលតែមួយ)</span>
                     <span style="font-size: 11px; color: var(--text-muted); font-weight: 700;">ចុច ១ ដង = បើកតែមុខងារត្រូវហាង & បិទមុខងារមិនពាក់ព័ន្ធស្វ័យប្រវត្តិ</span>
                 </div>
                 <div class="t9-preset-grid">
@@ -1337,6 +1337,10 @@
                     <button type="button" class="t9-preset-btn" style="border-left:4px solid #ef4444;" onclick="applyUnifiedProPreset('spicy_noodle')">
                         <span>🍜 ហាងមីហឹរ (Spicy Noodle)</span>
                         <small>🌶️ ហឹរ 0-7, Note ចាន, តុ 2D, គ្មានក្តាម</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #f59e0b;" onclick="applyUnifiedProPreset('noodle_hotpot_dual')">
+                        <span>🍜🍲 មីហឹរ + ស៊ុបចិន Hot Pot</span>
+                        <small>បុងរួម ១ តែបំបែកបញ្ជីលុយ ២ ផ្នែក</small>
                     </button>
                     <button type="button" class="t9-preset-btn" style="border-left:4px solid #f59e0b;" onclick="applyUnifiedProPreset('restaurant_pro')">
                         <span>🍽️ អាហារដ្ឋានធំ / គ្រឿងសមុទ្រ</span>
@@ -1431,7 +1435,7 @@
                     <button type="button" class="t9-mini-btn" style="padding:8px 12px;" onclick="expandCollapseAllTab9(false)">🔼 បង្រួមទាំងអស់</button>
                 </div>
                 <div class="t9-cat-pills" id="t9CatPills">
-                    <button type="button" class="t9-cat-pill active" data-cat="all" onclick="setTab9CatFilter('all')">✨ ទាំងអស់ (45)</button>
+                    <button type="button" class="t9-cat-pill active" data-cat="all" onclick="setTab9CatFilter('all')">✨ ទាំងអស់ (46)</button>
                     <button type="button" class="t9-cat-pill on-only" data-cat="on_only" onclick="setTab9CatFilter('on_only')">🟢 មើលតែកំពុងបើក (ON)</button>
                     <button type="button" class="t9-cat-pill" data-cat="general" onclick="setTab9CatFilter('general')">🌐 ទូទៅ</button>
                     <button type="button" class="t9-cat-pill" data-cat="security" onclick="setTab9CatFilter('security')">🛡️ សុវត្ថិភាព</button>
@@ -1660,7 +1664,7 @@
                         <i class="fa-solid fa-utensils"></i> 9.3 អាហារដ្ឋាន, ហាងមីហឹរ & កាហ្វេ (Restaurant, F&B & Cafe)
                     </div>
                     <div class="t9-group-meta" onclick="event.stopPropagation()">
-                        <span class="t9-group-count" data-group-badge="fnb">0 / 9 ON</span>
+                        <span class="t9-group-count" data-group-badge="fnb">0 / 10 ON</span>
                         <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('fnb', true)">បើក</button>
                         <button type="button" class="t9-mini-btn" onclick="toggleTab9GroupSwitches('fnb', false)">បិទ</button>
                     </div>
@@ -1672,6 +1676,14 @@
                             <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្កើតពិសេសសម្រាប់ហាងមីហឹរ (គ្មានរូបក្តាមគីឡូ / គ្មាន VIP / គ្មាន Size-ស្ករកាហ្វេ)៖ រើសកម្រិតហឹរ 0–7, Note រហ័សតាមចាន, បំបែកចានហឹរខុសគ្នាអូតូ, បើកតុហៅថែម &amp; ព្រីនកម្រិតហឹរធំច្បាស់ជូនចុងភៅ</div>
                         </div>
                         <input type="checkbox" id="pfSpicyNoodlePro" style="width:20px; height:20px; accent-color:#ef4444; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
+
+                    <div class="toggle-row" data-t9-item style="background:linear-gradient(135deg,rgba(239,68,68,0.06),rgba(245,158,11,0.06)); border:1px dashed rgba(245,158,11,0.45); border-radius:10px; padding:10px;">
+                        <div>
+                            <div>🍜🍲 ម៉ូដ ២ ផ្នែកក្នុងហាងតែមួយ៖ មីហឹរ + ស៊ុបចិន Hot Pot (បុងរួម តែបំបែកបញ្ជីលុយដាច់គ្នា) <span class="t9-badge-new">ថ្មី</span><span class="t9-badge-off">Default OFF</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">សម្រាប់ហាងលក់ទាំង <b>🍜 មីហឹរ</b> (ហឹរ 0–7) និង <b>🍲 ស៊ុបចិន Hot Pot</b> (រើសទឹកស៊ុបម៉ាឡា/ឆ្អឹង/ផ្សិត/ឆ្នាំងភ្លោះ)៖ កុម្ម៉ង់ &amp; គិតលុយចេញ <b>១ បុងរួមគ្នា</b> តែចុងថ្ងៃ/ចុងខែបូកបំបែកចំណូលមីហឹរផ្សេង ស៊ុបចិនផ្សេង!</div>
+                        </div>
+                        <input type="checkbox" id="pfNoodleHotpotDual" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab9ToggleChange(this)">
                     </div>
 
                     <div class="toggle-row" data-t9-item>
@@ -3330,6 +3342,7 @@
         // 3 New Strict Default-OFF Master Switches
         setPfChk('pfRestaurantPro', pf.restaurantPro === true);
         setPfChk('pfSpicyNoodlePro', pf.spicyNoodlePro === true);
+        setPfChk('pfNoodleHotpotDual', pf.noodleHotpotDual === true);
         setPfChk('pfDeletePinGuard', pf.deletePinGuard === true);
         setPfChk('pfKitchenAutoPrint', pf.kitchenAutoPrint === true);
         setPfChk('pfPharmacyPro', pf.pharmacyPro === true);
@@ -3632,6 +3645,7 @@
             installAppBtn: document.getElementById('pfInstallAppBtn')?.checked !== false,
             restaurantPro: document.getElementById('pfRestaurantPro')?.checked === true,
             spicyNoodlePro: document.getElementById('pfSpicyNoodlePro')?.checked === true,
+            noodleHotpotDual: document.getElementById('pfNoodleHotpotDual')?.checked === true,
             deletePinGuard: document.getElementById('pfDeletePinGuard')?.checked === true,
             kitchenAutoPrint: document.getElementById('pfKitchenAutoPrint')?.checked === true,
             pharmacyPro: document.getElementById('pfPharmacyPro')?.checked === true,
@@ -5135,8 +5149,8 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         'p2DualReceiptBarcode','pfMultiBranch','pfInstallAppBtn',
         // 9.2 Security (4)
         'pfDeletePinGuard','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram',
-        // 9.3 Restaurant & Cafe (9)
-        'pfSpicyNoodlePro','pfRestaurantPro','pfFloorPlan','pfKds','pfKitchenAutoPrint',
+        // 9.3 Restaurant & Cafe (10)
+        'pfSpicyNoodlePro','pfNoodleHotpotDual','pfRestaurantPro','pfFloorPlan','pfKds','pfKitchenAutoPrint',
         'pfSplitBill','pfOrderModes','pfPosModifiers','pfComboSets',
         // 9.4 Pharmacy, Mart, Wholesale & Importer (9)
         'pfPharmacyPro','pfExpiryAlerts','p2MultiUnitWholesale','pfMultiWarehouse','pfSuppliers',
@@ -5161,6 +5175,10 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         spicy_noodle: {
             label: '🍜 ហាងមីហឹរ (Spicy Noodle Pro)',
             on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','pfDeletePinGuard','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfSpicyNoodlePro','pfFloorPlan','pfKitchenAutoPrint','pfSplitBill','pfOrderModes','pfComboSets','pfDigitalReceipt','pfProductTags','p2PowerShareHub']
+        },
+        noodle_hotpot_dual: {
+            label: '🍜🍲 មីហឹរ + ស៊ុបចិន Hot Pot',
+            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','pfDeletePinGuard','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','pfNoodleHotpotDual','pfFloorPlan','pfKitchenAutoPrint','pfSplitBill','pfOrderModes','pfComboSets','pfDigitalReceipt','pfProductTags']
         },
         restaurant_pro: {
             label: '🍽️ អាហារដ្ឋានធំ / គ្រឿងសមុទ្រ Pro',
