@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.28';
+window.SKM.version = '12.29';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -180,6 +180,7 @@ window.SKM.loadActiveProPlugins = function() {
         { id: 'skm-dinein-table-tabs', src: 'pos_dinein_table_tabs.js?v=12.8', on: Boolean(pf.restaurantPro || pf.spicyNoodlePro || pf.kitchenAutoPrint || sys.toggleTableFeature) },
         { id: 'skm-spicy-noodle-pro',  src: 'pos_spicy_noodle_pro.js?v=12.8',  on: Boolean(pf.spicyNoodlePro) },
         { id: 'skm-pharmacy-pro',      src: 'pos_pharmacy_pro.js',             on: Boolean(pf.pharmacyPro) },
+        { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.29', on: Boolean(pf.pharmacyPriceAudit) && window.SKM.getBranchId().toUpperCase() === 'SAMPOVPICH' },
         { id: 'skm-mobile-speed-suite',src: 'pos_mobile_speed_suite.js?v=12.27', on: Boolean(pf.mobileSpeedSuite) },
         { id: 'skm-web-bt-printer',    src: 'pos_web_bluetooth_printer.js',    on: Boolean(pf.webBluetoothPrinter || sys.silentPrintMode === 'web_bluetooth') },
         { id: 'skm-anti-fraud-audit',  src: 'anti_fraud_audit.js',             on: Boolean(pf.antiFraudAudit || pf.antiFraudTelegram) },

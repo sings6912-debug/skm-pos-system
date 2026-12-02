@@ -1766,6 +1766,13 @@
                         </div>
                         <input type="checkbox" id="pfPharmacyPro" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
                     </div>
+                    <div class="toggle-row" data-t9-item id="rowPfPharmacyPriceAudit" data-branch-only="SAMPOVPICH" style="display:none;">
+                        <div>
+                            <div>🩺 ត្រួតពិនិត្យតម្លៃ &amp; ស្តុកឱសថ (SAMPOVPICH Smart Price Audit) <span class="t9-badge-new">SAMPOVPICH Only</span><span class="t9-badge-off">Default OFF</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចាប់រកតម្លៃលក់ទាបជាងដើម, លក់ $0, ដើម $0, ច្រឡំក្បៀស/ចំណេញ 0%, ឈ្មោះស្ទួន &amp; ខ្វះថ្ងៃផុតកំណត់ (អាចចុច «🙈 ទុកបែបនេះ» បើម្ចាស់ចង់រក្សាទុក និងបិទ/បើកបានគ្រប់ពេល)</div>
+                        </div>
+                        <input type="checkbox" id="pfPharmacyPriceAudit" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
+                    </div>
                     <div class="toggle-row" data-t9-item>
                         <div>
                             <div>📅 ផ្ទាំងដាស់តឿនទំនិញផុតកំណត់ & លេខឡូត៍ (Expiry Alert Dashboard & Lot/Batch)</div>
@@ -2775,6 +2782,9 @@
         setPfChk('pfDeletePinGuard', pf.deletePinGuard === true);
         setPfChk('pfKitchenAutoPrint', pf.kitchenAutoPrint === true);
         setPfChk('pfPharmacyPro', pf.pharmacyPro === true);
+        setPfChk('pfPharmacyPriceAudit', pf.pharmacyPriceAudit === true);
+        const auditRowEl = document.getElementById('rowPfPharmacyPriceAudit');
+        if (auditRowEl) auditRowEl.style.display = (String(BRANCH || '').trim().toUpperCase() === 'SAMPOVPICH') ? 'flex' : 'none';
         setPfChk('pfMobileSpeedSuite', pf.mobileSpeedSuite === true);
         setPfChk('pfWebBtPrinter', pf.webBtPrinter === true);
         if (document.getElementById('setDeleteActionPassword')) document.getElementById('setDeleteActionPassword').value = sys.deleteActionPassword || '';
@@ -3021,6 +3031,7 @@
             deletePinGuard: document.getElementById('pfDeletePinGuard')?.checked === true,
             kitchenAutoPrint: document.getElementById('pfKitchenAutoPrint')?.checked === true,
             pharmacyPro: document.getElementById('pfPharmacyPro')?.checked === true,
+            pharmacyPriceAudit: (String(BRANCH || '').trim().toUpperCase() === 'SAMPOVPICH') && (document.getElementById('pfPharmacyPriceAudit')?.checked === true),
             mobileSpeedSuite: document.getElementById('pfMobileSpeedSuite')?.checked === true,
             webBtPrinter: document.getElementById('pfWebBtPrinter')?.checked === true
         };
@@ -4628,7 +4639,9 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
                 const chk = row.querySelector('input[type="checkbox"]');
                 const isOn = chk ? chk.checked : false;
                 const txt = (row.textContent || '').toLowerCase();
-                const show = (!q || txt.includes(q)) && (activeTab9Cat !== 'on_only' || isOn);
+                const reqBranch = (row.getAttribute('data-branch-only') || '').trim().toUpperCase();
+                const branchOk = !reqBranch || reqBranch === String(BRANCH || '').trim().toUpperCase();
+                const show = branchOk && (!q || txt.includes(q)) && (activeTab9Cat !== 'on_only' || isOn);
                 row.style.display = show ? 'flex' : 'none';
                 if (chk && chk.id) {
                     const sub = grp.querySelector(`[data-t9-sub-for="${chk.id}"]`);
@@ -4650,6 +4663,11 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         const grp = document.querySelector(`.t9-group[data-t9-cat="${catKey}"]`);
         if (!grp) return;
         grp.querySelectorAll('input[type="checkbox"][id^="pf"], input[type="checkbox"][id^="p2"], input[type="checkbox"][id^="p3"]').forEach(c => {
+            const bRow = c.closest('[data-branch-only]');
+            if (bRow && bRow.getAttribute('data-branch-only').toUpperCase() !== String(BRANCH || '').trim().toUpperCase()) {
+                c.checked = false;
+                return;
+            }
             c.checked = Boolean(state);
         });
         refreshTab9UIState();
