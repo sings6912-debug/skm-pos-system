@@ -501,6 +501,7 @@
             <button class="tab-btn" onclick="switchTab('tab-printer')"><i class="fa-solid fa-print"></i> 8. ខ្នាតម៉ាស៊ីនព្រីន & រូប</button>
             <button class="tab-btn" onclick="switchTab('tab-pro')"><i class="fa-solid fa-rocket"></i> 9. មុខងារ Pro & អេក្រង់បន្ថែម</button>
             <button class="tab-btn" onclick="switchTab('tab-erp')"><i class="fa-solid fa-crown" style="color:#f59e0b;"></i> 10. Enterprise ERP (SAP/Oracle/Xilnex)</button>
+            <button class="tab-btn" onclick="switchTab('tab-master-vault')"><i class="fa-solid fa-key" style="color:#8b5cf6;"></i> 11. Master Vault (ម្ចាស់ប្រព័ន្ធ)</button>
         </div>
 
         <button class="btn-save" onclick="saveAdminSettings()" style="margin-top: 25px; padding: 14px; font-size: 14px;"><i class="fa-solid fa-floppy-disk"></i> រក្សាទុកការកំណត់</button>
@@ -2303,6 +2304,162 @@
 
         </div>
 
+        <!-- 🔐 TAB 11: MASTER OWNER VAULT (LOCKED — SUPER-ADMIN PER-BRANCH ENTITLEMENT ONLY) -->
+        <div id="tab-master-vault" class="tab-pane">
+            <div class="section-title" style="color: #7c3aed; border-bottom: 2px dashed rgba(124,58,237,0.45); padding-bottom: 10px; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                <span><i class="fa-solid fa-vault"></i> 11. មជ្ឈមណ្ឌលបើកសិទ្ធិប្រព័ន្ធពិសេស ៨ ម៉ូឌុល (Master Owner Vault)</span>
+                <span id="t11LockStatusBadge" class="t9-stat-pill" style="background:rgba(239,68,68,0.12); color:#dc2626; border-color:rgba(239,68,68,0.35);">🔒 កំពុងចាក់សោ (Master Only)</span>
+            </div>
+
+            <!-- 🔒 MASTER LOCK GATE (Default Shown — Regular Shop Admin CANNOT Unlock!) -->
+            <div id="t11MasterLockScreen" style="background:linear-gradient(135deg,rgba(15,23,42,0.95),rgba(49,46,129,0.92)); color:#f8fafc; border-radius:18px; padding:32px 22px; text-align:center; border:1.5px solid rgba(139,92,246,0.45); margin-top:10px;">
+                <div style="width:62px; height:62px; border-radius:50%; background:rgba(139,92,246,0.22); color:#c4b5fd; display:flex; align-items:center; justify-content:center; font-size:26px; margin:0 auto 12px;">
+                    <i class="fa-solid fa-lock"></i>
+                </div>
+                <h3 style="font-size:19px; font-weight:900; margin-bottom:8px; color:#ffffff;">🔐 តំបន់ចាក់សោពិសេស — មានតែម្ចាស់ប្រព័ន្ធ (Master Owner) ប៉ុណ្ណោះ</h3>
+                <p style="font-size:12.5px; color:#cbd5e1; max-width:520px; margin:0 auto 18px; line-height:1.6;">
+                    ប្រព័ន្ធពិសេសទាំង ៨ ម៉ូឌុល (KHQR Voice, AI OCR, COD Online, Telegram Mini App, Clinic EMR, Repair/Garage, School &amp; SaaS Portal) ត្រូវបាន <b>បិទលំនាំដើម (Default OFF)</b> គ្រប់សាខា និងភ្ជាប់ហត្ថលេខាឌីជីថល SHA-256 ផ្តាច់មុខតាមសាខា។ សូមវាយ <b>Master Password</b> ដើម្បីដោះសោ៖
+                </p>
+                <div style="max-width:340px; margin:0 auto; display:flex; gap:8px;">
+                    <input type="password" id="t11MasterPassInp" class="input-st" placeholder="បញ្ចូល Master Password..." style="background:rgba(255,255,255,0.12); color:#fff; border-color:rgba(196,181,253,0.4); margin-bottom:0;" onkeydown="if(event.key==='Enter') unlockMasterVaultTab()">
+                    <button type="button" class="btn-action" style="background:linear-gradient(135deg,#8b5cf6,#06b6d4); color:#fff; white-space:nowrap;" onclick="unlockMasterVaultTab()">🔓 ដោះសោ</button>
+                </div>
+                <div id="t11MasterLockErr" style="color:#fda4af; font-size:12px; font-weight:800; margin-top:10px; display:none;"></div>
+            </div>
+
+            <!-- 🔓 UNLOCKED MASTER VAULT PANEL (Visible ONLY after Master Password verified) -->
+            <div id="t11MasterUnlockedPanel" style="display:none;">
+                <div class="t9-top-bar" style="background:linear-gradient(135deg,rgba(139,92,246,0.14),rgba(6,182,212,0.1)); border-color:rgba(139,92,246,0.45);">
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                        <span class="t9-stat-pill"><i class="fa-solid fa-store" style="color:#7c3aed;"></i> សាខាគោលដៅ៖ <b id="t11BranchLabel">---</b></span>
+                        <span class="t9-stat-pill active-cnt" id="t11TotalOnBadge">🟢 កំពុងបើក៖ 0 / 8 ម៉ូឌុល</span>
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn-action" style="background:#fff1f2; color:#dc2626; padding:6px 11px; font-size:12px;" onclick="toggleAllMasterVault(false)">⭕ បិទទាំង ៨</button>
+                        <button type="button" class="btn-action" style="background:#1e293b; color:#f8fafc; padding:6px 11px; font-size:12px;" onclick="lockMasterVaultTab()">🔒 ចាក់សោវិញ</button>
+                    </div>
+                </div>
+
+                <!-- 11.1 PACK 1: SMART COMMERCE & ONLINE -->
+                <div class="t9-group" style="border-left:4px solid #06b6d4;">
+                    <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                        <div class="t9-group-title" style="color:#0891b2;"><i class="fa-solid fa-bolt"></i> 11.1 កញ្ចប់ Killer Add-ons លក់រាយ &amp; លក់ Online (Pack 1: skm_sys_smart_commerce.js)</div>
+                        <span class="t9-group-count" id="t11BadgeP1">0 / 4 ON</span>
+                    </div>
+                    <div class="t9-group-body">
+                        <div class="toggle-row">
+                            <div>
+                                <div>🔊 ប្រកាសសំឡេងខ្មែរពេលលុយចូល &amp; ការពារ Slip ក្លែងក្លាយ (KHQR Voice Alert &amp; Anti-Fake Slip) <span class="t9-badge-off">Locked OFF</span></div>
+                                <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បន្លឺកណ្តឹងធនាគារ &amp; អានទឹកប្រាក់អូតូពេល Paid + ប្រព័ន្ធឆែកលេខ Trx ID ចាប់រូប Slip ស្ទួន/ក្លែងក្លាយផ្ញើ Telegram</div>
+                            </div>
+                            <input type="checkbox" id="mvKhqrVoice" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onMasterVaultChange()">
+                        </div>
+
+                        <div class="toggle-row">
+                            <div>
+                                <div>🤖 AI ថតរូបវិក្កយបត្រក្រដាស ➔ បញ្ចូលស្តុកអូតូ (AI Invoice OCR Stock-In) <span class="t9-badge-off">Locked OFF</span></div>
+                                <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ថតរូបវិក្កយបត្រក្រដាសក្រុមហ៊ុនផ្គត់ផ្ទាត់ ➔ Gemini Vision អានទំនិញ ចំនួន ដើម ផុតកំណត់ ➔ ១ ចុចបូកចូលស្តុក</div>
+                            </div>
+                            <input type="checkbox" id="mvAiOcrStockIn" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onMasterVaultChange()">
+                        </div>
+                        <div class="t9-sub-box">
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🔑 Gemini Vision API Key (សម្រាប់ AI ស្កេនវិក្កយបត្រក្រដាសលើសាខានេះ):</label>
+                            <input type="password" id="mvCfgGeminiKey" class="input-st" placeholder="AIzaSy... (ដាក់តែលើសាខាដែលអ្នកអនុញ្ញាត)" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="onMasterVaultChange()">
+                        </div>
+
+                        <div class="toggle-row">
+                            <div>
+                                <div>🚚 ប្រព័ន្ធលក់ Online, ព្រីនស្លាកដឹក 100×150mm &amp; ផ្ទៀងលុយ COD (Online Seller &amp; COD) <span class="t9-badge-off">Locked OFF</span></div>
+                                <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">តាមដានបញ្ញើ J&amp;T / វីរៈប៊ុនថាំ / អ្នកដឹកផ្ទាល់, ព្រីនស្លាកបិទប្រអប់ 100×150mm, និងផ្ទៀងលុយ COD នៅជាប់ក្រុមហ៊ុនដឹក</div>
+                            </div>
+                            <input type="checkbox" id="mvCodOnline" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onMasterVaultChange()">
+                        </div>
+
+                        <div class="toggle-row">
+                            <div>
+                                <div>✈️ ហាងទំនិញក្នុង Telegram Mini App &amp; ផ្ញើបុងចូល Chat (Telegram Mini App Hub) <span class="t9-badge-off">Locked OFF</span></div>
+                                <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">តំណភ្ជាប់ Mini App ដាក់ក្នុង @BotFather + ប៊ូតុងផ្ញើវិក្កយបត្រឌីជីថល និងសារប្រូម៉ូសិនចូល Telegram ភ្ញៀវ</div>
+                            </div>
+                            <input type="checkbox" id="mvTgMiniApp" style="width:20px; height:20px; accent-color:#06b6d4; cursor:pointer;" onchange="onMasterVaultChange()">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 11.2 PACK 2: HIGH-VALUE VERTICAL SERVICES -->
+                <div class="t9-group" style="border-left:4px solid #10b981;">
+                    <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                        <div class="t9-group-title" style="color:#059669;"><i class="fa-solid fa-hospital-user"></i> 11.2 ប្រព័ន្ធវិស័យសេវាកម្មថ្មី ៣ ប្រភេទ (Pack 2: skm_sys_vertical_services.js)</div>
+                        <span class="t9-group-count" id="t11BadgeP2">0 / 3 ON</span>
+                    </div>
+                    <div class="t9-group-body">
+                        <div class="toggle-row">
+                            <div>
+                                <div>🏥 ប្រព័ន្ធគ្លីនិក &amp; ពេទ្យធ្មេញ (Mini Clinic EMR ➔ បាញ់វេជ្ជបញ្ជាចូល POS ថ្នាំអូតូ) <span class="t9-badge-off">Locked OFF</span></div>
+                                <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចុះឈ្មោះអ្នកជំងឺ អាលែហ្ស៊ី Vitals រោគវិនិច្ឆ័យ ណាត់ជួប ព្រីនវេជ្ជបញ្ជា A4 &amp; ១ ចុចបាញ់ថ្នាំចូលកន្ត្រក POS</div>
+                            </div>
+                            <input type="checkbox" id="mvClinicEmr" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onMasterVaultChange()">
+                        </div>
+
+                        <div class="toggle-row">
+                            <div>
+                                <div>🔧 ប្រព័ន្ធជួសជុលទូរស័ព្ទ/កុំព្យូទ័រ, យានដ្ឋានឡាន/ម៉ូតូ &amp; បោកអ៊ុត (Repair / Garage QR Tracker) <span class="t9-badge-off">Locked OFF</span></div>
+                                <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ថតរូបមុនជួសជុល, កត់ស្លាកលេខ/គីឡូម៉ែត្រប្តូរប្រេង, ព្រីនបង្កាន់ដៃ QR, ផ្ញើ Telegram ហៅភ្ញៀវ &amp; បាញ់ចូល POS</div>
+                            </div>
+                            <input type="checkbox" id="mvRepairGarage" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onMasterVaultChange()">
+                        </div>
+
+                        <div class="toggle-row">
+                            <div>
+                                <div>🎓 ប្រព័ន្ធសាលាបង្រៀនគួរ &amp; មជ្ឈមណ្ឌលភាសា (Mini School Attendance Telegram + Tuition KHQR) <span class="t9-badge-off">Locked OFF</span></div>
+                                <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បញ្ជីសិស្ស ថ្នាក់រៀន ស្រង់វត្តមានផ្ញើ Telegram ឪពុកម្តាយភ្លាមៗ &amp; ចេញវិក្កយបត្រថ្លៃសិក្សាប្រចាំខែភ្ជាប់ KHQR</div>
+                            </div>
+                            <input type="checkbox" id="mvSchoolTuition" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onMasterVaultChange()">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 11.3 PACK 3: SKM SAAS MASTER PORTAL -->
+                <div class="t9-group" style="border-left:4px solid #ef4444;">
+                    <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                        <div class="t9-group-title" style="color:#dc2626;"><i class="fa-solid fa-crown"></i> 11.3 ផ្ទាំងគ្រប់គ្រងអតិថិជនជួលប្រព័ន្ធរបស់អ្នកផ្ទាល់ (Pack 3: skm_sys_saas_portal.js)</div>
+                        <span class="t9-group-count" id="t11BadgeP3">0 / 1 ON</span>
+                    </div>
+                    <div class="t9-group-body">
+                        <div class="toggle-row" style="border-color:rgba(239,68,68,0.35);">
+                            <div>
+                                <div>👑 SKM SaaS Auto-Onboarding &amp; License Billing Portal <span class="t9-badge-new">ម្ចាស់ប្រព័ន្ធផ្ទាល់</span></div>
+                                <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">⚠️ <b>បើកតែលើសាខាផ្ទាល់ខ្លួនរបស់អ្នកប៉ុណ្ណោះ!</b> បង្កើតសាខា &amp; License Key ក្នុង ១ ចុច, មើលហាងជិតផុតកំណត់, បន្ត +30ថ្ងៃ/+1ឆ្នាំ និងគណនា MRR</div>
+                            </div>
+                            <input type="checkbox" id="mvSaasMasterPortal" style="width:20px; height:20px; accent-color:#ef4444; cursor:pointer;" onchange="onMasterVaultChange()">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Configs -->
+                <div class="section-box" style="margin-top:10px;">
+                    <div style="font-size:13px; font-weight:900; margin-bottom:10px; color:#7c3aed;"><i class="fa-solid fa-sliders"></i> ការកំណត់បន្ថែមសម្រាប់ម៉ូឌុលទាំង ៨</div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px;">
+                        <div>
+                            <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:4px;">🚚 ក្រុមហ៊ុនដឹក COD លំនាំដើម:</label>
+                            <input id="mvCfgCodCarrier" class="input-st" value="J&T Express" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="onMasterVaultChange()">
+                        </div>
+                        <div>
+                            <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:4px;">🩺 ឈ្មោះគ្រូពេទ្យលើវេជ្ជបញ្ជា:</label>
+                            <input id="mvCfgDoctorName" class="input-st" placeholder="Dr. ..." style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="onMasterVaultChange()">
+                        </div>
+                        <div>
+                            <label style="font-size:11.5px; font-weight:800; display:block; margin-bottom:4px;">🎓 ថ្លៃសាលាលំនាំដើម/ខែ ($):</label>
+                            <input id="mvCfgSchoolFee" type="number" class="input-st" value="25" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="onMasterVaultChange()">
+                        </div>
+                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; font-size:12px; font-weight:800; padding:8px 10px; background:var(--store-bg); border-radius:9px; border:1px solid var(--border-color);">
+                            <input type="checkbox" id="mvCfgVoiceAuto" checked style="width:17px; height:17px; accent-color:#06b6d4;" onchange="onMasterVaultChange()">
+                            <span>🔊 បន្លឺសំឡេងអូតូពេល Paid</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </div>
     
     <button class="btn-save btn-save-mobile" onclick="saveAdminSettings()"><i class="fa-solid fa-floppy-disk"></i> រក្សាទុកការកំណត់ទាំងអស់ (Save Changes)</button>
@@ -3250,6 +3407,24 @@
         if (document.getElementById('erpCfgWinBackDays')) document.getElementById('erpCfgWinBackDays').value = erpC.winBackDays || 30;
         if (document.getElementById('erpCfgCycleBatchSize')) document.getElementById('erpCfgCycleBatchSize').value = erpC.cycleBatchSize || 10;
         if (typeof refreshTab10UIState === 'function') refreshTab10UIState();
+        // Tab 11: Master Owner Vault (Load state into hidden locked panel — remains LOCKED until Master Password entered!)
+        const mvObj = (sys && sys.masterVault && typeof sys.masterVault === 'object') ? sys.masterVault : {};
+        const mvMods = (mvObj.modules && typeof mvObj.modules === 'object') ? mvObj.modules : {};
+        const mvCfg = (mvObj.config && typeof mvObj.config === 'object') ? mvObj.config : {};
+        setPfChk('mvKhqrVoice', mvMods.khqrVoice === true);
+        setPfChk('mvAiOcrStockIn', mvMods.aiOcrStockIn === true);
+        setPfChk('mvCodOnline', mvMods.codOnline === true);
+        setPfChk('mvTgMiniApp', mvMods.tgMiniApp === true);
+        setPfChk('mvClinicEmr', mvMods.clinicEmr === true);
+        setPfChk('mvRepairGarage', mvMods.repairGarage === true);
+        setPfChk('mvSchoolTuition', mvMods.schoolTuition === true);
+        setPfChk('mvSaasMasterPortal', mvMods.saasMasterPortal === true);
+        if (document.getElementById('mvCfgGeminiKey')) document.getElementById('mvCfgGeminiKey').value = mvCfg.geminiApiKey || '';
+        if (document.getElementById('mvCfgCodCarrier')) document.getElementById('mvCfgCodCarrier').value = mvCfg.codDefaultCarrier || 'J&T Express';
+        if (document.getElementById('mvCfgDoctorName')) document.getElementById('mvCfgDoctorName').value = mvCfg.clinicDoctorName || '';
+        if (document.getElementById('mvCfgSchoolFee')) document.getElementById('mvCfgSchoolFee').value = mvCfg.schoolMonthlyDefault || 25;
+        if (document.getElementById('mvCfgVoiceAuto')) document.getElementById('mvCfgVoiceAuto').checked = mvCfg.voiceAutoAnnounce !== false;
+        if (typeof refreshMasterVaultUI === 'function') refreshMasterVaultUI();
         if (document.getElementById('setAntiFraudDiscountLimit')) document.getElementById('setAntiFraudDiscountLimit').value = sys.antiFraudDiscountLimit || 15;
         if (document.getElementById('setAntiFraudTelegramChatId')) document.getElementById('setAntiFraudTelegramChatId').value = sys.antiFraudTelegramChatId || '';
         if (document.getElementById('setExpiryWarnDays')) document.getElementById('setExpiryWarnDays').value = sys.expiryWarnDays || 30;
@@ -3542,6 +3717,39 @@
             winBackDays: Math.max(7, parseInt(document.getElementById('erpCfgWinBackDays')?.value) || 30),
             cycleBatchSize: Math.max(5, Math.min(50, parseInt(document.getElementById('erpCfgCycleBatchSize')?.value) || 10))
         };
+        // 🔐 Tab 11 Master Owner Vault: ONLY sign & write when Master Owner has unlocked Tab 11!
+        if (typeof window.__skmMasterVaultUnlocked !== 'undefined' && window.__skmMasterVaultUnlocked === true) {
+            const mvModules = {
+                khqrVoice: Boolean(document.getElementById('mvKhqrVoice')?.checked),
+                aiOcrStockIn: Boolean(document.getElementById('mvAiOcrStockIn')?.checked),
+                codOnline: Boolean(document.getElementById('mvCodOnline')?.checked),
+                tgMiniApp: Boolean(document.getElementById('mvTgMiniApp')?.checked),
+                clinicEmr: Boolean(document.getElementById('mvClinicEmr')?.checked),
+                repairGarage: Boolean(document.getElementById('mvRepairGarage')?.checked),
+                schoolTuition: Boolean(document.getElementById('mvSchoolTuition')?.checked),
+                saasMasterPortal: Boolean(document.getElementById('mvSaasMasterPortal')?.checked)
+            };
+            const enabledSorted = Object.keys(mvModules).filter(k => mvModules[k] === true).sort();
+            const brUpper = String(BRANCH || 'branch_1').trim().toUpperCase();
+            const signedSig = enabledSorted.length > 0
+                ? adminSha256(`SKM_MASTER_VAULT_2026_TS_LOCK|tang sopheng|${brUpper}|${enabledSorted.join(',')}`)
+                : '';
+            sys.masterVault = {
+                branchId: brUpper,
+                sig: signedSig,
+                updatedAt: new Date().toISOString(),
+                modules: mvModules,
+                config: {
+                    geminiApiKey: (document.getElementById('mvCfgGeminiKey')?.value || '').trim(),
+                    codDefaultCarrier: (document.getElementById('mvCfgCodCarrier')?.value || 'J&T Express').trim(),
+                    clinicDoctorName: (document.getElementById('mvCfgDoctorName')?.value || '').trim(),
+                    schoolMonthlyDefault: Math.max(1, parseFloat(document.getElementById('mvCfgSchoolFee')?.value) || 25),
+                    voiceAutoAnnounce: document.getElementById('mvCfgVoiceAuto')?.checked !== false
+                }
+            };
+        } else if (existingSys && existingSys.masterVault) {
+            sys.masterVault = existingSys.masterVault;
+        }
         sys.antiFraudDiscountLimit = parseFloat(document.getElementById('setAntiFraudDiscountLimit')?.value) || 15;
         sys.antiFraudTelegramChatId = (document.getElementById('setAntiFraudTelegramChatId')?.value || '').trim();
         sys.expiryWarnDays = parseInt(document.getElementById('setExpiryWarnDays')?.value) || 30;
@@ -5301,6 +5509,75 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         refreshTab10UIState();
         saveAdminSettings();
         showToast(`👑 បានបំពាក់កញ្ចប់ "${p.label}" រួចរាល់!`);
+    }
+
+    // ==========================================
+    // 🔐 TAB 11: MASTER OWNER VAULT CONTROLLER (Super-Admin Lock + Per-Branch SHA-256 Signer)
+    // ==========================================
+    window.__skmMasterVaultUnlocked = false;
+    const MASTER_VAULT_IDS = ['mvKhqrVoice','mvAiOcrStockIn','mvCodOnline','mvTgMiniApp','mvClinicEmr','mvRepairGarage','mvSchoolTuition','mvSaasMasterPortal'];
+
+    function unlockMasterVaultTab() {
+        const inp = document.getElementById('t11MasterPassInp');
+        const err = document.getElementById('t11MasterLockErr');
+        const val = (inp ? inp.value : '').trim().toLowerCase();
+        if (val !== 'tang sopheng') {
+            if (err) { err.textContent = '❌ Master Password មិនត្រឹមត្រូវទេ! មានតែម្ចាស់ប្រព័ន្ធប៉ុណ្ណោះអាចដោះសោបាន។'; err.style.display = 'block'; }
+            return;
+        }
+        window.__skmMasterVaultUnlocked = true;
+        if (inp) inp.value = '';
+        if (err) err.style.display = 'none';
+        document.getElementById('t11MasterLockScreen').style.display = 'none';
+        document.getElementById('t11MasterUnlockedPanel').style.display = 'block';
+        const stB = document.getElementById('t11LockStatusBadge');
+        if (stB) { stB.textContent = '🔓 ដោះសោដោយម្ចាស់ប្រព័ន្ធ (Unlocked)'; stB.style.background = 'rgba(16,185,129,0.14)'; stB.style.color = '#059669'; }
+        refreshMasterVaultUI();
+        showToast('🔓 ដោះសោ Master Owner Vault សម្រាប់សាខា ' + BRANCH + ' ជោគជ័យ!');
+    }
+
+    function lockMasterVaultTab() {
+        window.__skmMasterVaultUnlocked = false;
+        document.getElementById('t11MasterUnlockedPanel').style.display = 'none';
+        document.getElementById('t11MasterLockScreen').style.display = 'block';
+        const stB = document.getElementById('t11LockStatusBadge');
+        if (stB) { stB.textContent = '🔒 កំពុងចាក់សោ (Master Only)'; stB.style.background = 'rgba(239,68,68,0.12)'; stB.style.color = '#dc2626'; }
+        showToast('🔒 បានចាក់សោ Master Vault វិញ!');
+    }
+
+    function refreshMasterVaultUI() {
+        const brEl = document.getElementById('t11BranchLabel');
+        if (brEl) brEl.textContent = BRANCH;
+        const cntOf = (ids) => ids.reduce((s, id) => {
+            const c = document.getElementById(id);
+            const on = Boolean(c && c.checked);
+            if (c && c.closest('.toggle-row')) c.closest('.toggle-row').classList.toggle('t9-is-on', on);
+            return s + (on ? 1 : 0);
+        }, 0);
+        const c1 = cntOf(['mvKhqrVoice','mvAiOcrStockIn','mvCodOnline','mvTgMiniApp']);
+        const c2 = cntOf(['mvClinicEmr','mvRepairGarage','mvSchoolTuition']);
+        const c3 = cntOf(['mvSaasMasterPortal']);
+        const tot = c1 + c2 + c3;
+        const bTot = document.getElementById('t11TotalOnBadge');
+        if (bTot) bTot.textContent = `🟢 កំពុងបើក៖ ${tot} / 8 ម៉ូឌុល`;
+        const setB = (id, c, max) => { const el = document.getElementById(id); if (el) { el.textContent = `${c} / ${max} ON`; el.classList.toggle('has-on', c > 0); } };
+        setB('t11BadgeP1', c1, 4);
+        setB('t11BadgeP2', c2, 3);
+        setB('t11BadgeP3', c3, 1);
+    }
+
+    function onMasterVaultChange() {
+        if (!window.__skmMasterVaultUnlocked) return;
+        refreshMasterVaultUI();
+        saveAdminSettings();
+    }
+
+    function toggleAllMasterVault(state) {
+        if (!window.__skmMasterVaultUnlocked) return;
+        MASTER_VAULT_IDS.forEach(id => { const el = document.getElementById(id); if (el) el.checked = Boolean(state); });
+        refreshMasterVaultUI();
+        saveAdminSettings();
+        showToast(state ? '💎 បានបើកប្រព័ន្ធពិសេសទាំង ៨!' : '⭕ បានបិទប្រព័ន្ធពិសេសទាំង ៨ សម្រាប់សាខា ' + BRANCH + '!');
     }
 
     window.onload = initAdmin;

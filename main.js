@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.41';
+window.SKM.version = '12.42';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -172,10 +172,66 @@ window.SKM.idb = (function() {
 
 // ⚡ Smart Conditional Pro-Plugin Lazy Loader (Loads ONLY plugins turned ON for this branch!)
 window.SKM._loadedPlugins = window.SKM._loadedPlugins || {};
+// 🔐 Pure-JS SHA-256 + Per-Branch Master Owner Entitlement Verifier (Blocks unauthorized branches & manual edits!)
+window.SKM.sha256 = function(ascii) {
+    function rr(v, a) { return (v >>> a) | (v << (32 - a)); }
+    const maxWord = Math.pow(2, 32);
+    const words = [], isComp = {}, h = [], k = [];
+    let pc = 0;
+    for (let c = 2; pc < 64; c++) {
+        if (!isComp[c]) {
+            for (let i = 0; i < 313; i += c) isComp[i] = c;
+            h[pc] = (Math.pow(c, 0.5) * maxWord) | 0;
+            k[pc++] = (Math.pow(c, 1 / 3) * maxWord) | 0;
+        }
+    }
+    const utf8 = unescape(encodeURIComponent(String(ascii)));
+    const bitLen = utf8.length * 8;
+    let pad = utf8 + '\x80';
+    while (pad.length % 64 - 56) pad += '\x00';
+    for (let i = 0; i < pad.length; i++) words[i >> 2] |= pad.charCodeAt(i) << ((3 - i) % 4) * 8;
+    words.push((bitLen / maxWord) | 0, bitLen | 0);
+    for (let j = 0; j < words.length;) {
+        const w = words.slice(j, j += 16), oldH = h.slice(0);
+        for (let i = 0; i < 64; i++) {
+            const w15 = w[i - 15], w2 = w[i - 2], a = h[0], e = h[4];
+            const t1 = h[7] + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & h[5]) ^ ((~e) & h[6])) + k[i]
+                + (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0);
+            const t2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & h[1]) ^ (a & h[2]) ^ (h[1] & h[2]));
+            h.unshift((t1 + t2) | 0); h.pop(); h[4] = (h[4] + t1) | 0;
+        }
+        for (let i = 0; i < 8; i++) h[i] = (h[i] + oldH[i]) | 0;
+    }
+    let out = '';
+    for (let i = 0; i < 8; i++) for (let j = 3; j >= 0; j--) { const b = (h[i] >> (j * 8)) & 255; out += (b < 16 ? '0' : '') + b.toString(16); }
+    return out;
+};
+
+window.SKM.getVerifiedMasterModules = function() {
+    const sys = window.sysSettings || {};
+    const mv = sys.masterVault;
+    if (!mv || typeof mv !== 'object' || !mv.modules || typeof mv.modules !== 'object' || !mv.sig) return {};
+    const curBr = window.SKM.getBranchId().toUpperCase();
+    if (String(mv.branchId || '').trim().toUpperCase() !== curBr) return {};
+    const enabledKeys = Object.keys(mv.modules).filter(k => mv.modules[k] === true).sort();
+    if (!enabledKeys.length) return {};
+    const expectedSig = window.SKM.sha256(`SKM_MASTER_VAULT_2026_TS_LOCK|tang sopheng|${curBr}|${enabledKeys.join(',')}`);
+    if (String(mv.sig) !== expectedSig) return {};
+    const verified = {};
+    enabledKeys.forEach(k => { verified[k] = true; });
+    return verified;
+};
+
 window.SKM.loadActiveProPlugins = function() {
     const sys = window.sysSettings || {};
     const pf = (sys.proFeatures && typeof sys.proFeatures === 'object') ? sys.proFeatures : {};
     const ef = (sys.erpFeatures && typeof sys.erpFeatures === 'object') ? sys.erpFeatures : {};
+    const mf = window.SKM.getVerifiedMasterModules();
+    const mvAnyOn = Object.keys(mf).length > 0;
+    const mvPack1 = Boolean(mf.khqrVoice || mf.aiOcrStockIn || mf.codOnline || mf.tgMiniApp);
+    const mvPack2 = Boolean(mf.clinicEmr || mf.repairGarage || mf.schoolTuition);
+    const mvPack3 = Boolean(mf.saasMasterPortal);
+
     const erpAnyOn = Object.values(ef).some(v => v === true);
     const erpPackA = Boolean(ef.creditLimit || ef.makerChecker || ef.threeWayMatch);
     const erpPackB = Boolean(ef.smartReorder || ef.abcAnalytics || ef.lotRecall);
@@ -195,6 +251,10 @@ window.SKM.loadActiveProPlugins = function() {
         { id: 'skm-erp-finance-hq',    src: 'erp_finance_hq.js?v=12.32',       on: erpPackC },
         { id: 'skm-erp-hq-loyalty-ap', src: 'erp_hq_loyalty_ap.js?v=12.33',    on: erpPackD },
         { id: 'skm-erp-pro-ops',       src: 'erp_pro_ops.js?v=12.36',          on: erpPackE },
+        { id: 'skm-master-vault-core', src: 'skm_master_vault_core.js?v=12.42', on: mvAnyOn },
+        { id: 'skm-sys-smart-commerce', src: 'skm_sys_smart_commerce.js?v=12.42', on: mvPack1 },
+        { id: 'skm-sys-vertical-services', src: 'skm_sys_vertical_services.js?v=12.42', on: mvPack2 },
+        { id: 'skm-sys-saas-portal',   src: 'skm_sys_saas_portal.js?v=12.42',  on: mvPack3 },
         { id: 'skm-mobile-speed-suite',src: 'pos_mobile_speed_suite.js?v=12.27', on: Boolean(pf.mobileSpeedSuite) },
         { id: 'skm-web-bt-printer',    src: 'pos_web_bluetooth_printer.js',    on: Boolean(pf.webBluetoothPrinter || sys.silentPrintMode === 'web_bluetooth') },
         { id: 'skm-anti-fraud-audit',  src: 'anti_fraud_audit.js',             on: Boolean(pf.antiFraudAudit || pf.antiFraudTelegram) },
