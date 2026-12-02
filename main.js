@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.31';
+window.SKM.version = '12.32';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -175,12 +175,22 @@ window.SKM._loadedPlugins = window.SKM._loadedPlugins || {};
 window.SKM.loadActiveProPlugins = function() {
     const sys = window.sysSettings || {};
     const pf = (sys.proFeatures && typeof sys.proFeatures === 'object') ? sys.proFeatures : {};
+    const ef = (sys.erpFeatures && typeof sys.erpFeatures === 'object') ? sys.erpFeatures : {};
+    const erpAnyOn = Object.values(ef).some(v => v === true);
+    const erpPackA = Boolean(ef.creditLimit || ef.makerChecker || ef.threeWayMatch);
+    const erpPackB = Boolean(ef.smartReorder || ef.abcAnalytics || ef.lotRecall);
+    const erpPackC = Boolean(ef.autoPnL || ef.hqCentral);
+    const priceAuditOn = Boolean(ef.priceAudit) || (Boolean(pf.pharmacyPriceAudit) && window.SKM.getBranchId().toUpperCase() === 'SAMPOVPICH');
 
     const specs = [
         { id: 'skm-dinein-table-tabs', src: 'pos_dinein_table_tabs.js?v=12.8', on: Boolean(pf.restaurantPro || pf.spicyNoodlePro || pf.kitchenAutoPrint || sys.toggleTableFeature) },
         { id: 'skm-spicy-noodle-pro',  src: 'pos_spicy_noodle_pro.js?v=12.8',  on: Boolean(pf.spicyNoodlePro) },
         { id: 'skm-pharmacy-pro',      src: 'pos_pharmacy_pro.js',             on: Boolean(pf.pharmacyPro) },
-        { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.31', on: Boolean(pf.pharmacyPriceAudit) && window.SKM.getBranchId().toUpperCase() === 'SAMPOVPICH' },
+        { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.32', on: priceAuditOn },
+        { id: 'skm-erp-suite-core',    src: 'erp_suite_core.js?v=12.32',       on: erpAnyOn },
+        { id: 'skm-erp-control-guard', src: 'erp_control_guard.js?v=12.32',    on: erpPackA },
+        { id: 'skm-erp-stock-brain',   src: 'erp_stock_brain.js?v=12.32',      on: erpPackB },
+        { id: 'skm-erp-finance-hq',    src: 'erp_finance_hq.js?v=12.32',       on: erpPackC },
         { id: 'skm-mobile-speed-suite',src: 'pos_mobile_speed_suite.js?v=12.27', on: Boolean(pf.mobileSpeedSuite) },
         { id: 'skm-web-bt-printer',    src: 'pos_web_bluetooth_printer.js',    on: Boolean(pf.webBluetoothPrinter || sys.silentPrintMode === 'web_bluetooth') },
         { id: 'skm-anti-fraud-audit',  src: 'anti_fraud_audit.js',             on: Boolean(pf.antiFraudAudit || pf.antiFraudTelegram) },

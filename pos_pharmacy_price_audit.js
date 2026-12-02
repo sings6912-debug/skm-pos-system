@@ -34,6 +34,8 @@
     };
 
     window.isPharmacyPriceAuditEnabled = function () {
+        const ef = (window.sysSettings && window.sysSettings.erpFeatures) ? window.sysSettings.erpFeatures : {};
+        if (ef.priceAudit === true) return true;
         return getBranch().toUpperCase() === ALLOWED_BRANCH && getPF().pharmacyPriceAudit === true;
     };
 
@@ -368,7 +370,7 @@
                 <div class="skm-pa-box">
                     <div class="skm-pa-head">
                         <div>
-                            <strong style="font-size:16px; color:#10b981;">🩺 ត្រួតពិនិត្យតម្លៃ &amp; ស្តុកឱសថ (SAMPOVPICH Smart Audit)</strong>
+                            <strong style="font-size:16px; color:#10b981;">🩺 ត្រួតពិនិត្យតម្លៃ &amp; ស្តុកឆ្លាតវៃ (${esc(getBranch())} Smart Audit)</strong>
                             <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">ចាប់រកតម្លៃលក់ខាត, លក់ $0, ដើម $0, ច្រឡំក្បៀស, ឈ្មោះស្ទួន &amp; ថ្ងៃផុតកំណត់ — អាចចុច «🙈 ទុកបែបនេះ» បើចង់រក្សាទុក</div>
                         </div>
                         <div style="display:flex; gap:6px; align-items:center;">

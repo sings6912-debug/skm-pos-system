@@ -500,6 +500,7 @@
             <button class="tab-btn" onclick="switchTab('tab-tables')"><i class="fa-solid fa-chair"></i> 7. លេខតុ & ទិន្នន័យ</button>
             <button class="tab-btn" onclick="switchTab('tab-printer')"><i class="fa-solid fa-print"></i> 8. ខ្នាតម៉ាស៊ីនព្រីន & រូប</button>
             <button class="tab-btn" onclick="switchTab('tab-pro')"><i class="fa-solid fa-rocket"></i> 9. មុខងារ Pro & អេក្រង់បន្ថែម</button>
+            <button class="tab-btn" onclick="switchTab('tab-erp')"><i class="fa-solid fa-crown" style="color:#f59e0b;"></i> 10. Enterprise ERP (SAP/Oracle/Xilnex)</button>
         </div>
 
         <button class="btn-save" onclick="saveAdminSettings()" style="margin-top: 25px; padding: 14px; font-size: 14px;"><i class="fa-solid fa-floppy-disk"></i> រក្សាទុកការកំណត់</button>
@@ -1982,6 +1983,184 @@
                 </div>
             </div>
         </div>
+
+        <!-- 👑 TAB 10: ENTERPRISE ERP SUITE (SAP / ORACLE / XILNEX — MODULAR & DEFAULT OFF) -->
+        <div id="tab-erp" class="tab-pane">
+            <div class="section-title" style="color: #d97706; border-bottom: 2px dashed rgba(245,158,11,0.5); padding-bottom: 10px; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+                <span><i class="fa-solid fa-crown"></i> 10. មជ្ឈមណ្ឌល Enterprise ERP (បម្លែងគំនិត SAP / Oracle / Xilnex)</span>
+                <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                    <button type="button" class="btn-action" style="background:#f0fdf4; color:var(--success); padding:6px 11px; font-size:12px;" onclick="toggleAllTab10Erp(true)">✅ បើកទាំងអស់</button>
+                    <button type="button" class="btn-action" style="background:#fff1f2; color:var(--danger); padding:6px 11px; font-size:12px;" onclick="toggleAllTab10Erp(false)">⭕ បិទទាំងអស់</button>
+                </div>
+            </div>
+
+            <div class="t9-top-bar" style="background:linear-gradient(135deg,rgba(245,158,11,0.12),rgba(16,185,129,0.08)); border-color:rgba(245,158,11,0.4);">
+                <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                    <span class="t9-stat-pill"><i class="fa-solid fa-store" style="color:#d97706;"></i> សាខា៖ <b id="t10BranchLabel">---</b></span>
+                    <span class="t9-stat-pill active-cnt" id="t10TotalOnBadge">🟢 កំពុងបើក៖ 0 / 9 ម៉ូឌុល ERP</span>
+                </div>
+                <div style="font-size:11.5px; color:var(--text-muted); font-weight:700;">
+                    ⚡ បំបែកជា ៣ ឯកសារដាច់ដោយឡែក — <b>Default OFF ១០០%</b> (មិនផ្ទុកកូដ 0 KB បើមិនបានបើក!)
+                </div>
+            </div>
+
+            <!-- 1-Click Enterprise Presets -->
+            <div style="background: rgba(245,158,11,0.06); border: 1px solid rgba(245,158,11,0.3); padding: 13px; border-radius: 14px; margin-bottom: 16px;">
+                <div style="font-size:13px; font-weight:900; color:#b45309; margin-bottom:9px;"><i class="fa-solid fa-wand-magic-sparkles"></i> កញ្ចប់ Mini-ERP ១ ចុច (បិទ/បើកងាយស្រួលតាមប្រភេទហាង)</div>
+                <div class="t9-preset-grid">
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #10b981;" onclick="applyTab10Preset('pharmacy_erp')">
+                        <span>💊 ឱសថស្ថាន Mini-SAP</span>
+                        <small>Credit Aging, 3-Way, MRP, ABC, Lot Recall, P&amp;L, Audit</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #3b82f6;" onclick="applyTab10Preset('mart_wholesale_erp')">
+                        <span>🛒 ម៉ាត &amp; លក់ដុំ Pro</span>
+                        <small>Credit Hold, Maker-Checker, 3-Way, MRP, ABC, P&amp;L, Audit</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #8b5cf6;" onclick="applyTab10Preset('franchise_hq')">
+                        <span>🌐 Franchise (Xilnex HQ)</span>
+                        <small>Maker-Checker, MRP, ABC, Auto P&amp;L, HQ ឆ្លងសាខា</small>
+                    </button>
+                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #64748b;" onclick="applyTab10Preset('off_all')">
+                        <span>⭕ បិទ ERP ទាំងអស់</span>
+                        <small>ប្រើ POS សាមញ្ញដើម (0 KB ERP)</small>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 10.1 🛡️ PACK A: SAP/ORACLE INTERNAL CONTROLS -->
+            <div class="t9-group" style="border-left: 4px solid #ef4444;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #dc2626;">
+                        <i class="fa-solid fa-shield-halved"></i> 10.1 ប្រព័ន្ធការពារលុយហូរចេញ &amp; ទប់ស្កាត់ការបន្លំ (Pack A: erp_control_guard.js)
+                    </div>
+                    <span class="t9-group-count" id="t10BadgePackA">0 / 3 ON</span>
+                </div>
+                <div class="t9-group-body">
+                    <div class="toggle-row">
+                        <div>
+                            <div>💳 ដែនកំណត់ជំពាក់ (Credit Limit Hold) &amp; តារាងអាយុបំណុល AR Aging (0-30 / 31-60 / 61-90 / &gt;90 ថ្ងៃ) <span class="t9-badge-new">SAP/Oracle</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចាក់សោហាមលក់ជំពាក់បន្ថែមពេលអតិថិជនជំពាក់លើសកម្រិត ឬហួសថ្ងៃកំណត់ + តារាងអាយុបំណុល &amp; សាររំលឹកទារប្រាក់</div>
+                        </div>
+                        <input type="checkbox" id="erpCreditLimit" style="width:20px; height:20px; accent-color:#ef4444; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+                    <div class="t9-sub-box amber" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">💵 ដែនជំពាក់លំនាំដើមទូទៅ ($ — 0 = កំណត់តាមអតិថិជន):</label>
+                            <input type="number" id="erpCfgDefaultCreditLimit" class="input-st" value="0" min="0" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">📅 ចំនួនថ្ងៃជំពាក់អតិបរមា (Max Credit Days):</label>
+                            <input type="number" id="erpCfgMaxCreditDays" class="input-st" value="30" min="1" max="365" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>✅ ប្រព័ន្ធស្នើសុំ &amp; អនុម័ត (Maker-Checker Approval Workflow + Telegram Code) <span class="t9-badge-new">SAP</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ពេលបុគ្គលិកលក់ដាក់បញ្ចុះតម្លៃលើសកម្រិត ប្រព័ន្ធបាញ់កូដ ៤ ខ្ទង់ចូល Telegram ម្ចាស់ហាងដើម្បីអនុម័តមុនគិតលុយ</div>
+                        </div>
+                        <input type="checkbox" id="erpMakerChecker" style="width:20px; height:20px; accent-color:#ef4444; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+                    <div class="t9-sub-box danger">
+                        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🏷️ បុគ្គលិកអាចបញ្ចុះតម្លៃដោយខ្លួនឯងបានត្រឹម (%) — លើសនេះត្រូវសុំអនុម័ត៖</label>
+                        <input type="number" id="erpCfgMakerMaxDiscPct" class="input-st" value="10" min="0" max="100" style="padding:7px 10px; font-size:12.5px; margin-bottom:0; max-width:200px;" onchange="saveAdminSettings()">
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>🧾 ផ្ទៀងផ្ទាត់ ៣ ជាន់ពេលទទួលស្តុកចូល (3-Way Match: PO ↔ រាប់ពិត GRN ↔ វិក្កយបត្រ + Moving Avg Cost) <span class="t9-badge-new">SAP/Oracle</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ចាប់កំហុសខ្វះចំនួន ឬអ្នកផ្គត់ផ្ទាត់ឡើងថ្លៃដើមភ្លាមៗពេលទទួលទំនិញ + គណនាថ្លៃដើមមធ្យមអូតូ &amp; Sync Cloud</div>
+                        </div>
+                        <input type="checkbox" id="erpThreeWayMatch" style="width:20px; height:20px; accent-color:#ef4444; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 10.2 🧠 PACK B: SAP/ORACLE INVENTORY INTELLIGENCE -->
+            <div class="t9-group" style="border-left: 4px solid #10b981;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #059669;">
+                        <i class="fa-solid fa-brain"></i> 10.2 ខួរក្បាលវិភាគស្តុក, ព្យាករណ៍ &amp; តាមដាន (Pack B: erp_stock_brain.js + Price Audit)
+                    </div>
+                    <span class="t9-group-count" id="t10BadgePackB">0 / 4 ON</span>
+                </div>
+                <div class="t9-group-body">
+                    <div class="toggle-row">
+                        <div>
+                            <div>📈 ព្យាករណ៍ស្តុក &amp; បញ្ជាទិញអូតូ (Smart MRP Reorder — តាមល្បឿនលក់ពិត ៣០ ថ្ងៃ) <span class="t9-badge-new">SAP MRP</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">គណនា «សល់លក់បានប៉ុន្មានថ្ងៃទៀត» &amp; ចំនួនត្រូវទិញថែម + ប៉ាន់ស្មានថវិកា &amp; ផ្ញើបញ្ជីទិញចូល Telegram ក្នុង ១ ចុច</div>
+                        </div>
+                        <input type="checkbox" id="erpSmartReorder" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+                    <div class="t9-sub-box" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px;">
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🚚 រយៈពេលក្រុមហ៊ុនដឹកជញ្ជូន (Lead Time — ថ្ងៃ):</label>
+                            <input type="number" id="erpCfgMrpLeadDays" class="input-st" value="5" min="1" max="90" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                        <div>
+                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🛡️ ស្តុកបម្រុងសុវត្ថិភាព (Safety Buffer — ថ្ងៃ):</label>
+                            <input type="number" id="erpCfgMrpBufferDays" class="input-st" value="7" min="1" max="90" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                        </div>
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>🏆 ចាត់ថ្នាក់ទំនិញ A–B–C (Pareto 80/20 — ដឹងមុខណារកលុយឱ្យពិត &amp; មុខណាកប់ដើមទុន) <span class="t9-badge-new">SAP/Oracle</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បែងចែកទំនិញជា Class A (Top 80% ចំណូល), Class B (15%) និង Class C (លក់យឺត/កប់ដើមទុន) + Export CSV</div>
+                        </div>
+                        <input type="checkbox" id="erpAbcAnalytics" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>🔍 តាមដានប្រវត្តិ Lot/Batch Recall (End-to-End Traceability — លើធ្នើរ + ភ្ញៀវដែលបានទិញ) <span class="t9-badge-new">SAP Pharma</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ស្វែងរកលេខ Lot/Batch ឬឈ្មោះថ្នាំ ដឹងភ្លាមថានៅសល់លើធ្នើរប៉ុន្មាន និងបានលក់ឱ្យអតិថិជនណាខ្លះ (ឈ្មោះ + ទូរស័ព្ទ)</div>
+                        </div>
+                        <input type="checkbox" id="erpLotRecall" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>🩺 ត្រួតពិនិត្យតម្លៃ &amp; ស្តុកឆ្លាតវៃគ្រប់សាខា (Smart Price &amp; Stock Audit — ចាប់ខាតដើម, $0, ក្បៀស, ស្ទួន) <span class="t9-badge-new">SKM Unique</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ប្រើបានគ្រប់សាខា (ឱសថស្ថាន, ម៉ាត, លក់ដុំ...) មានប៊ូតុង «🙈 ទុកបែបនេះ», កែរហ័ស &amp; ដាស់តឿនទន់ពេល Save</div>
+                        </div>
+                        <input type="checkbox" id="erpPriceAudit" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+                </div>
+            </div>
+
+            <!-- 10.3 💼 PACK C: ORACLE FINANCE & XILNEX HQ -->
+            <div class="t9-group" style="border-left: 4px solid #8b5cf6;">
+                <div class="t9-group-head" onclick="toggleTab9Section(this)">
+                    <div class="t9-group-title" style="color: #7c3aed;">
+                        <i class="fa-solid fa-chart-line"></i> 10.3 ហិរញ្ញវត្ថុ P&amp;L កម្រិតខ្ពស់ &amp; Xilnex HQ ឆ្លងសាខា (Pack C: erp_finance_hq.js)
+                    </div>
+                    <span class="t9-group-count" id="t10BadgePackC">0 / 2 ON</span>
+                </div>
+                <div class="t9-group-body">
+                    <div class="toggle-row">
+                        <div>
+                            <div>📊 របាយការណ៍ចំណេញ-ខាត (Auto P&amp;L), លំហូរសាច់ប្រាក់ &amp; What-If Margin Simulator <span class="t9-badge-new">Oracle</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">តារាង P&amp;L ផ្លូវការ (Gross/Net Margin %, OPEX តាមប្រភេទ, Cash Flow ពិត), សាកល្បងឡើង/ចុះតម្លៃ % &amp; ផ្ញើ Telegram</div>
+                        </div>
+                        <input type="checkbox" id="erpAutoPnL" style="width:20px; height:20px; accent-color:#8b5cf6; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+
+                    <div class="toggle-row">
+                        <div>
+                            <div>🌐 មជ្ឈមណ្ឌល Xilnex HQ — ប្រៀបធៀបសាខាផ្ទាល់ &amp; បាញ់តម្លៃទំនិញឆ្លងសាខាពី HQ <span class="t9-badge-new">Xilnex HQ</span></div>
+                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">មើលចំណូលថ្ងៃនេះ ជំពាក់ និងស្តុកជិតអស់ប្រៀបធៀបគ្នាគ្រប់សាខា + ចុច ១ ដងបាញ់តម្លៃទំនិញពី HQ ទៅគ្រប់សាខា</div>
+                        </div>
+                        <input type="checkbox" id="erpHqCentral" style="width:20px; height:20px; accent-color:#8b5cf6; cursor:pointer;" onchange="onTab10ToggleChange()">
+                    </div>
+                    <div class="t9-sub-box">
+                        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🏢 បញ្ជីកូដសាខាសម្រាប់ Xilnex HQ (ខណ្ឌដោយក្បៀស ","):</label>
+                        <input type="text" id="erpCfgHqBranchesList" class="input-st" placeholder="ឧ. SAMPOVPICH, BRANCH_2, BRANCH_3" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </div>
     
     <button class="btn-save btn-save-mobile" onclick="saveAdminSettings()"><i class="fa-solid fa-floppy-disk"></i> រក្សាទុកការកំណត់ទាំងអស់ (Save Changes)</button>
@@ -2806,6 +2985,25 @@
         setPfChk('p3PayrollPro', p3Cfg.payrollPro === true);
         setPfChk('p3MemberPassBooking', p3Cfg.memberPassBooking === true);
         setPfChk('p3RentalBilling', p3Cfg.rentalBilling === true);
+        // Tab 10: Enterprise ERP Suite (Strict Default OFF)
+        const erpF = (sys && sys.erpFeatures && typeof sys.erpFeatures === 'object') ? sys.erpFeatures : {};
+        const erpC = (sys && sys.erpConfig && typeof sys.erpConfig === 'object') ? sys.erpConfig : {};
+        setPfChk('erpCreditLimit', erpF.creditLimit === true);
+        setPfChk('erpMakerChecker', erpF.makerChecker === true);
+        setPfChk('erpThreeWayMatch', erpF.threeWayMatch === true);
+        setPfChk('erpSmartReorder', erpF.smartReorder === true);
+        setPfChk('erpAbcAnalytics', erpF.abcAnalytics === true);
+        setPfChk('erpLotRecall', erpF.lotRecall === true);
+        setPfChk('erpPriceAudit', erpF.priceAudit === true);
+        setPfChk('erpAutoPnL', erpF.autoPnL === true);
+        setPfChk('erpHqCentral', erpF.hqCentral === true);
+        if (document.getElementById('erpCfgDefaultCreditLimit')) document.getElementById('erpCfgDefaultCreditLimit').value = erpC.defaultCreditLimit || 0;
+        if (document.getElementById('erpCfgMaxCreditDays')) document.getElementById('erpCfgMaxCreditDays').value = erpC.maxCreditDays || 30;
+        if (document.getElementById('erpCfgMakerMaxDiscPct')) document.getElementById('erpCfgMakerMaxDiscPct').value = erpC.makerMaxDiscPct || 10;
+        if (document.getElementById('erpCfgMrpLeadDays')) document.getElementById('erpCfgMrpLeadDays').value = erpC.mrpLeadDays || 5;
+        if (document.getElementById('erpCfgMrpBufferDays')) document.getElementById('erpCfgMrpBufferDays').value = erpC.mrpBufferDays || 7;
+        if (document.getElementById('erpCfgHqBranchesList')) document.getElementById('erpCfgHqBranchesList').value = erpC.hqBranchesList || sys.masterBranchesList || BRANCH;
+        if (typeof refreshTab10UIState === 'function') refreshTab10UIState();
         if (document.getElementById('setAntiFraudDiscountLimit')) document.getElementById('setAntiFraudDiscountLimit').value = sys.antiFraudDiscountLimit || 15;
         if (document.getElementById('setAntiFraudTelegramChatId')) document.getElementById('setAntiFraudTelegramChatId').value = sys.antiFraudTelegramChatId || '';
         if (document.getElementById('setExpiryWarnDays')) document.getElementById('setExpiryWarnDays').value = sys.expiryWarnDays || 30;
@@ -3063,6 +3261,25 @@
             localStorage.setItem(`ks2_${BRANCH}_pos2_enabled`, JSON.stringify(sys.pos2Enabled));
             localStorage.setItem(`ks2_${BRANCH}_pos3_enabled`, JSON.stringify(sys.pos3Enabled));
         } catch (e) {}
+        sys.erpFeatures = {
+            creditLimit: Boolean(document.getElementById('erpCreditLimit')?.checked),
+            makerChecker: Boolean(document.getElementById('erpMakerChecker')?.checked),
+            threeWayMatch: Boolean(document.getElementById('erpThreeWayMatch')?.checked),
+            smartReorder: Boolean(document.getElementById('erpSmartReorder')?.checked),
+            abcAnalytics: Boolean(document.getElementById('erpAbcAnalytics')?.checked),
+            lotRecall: Boolean(document.getElementById('erpLotRecall')?.checked),
+            priceAudit: Boolean(document.getElementById('erpPriceAudit')?.checked),
+            autoPnL: Boolean(document.getElementById('erpAutoPnL')?.checked),
+            hqCentral: Boolean(document.getElementById('erpHqCentral')?.checked)
+        };
+        sys.erpConfig = {
+            defaultCreditLimit: Math.max(0, parseFloat(document.getElementById('erpCfgDefaultCreditLimit')?.value) || 0),
+            maxCreditDays: Math.max(1, parseInt(document.getElementById('erpCfgMaxCreditDays')?.value) || 30),
+            makerMaxDiscPct: Math.max(0, parseFloat(document.getElementById('erpCfgMakerMaxDiscPct')?.value) || 10),
+            mrpLeadDays: Math.max(1, parseInt(document.getElementById('erpCfgMrpLeadDays')?.value) || 5),
+            mrpBufferDays: Math.max(1, parseInt(document.getElementById('erpCfgMrpBufferDays')?.value) || 7),
+            hqBranchesList: (document.getElementById('erpCfgHqBranchesList')?.value || BRANCH).trim()
+        };
         sys.antiFraudDiscountLimit = parseFloat(document.getElementById('setAntiFraudDiscountLimit')?.value) || 15;
         sys.antiFraudTelegramChatId = (document.getElementById('setAntiFraudTelegramChatId')?.value || '').trim();
         sys.expiryWarnDays = parseInt(document.getElementById('setExpiryWarnDays')?.value) || 30;
@@ -4735,6 +4952,87 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         lines.splice(1, 0, `សរុបកំពុងបើក: ${total} / ${ALL_PRO_CHECKBOX_IDS.length} មុខងារ`);
         copyTextSafe(lines.join('\n'));
         showToast(`📋 បាន Copy បញ្ជីមុខងារសាខា ${BRANCH} (${total} មុខងារ ON)!`);
+    }
+
+
+    // =========================================================================
+    // 👑 TAB 10: ENTERPRISE ERP SUITE CONTROLLER (SAP / ORACLE / XILNEX)
+    // =========================================================================
+    const TAB10_ERP_IDS = [
+        'erpCreditLimit','erpMakerChecker','erpThreeWayMatch',
+        'erpSmartReorder','erpAbcAnalytics','erpLotRecall','erpPriceAudit',
+        'erpAutoPnL','erpHqCentral'
+    ];
+    const TAB10_PRESETS = {
+        pharmacy_erp: {
+            label: '💊 ឱសថស្ថាន Mini-SAP',
+            on: ['erpCreditLimit','erpThreeWayMatch','erpSmartReorder','erpAbcAnalytics','erpLotRecall','erpPriceAudit','erpAutoPnL']
+        },
+        mart_wholesale_erp: {
+            label: '🛒 ម៉ាត & លក់ដុំ Pro',
+            on: ['erpCreditLimit','erpMakerChecker','erpThreeWayMatch','erpSmartReorder','erpAbcAnalytics','erpPriceAudit','erpAutoPnL']
+        },
+        franchise_hq: {
+            label: '🌐 Franchise (Xilnex HQ)',
+            on: ['erpMakerChecker','erpSmartReorder','erpAbcAnalytics','erpAutoPnL','erpHqCentral']
+        },
+        off_all: {
+            label: '⭕ បិទ ERP ទាំងអស់',
+            on: []
+        }
+    };
+
+    function refreshTab10UIState() {
+        const brEl = document.getElementById('t10BranchLabel');
+        if (brEl) brEl.textContent = BRANCH;
+        const countSet = (ids) => ids.reduce((s, id) => {
+            const c = document.getElementById(id);
+            const on = Boolean(c && c.checked);
+            if (c && c.closest('.toggle-row')) c.closest('.toggle-row').classList.toggle('t9-is-on', on);
+            return s + (on ? 1 : 0);
+        }, 0);
+        const cntA = countSet(['erpCreditLimit','erpMakerChecker','erpThreeWayMatch']);
+        const cntB = countSet(['erpSmartReorder','erpAbcAnalytics','erpLotRecall','erpPriceAudit']);
+        const cntC = countSet(['erpAutoPnL','erpHqCentral']);
+        const tot = cntA + cntB + cntC;
+
+        const bTot = document.getElementById('t10TotalOnBadge');
+        if (bTot) bTot.textContent = `🟢 កំពុងបើក៖ ${tot} / ${TAB10_ERP_IDS.length} ម៉ូឌុល ERP`;
+        const setB = (id, c, max) => {
+            const el = document.getElementById(id);
+            if (el) { el.textContent = `${c} / ${max} ON`; el.classList.toggle('has-on', c > 0); }
+        };
+        setB('t10BadgePackA', cntA, 3);
+        setB('t10BadgePackB', cntB, 4);
+        setB('t10BadgePackC', cntC, 2);
+    }
+
+    function onTab10ToggleChange() {
+        refreshTab10UIState();
+        saveAdminSettings();
+    }
+
+    function toggleAllTab10Erp(state) {
+        TAB10_ERP_IDS.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.checked = Boolean(state);
+        });
+        refreshTab10UIState();
+        saveAdminSettings();
+        showToast(state ? '👑 បានបើកម៉ូឌុល Enterprise ERP ទាំងអស់!' : '⭕ បានបិទម៉ូឌុល Enterprise ERP ទាំងអស់!');
+    }
+
+    function applyTab10Preset(key) {
+        const p = TAB10_PRESETS[key];
+        if (!p) return;
+        const onSet = new Set(p.on);
+        TAB10_ERP_IDS.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.checked = onSet.has(id);
+        });
+        refreshTab10UIState();
+        saveAdminSettings();
+        showToast(`👑 បានបំពាក់កញ្ចប់ "${p.label}" រួចរាល់!`);
     }
 
     window.onload = initAdmin;
