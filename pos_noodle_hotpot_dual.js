@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * SKM INTEGRATE POS — DUAL-CONCEPT PRO: SPICY NOODLE + CHINESE HOT POT (v12.45)
+ * SKM INTEGRATE POS — DUAL-CONCEPT PRO: SPICY NOODLE + CHINESE HOT POT (v12.46)
  * File: pos_noodle_hotpot_dual.js (Lazy Loaded ONLY when pfNoodleHotpotDual is ON)
  *
  * Upgraded v12.45 Features:
@@ -1097,6 +1097,26 @@
             const last = new Date(y, m, 0);
             return { from: getIsoDate(first), to: getIsoDate(last), label: `ខែមុន (${first.getFullYear()}-${pad(first.getMonth() + 1)})` };
         }
+        if (preset === '3m') {
+            const f = getIsoDate(new Date(y, m - 3, d));
+            const t = getIsoDate(now);
+            return { from: f, to: t, label: `៣ ខែចុងក្រោយ (${f} ដល់ ${t})` };
+        }
+        if (preset === '6m') {
+            const f = getIsoDate(new Date(y, m - 6, d));
+            const t = getIsoDate(now);
+            return { from: f, to: t, label: `៦ ខែចុងក្រោយ (${f} ដល់ ${t})` };
+        }
+        if (preset === '1y') {
+            const f = getIsoDate(new Date(y - 1, m, d));
+            const t = getIsoDate(now);
+            return { from: f, to: t, label: `១ ឆ្នាំចុងក្រោយ (${f} ដល់ ${t})` };
+        }
+        if (preset === '3y') {
+            const f = getIsoDate(new Date(y - 3, m, d));
+            const t = getIsoDate(now);
+            return { from: f, to: t, label: `៣ ឆ្នាំចុងក្រោយ (${f} ដល់ ${t})` };
+        }
         const f = document.getElementById('nhRepFrom')?.value || getIsoDate(now);
         const t = document.getElementById('nhRepTo')?.value || getIsoDate(now);
         return { from: f, to: t, label: `${f} ដល់ ${t}` };
@@ -1116,53 +1136,110 @@
         let totalInvoices = 0;
         let grandRevUsd = 0;
         let grandExpUsd = 0;
+        let archivedDaysIncluded = 0;
+        sides.noodle.invCountExtra = 0;
+        sides.hotpot.invCountExtra = 0;
 
-        // 1. Invoices -> Exact proportional discount/tax allocation (zero rounding drift!)
+        // 1. Group live invoices by local YYYY-MM-DD so we can seamlessly blend archived Daily Summaries with ZERO double-counting!
+        const liveByDate = {};
         (window.invoices || []).forEach(inv => {
             if (!inv) return;
             const st = String(inv.status || 'paid').toLowerCase();
             if (st === 'void' || st === 'cancelled' || st === 'refunded') return;
             const ts = Number(inv.timestamp) || Date.parse(inv.date || '') || 0;
             if (ts < fromMs || ts > toMs) return;
+            const dIso = getIsoDate(new Date(ts));
+            if (!liveByDate[dIso]) liveByDate[dIso] = [];
+            liveByDate[dIso].push(inv);
+        });
 
-            const items = Array.isArray(inv.items) ? inv.items.filter(Boolean) : [];
-            if (!items.length) return;
-            totalInvoices++;
+        const sumMap = (window.dailySummaries && typeof window.dailySummaries === 'object') ? window.dailySummaries : {};
+        const oldestLive = (window.SKM && window.SKM.dailySummary) ? window.SKM.dailySummary.getOldestLiveDateIso() : '';
+        const isTruncated = Boolean(window.SKM && (window.SKM._liveOrdersTruncated || (window.invoices || []).length >= (window.SKM.MAX_LOCAL_INVOICES || 1000)));
+        const allDates = new Set([
+            ...Object.keys(liveByDate),
+            ...Object.keys(sumMap).filter(d => d >= fromStr && d <= toStr)
+        ]);
 
-            let rawSum = 0;
-            const parsedLines = items.map(it => {
-                const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
-                const priceUsd = parseFloat(it.price) > 0 ? parseFloat(it.price) : ((parseFloat(it.riel) || 0) / rate);
-                const lineRev = priceUsd * qty;
-                const baseId = String((it.isSpicyBowl && it.baseProdId) ? it.baseProdId : (it.id || ''));
-                const origP = invById.get(baseId);
-                const unitCost = parseFloat(it.cost) || (origP ? (parseFloat(origP.cost) || 0) : 0);
-                const side = detectItemDivision(it); // strictly 'noodle' or 'hotpot'
-                rawSum += lineRev;
-                return { it, qty, lineRev, lineCost: unitCost * qty, side };
-            });
+        allDates.forEach(dIso => {
+            const dayLive = liveByDate[dIso] || [];
+            const sumRow = sumMap[dIso] || null;
+            const dualSum = sumRow && sumRow.extra_json && sumRow.extra_json.dual ? sumRow.extra_json.dual : null;
 
-            const invFinal = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || rawSum)) || 0;
-            grandRevUsd += invFinal;
+            const useSum = Boolean(
+                sumRow && (
+                    sumRow.is_archived ||
+                    (dayLive.length === 0 && (Number(sumRow.inv_count) > 0 || Number(sumRow.revenue) > 0)) ||
+                    (isTruncated && oldestLive && dIso <= oldestLive && Number(sumRow.inv_count) >= dayLive.length)
+                )
+            );
 
-            let allocatedSoFar = 0;
-            parsedLines.forEach((ln, idx) => {
-                const isLast = idx === parsedLines.length - 1;
-                const netLineRev = isLast
-                    ? Math.max(0, invFinal - allocatedSoFar)
-                    : (rawSum > 0 ? Number(((ln.lineRev / rawSum) * invFinal).toFixed(4)) : 0);
-                allocatedSoFar += netLineRev;
+            if (useSum) {
+                archivedDaysIncluded++;
+                totalInvoices += Number(sumRow.inv_count) || 0;
+                if (dualSum) {
+                    const nRev = Number(dualSum.noodleRev) || 0;
+                    const hRev = Number(dualSum.hotpotRev) || 0;
+                    grandRevUsd += (nRev + hRev);
+                    sides.noodle.revUsd += nRev;
+                    sides.noodle.costUsd += Number(dualSum.noodleCost) || 0;
+                    sides.noodle.qty += Number(dualSum.noodleQty) || 0;
+                    sides.noodle.invCountExtra += Number(dualSum.noodleInvCount) || 0;
+                    sides.hotpot.revUsd += hRev;
+                    sides.hotpot.costUsd += Number(dualSum.hotpotCost) || 0;
+                    sides.hotpot.qty += Number(dualSum.hotpotQty) || 0;
+                    sides.hotpot.invCountExtra += Number(dualSum.hotpotInvCount) || 0;
+                } else {
+                    const fallbackRev = Number(sumRow.revenue) || 0;
+                    grandRevUsd += fallbackRev;
+                    sides.noodle.revUsd += fallbackRev;
+                    sides.noodle.costUsd += Number(sumRow.cogs) || 0;
+                    sides.noodle.invCountExtra += Number(sumRow.inv_count) || 0;
+                }
+                return;
+            }
 
-                const bucket = sides[ln.side] || sides.noodle;
-                bucket.revUsd += netLineRev;
-                bucket.costUsd += ln.lineCost;
-                bucket.qty += ln.qty;
-                bucket.invSet.add(String(inv.id || ts));
+            // Live invoices -> Exact proportional discount/tax allocation (zero rounding drift!)
+            dayLive.forEach(inv => {
+                const items = Array.isArray(inv.items) ? inv.items.filter(Boolean) : [];
+                if (!items.length) return;
+                totalInvoices++;
 
-                const cleanName = String(ln.it.baseName || ln.it.name || 'មុខម្ហូប').replace(/\s*\[[^\]]+\]\s*$/g, '').trim();
-                if (!bucket.topMap[cleanName]) bucket.topMap[cleanName] = { name: cleanName, qty: 0, rev: 0 };
-                bucket.topMap[cleanName].qty += ln.qty;
-                bucket.topMap[cleanName].rev += netLineRev;
+                let rawSum = 0;
+                const parsedLines = items.map(it => {
+                    const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+                    const priceUsd = parseFloat(it.price) > 0 ? parseFloat(it.price) : ((parseFloat(it.riel) || 0) / rate);
+                    const lineRev = priceUsd * qty;
+                    const baseId = String((it.isSpicyBowl && it.baseProdId) ? it.baseProdId : (it.id || ''));
+                    const origP = invById.get(baseId);
+                    const unitCost = parseFloat(it.cost) || (origP ? (parseFloat(origP.cost) || 0) : 0);
+                    const side = detectItemDivision(it); // strictly 'noodle' or 'hotpot'
+                    rawSum += lineRev;
+                    return { it, qty, lineRev, lineCost: unitCost * qty, side };
+                });
+
+                const invFinal = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || rawSum)) || 0;
+                grandRevUsd += invFinal;
+
+                let allocatedSoFar = 0;
+                parsedLines.forEach((ln, idx) => {
+                    const isLast = idx === parsedLines.length - 1;
+                    const netLineRev = isLast
+                        ? Math.max(0, invFinal - allocatedSoFar)
+                        : (rawSum > 0 ? Number(((ln.lineRev / rawSum) * invFinal).toFixed(4)) : 0);
+                    allocatedSoFar += netLineRev;
+
+                    const bucket = sides[ln.side] || sides.noodle;
+                    bucket.revUsd += netLineRev;
+                    bucket.costUsd += ln.lineCost;
+                    bucket.qty += ln.qty;
+                    bucket.invSet.add(String(inv.id || inv.timestamp || idx));
+
+                    const cleanName = String(ln.it.baseName || ln.it.name || 'មុខម្ហូប').replace(/\s*\[[^\]]+\]\s*$/g, '').trim();
+                    if (!bucket.topMap[cleanName]) bucket.topMap[cleanName] = { name: cleanName, qty: 0, rev: 0 };
+                    bucket.topMap[cleanName].qty += ln.qty;
+                    bucket.topMap[cleanName].rev += netLineRev;
+                });
             });
         });
 
@@ -1194,10 +1271,12 @@
             }
         });
 
+        sides.noodle.totalInvCount = sides.noodle.invSet.size + (sides.noodle.invCountExtra || 0);
+        sides.hotpot.totalInvCount = sides.hotpot.invSet.size + (sides.hotpot.invCountExtra || 0);
         sides.noodle.netCash = sides.noodle.revUsd - sides.noodle.expUsd;
         sides.hotpot.netCash = sides.hotpot.revUsd - sides.hotpot.expUsd;
 
-        return { sides, totalInvoices, grandRevUsd, grandExpUsd, grandNetCash: grandRevUsd - grandExpUsd, rate };
+        return { sides, totalInvoices, grandRevUsd, grandExpUsd, grandNetCash: grandRevUsd - grandExpUsd, rate, archivedDaysIncluded };
     }
 
     // =========================================================================
@@ -1284,7 +1363,7 @@
                     <span style="font-size:11.5px; font-weight:800; padding:2px 8px; border-radius:999px; background:rgba(148,163,184,0.16);">${pctOf(s.revUsd)}% • ${s.qty} មុខ</span>
                 </div>
                 <div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px dashed var(--border); font-size:13px;">
-                    <span>ចំណូលលក់ (${s.invSet.size} បុង)</span>
+                    <span>ចំណូលលក់ (${s.totalInvCount} បុង)</span>
                     <b style="color:#10b981;">${fCur(s.revUsd, rate)}</b>
                 </div>
                 <div style="display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px dashed var(--border); font-size:13px;">
@@ -1315,6 +1394,10 @@
                             <button type="button" class="skm-nh-pill ${activeReportPreset === 'yesterday' ? 'active-all' : ''}" onclick="window.openNoodleHotpotReportModal('yesterday')">⏮️ ម្សិលមិញ</button>
                             <button type="button" class="skm-nh-pill ${activeReportPreset === 'month' ? 'active-all' : ''}" onclick="window.openNoodleHotpotReportModal('month')">🗓️ ខែនេះ</button>
                             <button type="button" class="skm-nh-pill ${activeReportPreset === 'last_month' ? 'active-all' : ''}" onclick="window.openNoodleHotpotReportModal('last_month')">📆 ខែមុន</button>
+                            <button type="button" class="skm-nh-pill ${activeReportPreset === '3m' ? 'active-all' : ''}" onclick="window.openNoodleHotpotReportModal('3m')">📊 ៣ ខែ</button>
+                            <button type="button" class="skm-nh-pill ${activeReportPreset === '6m' ? 'active-all' : ''}" onclick="window.openNoodleHotpotReportModal('6m')">📊 ៦ ខែ</button>
+                            <button type="button" class="skm-nh-pill ${activeReportPreset === '1y' ? 'active-all' : ''}" onclick="window.openNoodleHotpotReportModal('1y')">📈 ១ ឆ្នាំ</button>
+                            <button type="button" class="skm-nh-pill ${activeReportPreset === '3y' ? 'active-all' : ''}" onclick="window.openNoodleHotpotReportModal('3y')">🏆 ៣ ឆ្នាំ</button>
                         </div>
                         <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
                             <button type="button" class="skm-nh-pill ${activeCurrencyView === 'both' ? 'active-all' : ''}" style="font-size:11px; padding:4px 8px;" onclick="window._skmSetNhCurrencyView('both')">$ + ៛</button>
@@ -1384,7 +1467,7 @@
                                 ${[sides.noodle, sides.hotpot].map(s => `
                                     <tr>
                                         <td><b>${s.title}</b></td>
-                                        <td>${s.invSet.size}</td>
+                                        <td>${s.totalInvCount}</td>
                                         <td><b>${s.qty}</b></td>
                                         <td style="font-weight:900; color:#10b981;">${fUsd(s.revUsd)}</td>
                                         <td>${fKhr(s.revUsd, rate)}</td>
@@ -1449,12 +1532,12 @@
             `━━━━━━━━━━━━━━`,
             `🍜 <b>ផ្នែកមីហឹរ (រួមភេសជ្ជៈ)</b>`,
             `• ចំណូល៖ <b>${fUsd(sides.noodle.revUsd)}</b> (${fKhr(sides.noodle.revUsd, rate)})`,
-            `• ចំនួនលក់៖ ${sides.noodle.qty} មុខ (${sides.noodle.invSet.size} បុង)`,
+            `• ចំនួនលក់៖ ${sides.noodle.qty} មុខ (${sides.noodle.totalInvCount} បុង)`,
             sides.noodle.expUsd > 0 ? `• ចំណាយ៖ -${fUsd(sides.noodle.expUsd)} ➔ សល់សុទ្ធ៖ <b>${fUsd(sides.noodle.netCash)}</b>` : '',
             ``,
             `🍲 <b>ផ្នែកស៊ុបចិន Hot Pot (រួមភេសជ្ជៈ)</b>`,
             `• ចំណូល៖ <b>${fUsd(sides.hotpot.revUsd)}</b> (${fKhr(sides.hotpot.revUsd, rate)})`,
-            `• ចំនួនលក់៖ ${sides.hotpot.qty} មុខ (${sides.hotpot.invSet.size} បុង)`,
+            `• ចំនួនលក់៖ ${sides.hotpot.qty} មុខ (${sides.hotpot.totalInvCount} បុង)`,
             sides.hotpot.expUsd > 0 ? `• ចំណាយ៖ -${fUsd(sides.hotpot.expUsd)} ➔ សល់សុទ្ធ៖ <b>${fUsd(sides.hotpot.netCash)}</b>` : '',
             `━━━━━━━━━━━━━━`,
             `💰 <b>សរុបចំណូល (${totalInvoices} បុង)៖ ${fUsd(grandRevUsd)}</b>`,
@@ -1511,7 +1594,7 @@
         const rows = [
             ['Division', 'Invoices', 'ItemsQty', 'RevenueUSD', 'RevenueKHR', 'ExpensesUSD', 'NetCashUSD', 'EstCostUSD'],
             ...[sides.noodle, sides.hotpot].map(s => [
-                s.title, s.invSet.size, s.qty, s.revUsd.toFixed(2), Math.round(s.revUsd * rate), s.expUsd.toFixed(2), s.netCash.toFixed(2), s.costUsd.toFixed(2)
+                s.title, s.totalInvCount, s.qty, s.revUsd.toFixed(2), Math.round(s.revUsd * rate), s.expUsd.toFixed(2), s.netCash.toFixed(2), s.costUsd.toFixed(2)
             ])
         ];
         const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');

@@ -393,7 +393,14 @@
                             <span style="color: var(--text-muted); font-size: var(--fs-13);">ដល់</span>
                             <input type="date" id="dashDateTo" class="form-control" onchange="window.renderDashboard()" title="ដល់ថ្ងៃទី">
                         </div>
-                        <button class="btn btn-outline" style="padding: 8px 14px; font-size: var(--fs-12);" onclick="window.resetDashboardDate()">បង្ហាញទាំងអស់</button>
+                        <button class="btn btn-outline" data-dash-preset="today" style="padding: 6px 10px; font-size: 12px;" onclick="window.setDashboardDatePreset('today')">ថ្ងៃនេះ</button>
+                        <button class="btn btn-outline" data-dash-preset="month" style="padding: 6px 10px; font-size: 12px;" onclick="window.setDashboardDatePreset('month')">ខែនេះ</button>
+                        <button class="btn btn-outline" data-dash-preset="3m" style="padding: 6px 10px; font-size: 12px;" onclick="window.setDashboardDatePreset('3m')">៣ ខែ</button>
+                        <button class="btn btn-outline" data-dash-preset="6m" style="padding: 6px 10px; font-size: 12px;" onclick="window.setDashboardDatePreset('6m')">៦ ខែ</button>
+                        <button class="btn btn-outline" data-dash-preset="1y" style="padding: 6px 10px; font-size: 12px;" onclick="window.setDashboardDatePreset('1y')">១ ឆ្នាំ</button>
+                        <button class="btn btn-outline" data-dash-preset="3y" style="padding: 6px 10px; font-size: 12px;" onclick="window.setDashboardDatePreset('3y')">៣ ឆ្នាំ</button>
+                        <button class="btn btn-outline" data-dash-preset="all" style="padding: 8px 14px; font-size: var(--fs-12);" onclick="window.resetDashboardDate()">បង្ហាញទាំងអស់</button>
+                        <span id="dashRollupStatusBadge" style="display:none; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:800; background:rgba(16,185,129,0.12); color:var(--success); border:1px solid rgba(16,185,129,0.35);"></span>
                     </div>
                     <!-- Z-Report Button -->
                     <button class="btn btn-outline" style="padding: 8px 14px; font-size: var(--fs-12); border-color: #8b5cf6; color: #8b5cf6;" onclick="if(typeof window.printZReport === 'function') window.printZReport()">🖨️ បោះពុម្ពរបាយការណ៍បិទបញ្ជី (Z-Report)</button>
@@ -1443,7 +1450,7 @@
     <script src="pos.js?v=12.41"></script>
     <script src="finance.js"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.45"></script>
+    <script src="main.js?v=12.46"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>

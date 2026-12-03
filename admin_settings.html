@@ -1049,8 +1049,11 @@
             </div>
             <div style="background: rgba(239, 68, 68, 0.05); padding: 15px; border-radius: 12px; border: 1px dashed var(--danger);">
                 <h3 style="font-size: 16px; color: var(--danger); margin-bottom: 8px;"><i class="fa-solid fa-broom"></i> សម្អាតទិន្នន័យចាស់ៗ (Data Archive)</h3>
-                <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 15px;">ទាញយក និងលុបវិក្កយបត្រចាស់ៗ (ដែលមានអាយុកាលលើសពី ៣ ខែ) ចេញពីប្រព័ន្ធ ដើម្បីឱ្យ App ដំណើរការបានលឿនជានិច្ច និងកាត់បន្ថយទំហំ Database។</p>
-                <button type="button" class="btn-action" style="background: var(--danger); color: white; padding: 10px 20px; font-weight: bold; border-radius: 8px; cursor: pointer; border: none;" onclick="archiveOldData()"><i class="fa-solid fa-box-archive"></i> Archive វិក្កយបត្រចាស់ (> ៣ខែ)</button>
+                <p style="color: var(--text-muted); font-size: 13px; margin-bottom: 15px;">មុនលុបវិក្កយបត្រចាស់ៗ (លើសពី ៣ ខែ) ប្រព័ន្ធនឹង <b>បូកសង្ខេបចំណូល-ចំណេញតាមថ្ងៃចូល <code>pos_daily_summary</code> ជាមុនសិន</b> — ដូច្នេះទោះលុបបុងរាយចាស់ៗក៏នៅតែមើលចំណូល <b>៣ខែ / ៦ខែ / ១ឆ្នាំ / ៣ឆ្នាំ</b> បានត្រឹមត្រូវ ១០០% គ្រប់សាខា!</p>
+                <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                    <button type="button" class="btn-action" style="background: var(--danger); color: white; padding: 10px 18px; font-weight: bold; border-radius: 8px; cursor: pointer; border: none;" onclick="archiveOldData()"><i class="fa-solid fa-box-archive"></i> Archive វិក្កយបត្រចាស់ (&gt; ៣ខែ • រក្សាសរុបប្រចាំថ្ងៃ)</button>
+                    <button type="button" class="btn-action" style="background: var(--brand-cyan); color: white; padding: 10px 18px; font-weight: bold; border-radius: 8px; cursor: pointer; border: none;" onclick="rebuildDailySummaryFromCloud()"><i class="fa-solid fa-arrows-rotate"></i> 🔄 បូកសង្ខេបប្រវត្តិទាំងអស់ចូល Daily Summary</button>
+                </div>
             </div>
 
             <!-- មុខងារទាញយកសំបកប្រព័ន្ធ (System Shell Backup) -->
@@ -3905,28 +3908,289 @@
         } catch(err) { showToast('❌ Error: ' + err.message, true); }
     }
 
+    function adminToIsoDate(tsOrVal) {
+        const dt = tsOrVal instanceof Date ? tsOrVal : new Date(tsOrVal);
+        if (isNaN(dt.getTime())) return '';
+        const p = n => String(n).padStart(2, '0');
+        return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+    }
+
+    function buildDailySummaryRowsForAdmin(ordersArr, expensesArr, isArchivedFlag) {
+        const localSys = (() => { try { return JSON.parse(localStorage.getItem(`ks2_${BRANCH}_sys_settings`)) || {}; } catch(_) { return {}; } })();
+        const localInv = (() => { try { return JSON.parse(localStorage.getItem(`ks2_${BRANCH}_inv_pro`)) || []; } catch(_) { return []; } })();
+        const invById = new Map(localInv.filter(Boolean).map(p => [String(p.id), p]));
+        const rate = parseFloat(localSys.exchangeRate || 4000) || 4000;
+        const isDual = Boolean(localSys.proFeatures && localSys.proFeatures.noodleHotpotDual);
+        const nhCfg = (localSys.nhDualConfig && typeof localSys.nhDualConfig === 'object') ? localSys.nhDualConfig : {};
+
+        const detectSide = (it) => {
+            const lookupId = String((it.isSpicyBowl && it.baseProdId) ? it.baseProdId : (it.id || '')).trim();
+            if (lookupId && nhCfg.items && (nhCfg.items[lookupId] === 'noodle' || nhCfg.items[lookupId] === 'hotpot')) return nhCfg.items[lookupId];
+            if (it.nhSide === 'noodle' || it.nhSide === 'hotpot') return it.nhSide;
+            const origP = lookupId ? invById.get(lookupId) : null;
+            const cat = String(it.category || (origP && origP.category) || '').trim();
+            if (cat && nhCfg.categories && (nhCfg.categories[cat] === 'noodle' || nhCfg.categories[cat] === 'hotpot')) return nhCfg.categories[cat];
+            const txt = (cat + ' ' + String(it.baseName || it.name || '')).toLowerCase();
+            return /hot\s*pot|hotpot|ហតផត|ស៊ុបចិន|ស៊ុប|ម៉ាឡា|mala|shabu|sukiyaki|ឆ្នាំង|soup|hp\b/.test(txt) ? 'hotpot' : 'noodle';
+        };
+
+        const byDate = {};
+        const ensureDay = (d) => {
+            if (!byDate[d]) {
+                byDate[d] = {
+                    inv_count: 0, revenue: 0, unpaid: 0, cogs: 0, expenses: 0, discount: 0,
+                    noodleRev: 0, hotpotRev: 0, noodleCost: 0, hotpotCost: 0,
+                    noodleQty: 0, hotpotQty: 0, noodleInvCount: 0, hotpotInvCount: 0
+                };
+            }
+            return byDate[d];
+        };
+
+        (ordersArr || []).forEach(inv => {
+            if (!inv) return;
+            const st = String(inv.status || 'unpaid').toLowerCase();
+            if (st === 'void' || st === 'cancelled' || st === 'refunded') return;
+            const ts = Number(inv.timestamp) || Date.parse(inv.date || inv.createdAt || '') || 0;
+            const d = adminToIsoDate(ts);
+            if (!d) return;
+            const b = ensureDay(d);
+            b.inv_count++;
+            const totAmt = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total_amount !== undefined ? inv.total_amount : (inv.total || 0))) || 0;
+            if (st === 'paid') {
+                b.revenue += totAmt;
+            } else {
+                const paid = parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paid_amount !== undefined ? inv.paid_amount : (inv.paidAmount || 0))) || 0;
+                const rem = totAmt - paid;
+                if (rem > 0) b.unpaid += rem;
+                b.revenue += paid;
+            }
+            b.discount += parseFloat(inv.discount || 0) || 0;
+
+            const items = Array.isArray(inv.items) ? inv.items : (Array.isArray(inv.order_data) ? inv.order_data : []);
+            let rawSum = 0;
+            const parsed = items.filter(Boolean).map(it => {
+                const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+                const priceUsd = parseFloat(it.price) > 0 ? parseFloat(it.price) : ((parseFloat(it.riel) || 0) / rate);
+                const lineRev = priceUsd * qty;
+                const baseId = String((it.isSpicyBowl && it.baseProdId) ? it.baseProdId : (it.id || ''));
+                const origP = invById.get(baseId) || localInv.find(p => p && p.name === it.name);
+                const unitCost = parseFloat(it.cost) || (origP ? (parseFloat(origP.cost) || 0) : 0);
+                b.cogs += (unitCost * qty);
+                rawSum += lineRev;
+                return { it, qty, lineRev, lineCost: unitCost * qty };
+            });
+
+            if (isDual && parsed.length) {
+                let alloc = 0, hasN = false, hasH = false;
+                parsed.forEach((ln, idx) => {
+                    const isLast = idx === parsed.length - 1;
+                    const netRev = isLast ? Math.max(0, totAmt - alloc) : (rawSum > 0 ? Number(((ln.lineRev / rawSum) * totAmt).toFixed(4)) : 0);
+                    alloc += netRev;
+                    if (detectSide(ln.it) === 'hotpot') {
+                        b.hotpotRev += netRev; b.hotpotCost += ln.lineCost; b.hotpotQty += ln.qty; hasH = true;
+                    } else {
+                        b.noodleRev += netRev; b.noodleCost += ln.lineCost; b.noodleQty += ln.qty; hasN = true;
+                    }
+                });
+                if (hasN) b.noodleInvCount++;
+                if (hasH) b.hotpotInvCount++;
+            }
+        });
+
+        (expensesArr || []).forEach(exp => {
+            if (!exp) return;
+            const ts = Number(exp.timestamp) || Date.parse(exp.date || '') || 0;
+            const d = adminToIsoDate(ts);
+            if (!d || !byDate[d]) return;
+            byDate[d].expenses += (parseFloat(exp.amount) || 0);
+        });
+
+        const nowIso = new Date().toISOString();
+        return Object.keys(byDate).sort().map(d => {
+            const b = byDate[d];
+            return {
+                branch_id: BRANCH,
+                summary_date: d,
+                inv_count: b.inv_count,
+                revenue: Number(b.revenue.toFixed(4)),
+                unpaid: Number(b.unpaid.toFixed(4)),
+                cogs: Number(b.cogs.toFixed(4)),
+                expenses: Number(b.expenses.toFixed(4)),
+                discount: Number(b.discount.toFixed(4)),
+                extra_json: isDual ? {
+                    dual: {
+                        noodleRev: Number(b.noodleRev.toFixed(4)),
+                        hotpotRev: Number(b.hotpotRev.toFixed(4)),
+                        noodleCost: Number(b.noodleCost.toFixed(4)),
+                        hotpotCost: Number(b.hotpotCost.toFixed(4)),
+                        noodleQty: Number(b.noodleQty.toFixed(2)),
+                        hotpotQty: Number(b.hotpotQty.toFixed(2)),
+                        noodleInvCount: b.noodleInvCount,
+                        hotpotInvCount: b.hotpotInvCount
+                    }
+                } : {},
+                is_archived: Boolean(isArchivedFlag),
+                updated_at: nowIso
+            };
+        });
+    }
+
+    async function rebuildDailySummaryFromCloud() {
+        try {
+            showToast("⏳ កំពុងទាញវិក្កយបត្រទាំងអស់មកបូកសង្ខេបតាមថ្ងៃ...", false);
+            let allOrders = [];
+            let allExpenses = [];
+
+            if (supabaseClient && navigator.onLine) {
+                let offset = 0;
+                const pageSize = 1000;
+                while (true) {
+                    const { data, error } = await supabaseClient
+                        .from('pos_orders')
+                        .select('*')
+                        .eq('branch_id', BRANCH)
+                        .order('timestamp', { ascending: true })
+                        .range(offset, offset + pageSize - 1);
+                    if (error) throw error;
+                    if (!Array.isArray(data) || data.length === 0) break;
+                    allOrders.push(...data);
+                    if (data.length < pageSize) break;
+                    offset += pageSize;
+                }
+                const { data: expData } = await supabaseClient.from('pos_expenses').select('*').eq('branch_id', BRANCH);
+                if (Array.isArray(expData)) allExpenses = expData;
+            } else {
+                allOrders = JSON.parse(localStorage.getItem(`ks2_${BRANCH}_invoices_pro`)) || [];
+                allExpenses = JSON.parse(localStorage.getItem(`ks2_${BRANCH}_expenses_pro`)) || [];
+            }
+
+            if (allOrders.length === 0) return showToast("មិនមានវិក្កយបត្រដើម្បីបូកសង្ខេបទេ!", true);
+            const rows = buildDailySummaryRowsForAdmin(allOrders, allExpenses, false);
+
+            // Preserve any existing archived dates so we never erase already-archived history
+            const sumKey = `ks2_${BRANCH}_daily_summary_v1`;
+            let existingMap = {};
+            try { existingMap = JSON.parse(localStorage.getItem(sumKey)) || {}; } catch(_) {}
+            const safeRows = rows.filter(r => !(existingMap[r.summary_date] && existingMap[r.summary_date].is_archived));
+
+            if (supabaseClient && navigator.onLine && safeRows.length > 0) {
+                for (let i = 0; i < safeRows.length; i += 100) {
+                    const { error } = await supabaseClient.from('pos_daily_summary').upsert(safeRows.slice(i, i + 100), { onConflict: 'branch_id,summary_date' });
+                    if (error) throw new Error("សូម Run ឯកសារ SQL (skm_daily_summary_setup.sql) លើ Supabase ជាមុនសិន! (" + error.message + ")");
+                }
+                await supabaseClient.from('branch_store').update({ updated_at: new Date().toISOString() }).eq('branch_id', BRANCH);
+            }
+
+            safeRows.forEach(r => { existingMap[r.summary_date] = r; });
+            localStorage.setItem(sumKey, JSON.stringify(existingMap));
+            showToast(`✅ បានបូកសង្ខេបវិក្កយបត្រ ${allOrders.length.toLocaleString()} សន្លឹក ➔ ជា ${safeRows.length} ថ្ងៃចូល pos_daily_summary ជោគជ័យ!`);
+        } catch (e) {
+            showToast("❌ " + e.message, true);
+        }
+    }
+
     async function archiveOldData() {
         try {
-            let invoices = JSON.parse(localStorage.getItem(`ks2_${BRANCH}_invoices_pro`)) || [];
-            if (invoices.length === 0) return showToast("មិនមានវិក្កយបត្រដើម្បី Archive ទេ!", true);
-            const ninetyDaysAgo = Date.now() - (90 * 24 * 60 * 60 * 1000); let oldInvoices = []; let newInvoices = [];
-            invoices.forEach(inv => { const invTime = inv.timestamp || new Date(inv.date || inv.createdAt).getTime(); if (invTime < ninetyDaysAgo) oldInvoices.push(inv); else newInvoices.push(inv); });
+            // Cut cleanly at local midnight 90 days ago so every archived day is 100% complete!
+            const now = new Date();
+            const cutoffMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 90, 0, 0, 0, 0).getTime();
+            const localInvoices = JSON.parse(localStorage.getItem(`ks2_${BRANCH}_invoices_pro`)) || [];
+            let localExpenses = JSON.parse(localStorage.getItem(`ks2_${BRANCH}_expenses_pro`)) || [];
+
+            // Fetch ALL old orders from Cloud (< cutoffMidnight) + merge with local old orders
+            const oldById = new Map();
+            const newInvoices = [];
+            localInvoices.forEach(inv => {
+                if (!inv) return;
+                const invTime = Number(inv.timestamp) || Date.parse(inv.date || inv.createdAt || '') || 0;
+                const id = String(inv.id || inv.invoiceNo || '');
+                if (invTime > 0 && invTime < cutoffMidnight) {
+                    if (id) oldById.set(id, inv);
+                } else {
+                    newInvoices.push(inv);
+                }
+            });
+
+            if (supabaseClient && navigator.onLine) {
+                let offset = 0;
+                const pageSize = 1000;
+                while (true) {
+                    const { data, error } = await supabaseClient
+                        .from('pos_orders')
+                        .select('*')
+                        .eq('branch_id', BRANCH)
+                        .lt('timestamp', cutoffMidnight)
+                        .order('timestamp', { ascending: true })
+                        .range(offset, offset + pageSize - 1);
+                    if (error) throw error;
+                    if (!Array.isArray(data) || data.length === 0) break;
+                    data.forEach(o => {
+                        const id = String(o.id || '');
+                        if (id && !oldById.has(id)) {
+                            oldById.set(id, {
+                                id: o.id, invoiceNo: o.id, customerName: o.customer_name, customerPhone: o.customer_phone,
+                                totalAmount: o.total_amount, total: o.total_amount, paidUsd: o.paid_amount, paidAmount: o.paid_amount,
+                                status: o.status, seller: o.seller, items: o.order_data, note: o.note, timestamp: o.timestamp,
+                                date: new Date(o.timestamp).toLocaleString('km-KH')
+                            });
+                        }
+                    });
+                    if (data.length < pageSize) break;
+                    offset += pageSize;
+                }
+                const { data: expData } = await supabaseClient.from('pos_expenses').select('*').eq('branch_id', BRANCH);
+                if (Array.isArray(expData) && expData.length) localExpenses = expData;
+            }
+
+            const oldInvoices = Array.from(oldById.values());
             if (oldInvoices.length === 0) return showToast("មិនមានវិក្កយបត្រចាស់ជាង ៣ខែ ដែលត្រូវ Archive ទេ!");
 
+            const summaryRows = buildDailySummaryRowsForAdmin(oldInvoices, localExpenses, true);
             const modal = document.getElementById('adminConfirmModal'); const txt = document.getElementById('adminConfirmText'); const okBtn = document.getElementById('adminConfirmOkBtn');
-            txt.innerText = `រកឃើញវិក្កយបត្រចាស់ចំនួន ${oldInvoices.length} វិក្កយបត្រ។ តើអ្នកពិតជាចង់ទាញយកវាទុកជាឯកសារ Backup ហើយលុបវាចេញពីប្រព័ន្ធមែនទេ?`; modal.style.display = 'flex';
+            txt.innerText = `រកឃើញវិក្កយបត្រចាស់ចំនួន ${oldInvoices.length.toLocaleString()} សន្លឹក (${summaryRows.length} ថ្ងៃ)។ ប្រព័ន្ធនឹងបូកសរុបចំណូលតាមថ្ងៃរក្សាទុកក្នុង pos_daily_summary ជារៀងរហូត ទាញយកឯកសារ Backup JSON រួចសម្អាតបុងរាយចាស់ៗចេញ។ តើអ្នកយល់ព្រមទេ?`;
+            modal.style.display = 'flex';
             okBtn.onclick = async () => {
-                modal.style.display = 'none'; const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(oldInvoices, null, 2));
-                const downloadAnchor = document.createElement('a'); downloadAnchor.setAttribute("href", dataStr); downloadAnchor.setAttribute("download", `Archive_${BRANCH}_Invoices_${new Date().toISOString().slice(0, 10)}.json`); document.body.appendChild(downloadAnchor); downloadAnchor.click(); downloadAnchor.remove();
-                localStorage.setItem(`ks2_${BRANCH}_invoices_pro`, JSON.stringify(newInvoices));
-                if (supabaseClient && navigator.onLine) {
-                    const oldIds = oldInvoices.map(i => String(i.id || i.invoiceNo)).filter(Boolean);
-                    for (let k = 0; k < oldIds.length; k += 100) {
-                        await supabaseClient.from('pos_orders').delete().eq('branch_id', BRANCH).in('id', oldIds.slice(k, k + 100));
+                modal.style.display = 'none';
+                try {
+                    // STEP 1 (MANDATORY SAFETY): Upsert rolled-up daily summaries to Supabase FIRST before deleting any raw order!
+                    if (supabaseClient && navigator.onLine) {
+                        for (let i = 0; i < summaryRows.length; i += 100) {
+                            const { error: sumErr } = await supabaseClient
+                                .from('pos_daily_summary')
+                                .upsert(summaryRows.slice(i, i + 100), { onConflict: 'branch_id,summary_date' });
+                            if (sumErr) {
+                                throw new Error("មិនអាចរក្សាទុក pos_daily_summary លើ Cloud បានទេ (មិនទាន់លុបបុងចាស់ចោលឡើយ!) — សូម Run skm_daily_summary_setup.sql លើ Supabase ជាមុនសិន! (" + sumErr.message + ")");
+                            }
+                        }
                     }
-                    await supabaseClient.from('branch_store').update({ updated_at: new Date().toISOString() }).eq('branch_id', BRANCH);
+
+                    // STEP 2: Save rolled-up summaries to localStorage
+                    const sumKey = `ks2_${BRANCH}_daily_summary_v1`;
+                    let existingMap = {};
+                    try { existingMap = JSON.parse(localStorage.getItem(sumKey)) || {}; } catch(_) {}
+                    summaryRows.forEach(r => { existingMap[r.summary_date] = r; });
+                    localStorage.setItem(sumKey, JSON.stringify(existingMap));
+
+                    // STEP 3: Download raw JSON Backup file
+                    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(oldInvoices, null, 2));
+                    const downloadAnchor = document.createElement('a');
+                    downloadAnchor.setAttribute("href", dataStr);
+                    downloadAnchor.setAttribute("download", `Archive_${BRANCH}_Invoices_${new Date().toISOString().slice(0, 10)}.json`);
+                    document.body.appendChild(downloadAnchor); downloadAnchor.click(); downloadAnchor.remove();
+
+                    // STEP 4: Safely delete archived raw bills (Daily Summaries remain preserved forever!)
+                    localStorage.setItem(`ks2_${BRANCH}_invoices_pro`, JSON.stringify(newInvoices));
+                    if (supabaseClient && navigator.onLine) {
+                        const oldIds = oldInvoices.map(i => String(i.id || i.invoiceNo)).filter(Boolean);
+                        for (let k = 0; k < oldIds.length; k += 100) {
+                            await supabaseClient.from('pos_orders').delete().eq('branch_id', BRANCH).in('id', oldIds.slice(k, k + 100));
+                        }
+                        await supabaseClient.from('branch_store').update({ updated_at: new Date().toISOString() }).eq('branch_id', BRANCH);
+                    }
+                    showToast(`✅ បានរក្សាសង្ខេប ${summaryRows.length} ថ្ងៃ និងសម្អាតបុងចាស់ ${oldInvoices.length.toLocaleString()} សន្លឹកជោគជ័យ!`);
+                } catch (innerErr) {
+                    showToast("❌ " + innerErr.message, true);
                 }
-                showToast(`✅ បាន Archive និងសម្អាតវិក្កយបត្រចំនួន ${oldInvoices.length} ដោយជោគជ័យ!`);
             };
         } catch (e) { showToast("❌ មានបញ្ហាក្នុងការ Archive: " + e.message, true); }
     }

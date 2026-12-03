@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.45';
+window.SKM.version = '12.46';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -243,7 +243,7 @@ window.SKM.loadActiveProPlugins = function() {
     const specs = [
         { id: 'skm-dinein-table-tabs', src: 'pos_dinein_table_tabs.js?v=12.8', on: Boolean(pf.restaurantPro || pf.spicyNoodlePro || pf.kitchenAutoPrint || sys.toggleTableFeature) },
         { id: 'skm-spicy-noodle-pro',  src: 'pos_spicy_noodle_pro.js?v=12.8',  on: Boolean(pf.spicyNoodlePro) },
-        { id: 'skm-noodle-hotpot-dual', src: 'pos_noodle_hotpot_dual.js?v=12.45', on: Boolean(pf.noodleHotpotDual) },
+        { id: 'skm-noodle-hotpot-dual', src: 'pos_noodle_hotpot_dual.js?v=12.46', on: Boolean(pf.noodleHotpotDual) },
         { id: 'skm-pharmacy-pro',      src: 'pos_pharmacy_pro.js',             on: Boolean(pf.pharmacyPro) },
         { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.34', on: priceAuditOn },
         { id: 'skm-erp-suite-core',    src: 'erp_suite_core.js?v=12.32',       on: erpAnyOn },
@@ -401,6 +401,482 @@ window.addEventListener('online', () => {
         }
     }, 1200);
 });
+
+// ==========================================
+// 📊 UNIVERSAL MULTI-BRANCH DAILY SUMMARY ROLLUP ENGINE v12.46
+// Works for ALL shops on 1 Supabase server (Retail, Cafe, Pharmacy, Restaurant, Dual Noodle+HotPot)
+// Keeps 3M / 6M / 1Y / 3Y+ revenue, COGS, expenses & profit intact even after archiving old bills!
+// ==========================================
+window.SKM.MAX_LOCAL_INVOICES = 1000;
+window.SKM._liveOrdersTruncated = false;
+window.SKM._dailySummaryTableMissing = false;
+
+window.SKM.slimInvoiceItem = function(it) {
+    if (!it || typeof it !== 'object') return it;
+    const copy = Object.assign({}, it);
+    if (typeof copy.image === 'string' && (copy.image.startsWith('data:image/') || copy.image.length > 260)) {
+        delete copy.image;
+    }
+    if (typeof copy.desc === 'string' && copy.desc.length > 160) delete copy.desc;
+    if (typeof copy.description === 'string' && copy.description.length > 160) delete copy.description;
+    return copy;
+};
+
+window.SKM.slimInvoicesForLocal = function(invArr) {
+    if (!Array.isArray(invArr)) return [];
+    const sorted = invArr.filter(Boolean).slice().sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
+    const capped = sorted.slice(0, window.SKM.MAX_LOCAL_INVOICES);
+    return capped.map(inv => {
+        if (!inv || !Array.isArray(inv.items)) return inv;
+        let hasHeavy = false;
+        for (let i = 0; i < inv.items.length; i++) {
+            const img = inv.items[i] && inv.items[i].image;
+            if (typeof img === 'string' && (img.startsWith('data:image/') || img.length > 260)) { hasHeavy = true; break; }
+        }
+        if (!hasHeavy) return inv;
+        return Object.assign({}, inv, { items: inv.items.map(window.SKM.slimInvoiceItem) });
+    });
+};
+
+window.SKM.dailySummary = (function() {
+    let rollupTimer = null;
+
+    function getBranch() {
+        return window.SKM.getBranchId();
+    }
+    function getStorageKey() {
+        return `ks2_${getBranch()}_daily_summary_v1`;
+    }
+    function toIsoDate(tsOrVal) {
+        if (!tsOrVal) return '';
+        if (typeof tsOrVal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(tsOrVal.trim())) return tsOrVal.trim();
+        const dt = tsOrVal instanceof Date ? tsOrVal : new Date(tsOrVal);
+        if (isNaN(dt.getTime())) return '';
+        const p = n => String(n).padStart(2, '0');
+        return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+    }
+    function getInvTimestamp(inv) {
+        if (!inv) return 0;
+        const ts = Number(inv.timestamp) || parseInt(String(inv.id || '').split('_')[1], 10) || Date.parse(inv.date || '') || 0;
+        return Number.isFinite(ts) ? ts : 0;
+    }
+    function loadLocal() {
+        try {
+            const raw = localStorage.getItem(getStorageKey());
+            const parsed = raw ? JSON.parse(raw) : {};
+            window.dailySummaries = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+        } catch (_) {
+            window.dailySummaries = {};
+        }
+        return window.dailySummaries;
+    }
+    function saveLocal() {
+        if (!window.dailySummaries || typeof window.dailySummaries !== 'object') window.dailySummaries = {};
+        window.SKM.safeSetItem(getStorageKey(), JSON.stringify(window.dailySummaries));
+    }
+
+    function detectDualSideFallback(it, invById) {
+        if (typeof window.skmGetNoodleHotpotSide === 'function') {
+            try { return window.skmGetNoodleHotpotSide(it); } catch (_) {}
+        }
+        const cfg = (window.sysSettings && window.sysSettings.nhDualConfig) || {};
+        const lookupId = String((it.isSpicyBowl && it.baseProdId) ? it.baseProdId : (it.id || '')).trim();
+        if (lookupId && cfg.items && (cfg.items[lookupId] === 'noodle' || cfg.items[lookupId] === 'hotpot')) return cfg.items[lookupId];
+        if (it.nhSide === 'noodle' || it.nhSide === 'hotpot') return it.nhSide;
+        const origP = lookupId && invById ? invById.get(lookupId) : null;
+        const cat = String(it.category || (origP && origP.category) || '').trim();
+        if (cat && cfg.categories && (cfg.categories[cat] === 'noodle' || cfg.categories[cat] === 'hotpot')) return cfg.categories[cat];
+        const txt = (cat + ' ' + String(it.baseName || it.name || '')).toLowerCase();
+        if (/hot\s*pot|hotpot|ហតផត|ស៊ុបចិន|ស៊ុប|ម៉ាឡា|mala|shabu|sukiyaki|ឆ្នាំង|soup|hp\b/.test(txt)) return 'hotpot';
+        return 'noodle';
+    }
+
+    function computeDayRow(dateStr, dayInvoices, dayExpenses, isArchived = false) {
+        const invById = new Map((window.inventory || []).filter(Boolean).map(p => [String(p.id), p]));
+        const rate = parseFloat(window.cartRate || window.sysSettings?.exchangeRate || 4000) || 4000;
+        const isDual = Boolean(window.sysSettings && window.sysSettings.proFeatures && window.sysSettings.proFeatures.noodleHotpotDual);
+
+        let invCount = 0, revenue = 0, unpaid = 0, cogs = 0, discount = 0, expenses = 0;
+        const dual = {
+            noodleRev: 0, hotpotRev: 0, noodleCost: 0, hotpotCost: 0,
+            noodleQty: 0, hotpotQty: 0, noodleInvCount: 0, hotpotInvCount: 0
+        };
+
+        (dayInvoices || []).forEach(inv => {
+            if (!inv) return;
+            const st = String(inv.status || 'unpaid').toLowerCase();
+            if (st === 'void' || st === 'cancelled' || st === 'refunded') return;
+            invCount++;
+            const totAmt = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0;
+            if (st === 'paid') {
+                revenue += totAmt;
+            } else {
+                const invPaid = parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || 0;
+                const rem = totAmt - invPaid;
+                if (rem > 0) unpaid += rem;
+                revenue += invPaid;
+            }
+            discount += parseFloat(inv.discount || 0) || 0;
+
+            const items = Array.isArray(inv.items) ? inv.items.filter(Boolean) : [];
+            let rawSum = 0;
+            const parsedLines = items.map(it => {
+                const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+                const priceUsd = parseFloat(it.price) > 0 ? parseFloat(it.price) : ((parseFloat(it.riel) || 0) / rate);
+                const lineRev = priceUsd * qty;
+                const baseId = String((it.isSpicyBowl && it.baseProdId) ? it.baseProdId : (it.id || ''));
+                const origP = invById.get(baseId) || (window.inventory || []).find(p => p && p.name === it.name);
+                const unitCost = parseFloat(it.cost) || (origP ? (parseFloat(origP.cost) || 0) : 0);
+                cogs += (unitCost * qty);
+                rawSum += lineRev;
+                return { it, qty, lineRev, lineCost: unitCost * qty };
+            });
+
+            if (isDual && parsedLines.length) {
+                let alloc = 0;
+                let hasN = false, hasH = false;
+                parsedLines.forEach((ln, idx) => {
+                    const isLast = idx === parsedLines.length - 1;
+                    const netRev = isLast ? Math.max(0, totAmt - alloc) : (rawSum > 0 ? Number(((ln.lineRev / rawSum) * totAmt).toFixed(4)) : 0);
+                    alloc += netRev;
+                    const side = detectDualSideFallback(ln.it, invById);
+                    if (side === 'hotpot') {
+                        dual.hotpotRev += netRev;
+                        dual.hotpotCost += ln.lineCost;
+                        dual.hotpotQty += ln.qty;
+                        hasH = true;
+                    } else {
+                        dual.noodleRev += netRev;
+                        dual.noodleCost += ln.lineCost;
+                        dual.noodleQty += ln.qty;
+                        hasN = true;
+                    }
+                });
+                if (hasN) dual.noodleInvCount++;
+                if (hasH) dual.hotpotInvCount++;
+            }
+        });
+
+        (dayExpenses || []).forEach(exp => {
+            if (!exp) return;
+            const amt = parseFloat(exp.amount) || 0;
+            if (amt > 0) expenses += amt;
+        });
+
+        const extra = isDual ? {
+            dual: {
+                noodleRev: Number(dual.noodleRev.toFixed(4)),
+                hotpotRev: Number(dual.hotpotRev.toFixed(4)),
+                noodleCost: Number(dual.noodleCost.toFixed(4)),
+                hotpotCost: Number(dual.hotpotCost.toFixed(4)),
+                noodleQty: Number(dual.noodleQty.toFixed(2)),
+                hotpotQty: Number(dual.hotpotQty.toFixed(2)),
+                noodleInvCount: dual.noodleInvCount,
+                hotpotInvCount: dual.hotpotInvCount
+            }
+        } : {};
+
+        return {
+            branch_id: getBranch(),
+            summary_date: dateStr,
+            inv_count: invCount,
+            revenue: Number(revenue.toFixed(4)),
+            unpaid: Number(unpaid.toFixed(4)),
+            cogs: Number(cogs.toFixed(4)),
+            expenses: Number(expenses.toFixed(4)),
+            discount: Number(discount.toFixed(4)),
+            extra_json: extra,
+            is_archived: Boolean(isArchived),
+            updated_at: new Date().toISOString()
+        };
+    }
+
+    function rowDiffers(a, b) {
+        if (!a || !b) return true;
+        if (Number(a.inv_count) !== Number(b.inv_count)) return true;
+        if (Math.abs((Number(a.revenue) || 0) - (Number(b.revenue) || 0)) > 0.005) return true;
+        if (Math.abs((Number(a.unpaid) || 0) - (Number(b.unpaid) || 0)) > 0.005) return true;
+        if (Math.abs((Number(a.cogs) || 0) - (Number(b.cogs) || 0)) > 0.005) return true;
+        if (Math.abs((Number(a.expenses) || 0) - (Number(b.expenses) || 0)) > 0.005) return true;
+        if (Boolean(a.is_archived) !== Boolean(b.is_archived)) return true;
+        const da = (a.extra_json && a.extra_json.dual) || null;
+        const db = (b.extra_json && b.extra_json.dual) || null;
+        if (Boolean(da) !== Boolean(db)) return true;
+        if (da && db) {
+            if (Math.abs((Number(da.noodleRev) || 0) - (Number(db.noodleRev) || 0)) > 0.005) return true;
+            if (Math.abs((Number(da.hotpotRev) || 0) - (Number(db.hotpotRev) || 0)) > 0.005) return true;
+        }
+        return false;
+    }
+
+    async function upsertRowsToCloud(rows) {
+        if (!Array.isArray(rows) || !rows.length) return { ok: true, count: 0 };
+        loadLocal();
+        rows.forEach(r => {
+            if (r && r.summary_date) window.dailySummaries[r.summary_date] = r;
+        });
+        saveLocal();
+
+        if (!window.supabaseClient || !navigator.onLine || window.SKM._dailySummaryTableMissing) {
+            return { ok: false, offline: true, count: rows.length };
+        }
+        try {
+            for (let i = 0; i < rows.length; i += 100) {
+                const { error } = await window.supabaseClient
+                    .from('pos_daily_summary')
+                    .upsert(rows.slice(i, i + 100), { onConflict: 'branch_id,summary_date' });
+                if (error) {
+                    const msg = String(error.message || error.code || '');
+                    if (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(msg)) {
+                        window.SKM._dailySummaryTableMissing = true;
+                        console.info('[SKM DailySummary] Table pos_daily_summary not created yet — using local cache only.');
+                    }
+                    return { ok: false, error: msg, count: 0 };
+                }
+            }
+            return { ok: true, count: rows.length };
+        } catch (err) {
+            return { ok: false, error: err?.message || String(err), count: 0 };
+        }
+    }
+
+    async function fetchAllFromCloud() {
+        loadLocal();
+        if (!window.supabaseClient || !navigator.onLine || window.SKM._dailySummaryTableMissing) return window.dailySummaries;
+        try {
+            const { data, error } = await window.supabaseClient
+                .from('pos_daily_summary')
+                .select('summary_date, inv_count, revenue, unpaid, cogs, expenses, discount, extra_json, is_archived, updated_at')
+                .eq('branch_id', getBranch())
+                .order('summary_date', { ascending: true });
+            if (error) {
+                const msg = String(error.message || error.code || '');
+                if (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(msg)) {
+                    window.SKM._dailySummaryTableMissing = true;
+                }
+                return window.dailySummaries;
+            }
+            if (Array.isArray(data)) {
+                data.forEach(r => {
+                    if (r && r.summary_date) {
+                        window.dailySummaries[r.summary_date] = {
+                            branch_id: getBranch(),
+                            summary_date: r.summary_date,
+                            inv_count: Number(r.inv_count) || 0,
+                            revenue: Number(r.revenue) || 0,
+                            unpaid: Number(r.unpaid) || 0,
+                            cogs: Number(r.cogs) || 0,
+                            expenses: Number(r.expenses) || 0,
+                            discount: Number(r.discount) || 0,
+                            extra_json: (r.extra_json && typeof r.extra_json === 'object') ? r.extra_json : {},
+                            is_archived: Boolean(r.is_archived),
+                            updated_at: r.updated_at || ''
+                        };
+                    }
+                });
+                saveLocal();
+            }
+        } catch (_) {}
+        return window.dailySummaries;
+    }
+
+    function getOldestLiveDateIso() {
+        let minTs = Infinity;
+        (window.invoices || []).forEach(inv => {
+            const ts = getInvTimestamp(inv);
+            if (ts > 0 && ts < minTs) minTs = ts;
+        });
+        return Number.isFinite(minTs) ? toIsoDate(minTs) : '';
+    }
+
+    // Safely roll up ONLY complete live days into pos_daily_summary (never overwrites partial boundary/archived days!)
+    async function syncCompleteLiveDays(forceAllComplete = false) {
+        loadLocal();
+        const invByDate = {};
+        const expByDate = {};
+        const todayIso = toIsoDate(new Date());
+
+        (window.invoices || []).forEach(inv => {
+            const d = toIsoDate(getInvTimestamp(inv));
+            if (!d) return;
+            if (!invByDate[d]) invByDate[d] = [];
+            invByDate[d].push(inv);
+        });
+        (window.expenses || []).forEach(exp => {
+            const ts = Number(exp && exp.timestamp) || Date.parse((exp && exp.date) || '') || 0;
+            const d = toIsoDate(ts);
+            if (!d) return;
+            if (!expByDate[d]) expByDate[d] = [];
+            expByDate[d].push(exp);
+        });
+
+        const oldestLive = getOldestLiveDateIso();
+        const isTruncated = Boolean(window.SKM._liveOrdersTruncated || (window.invoices || []).length >= window.SKM.MAX_LOCAL_INVOICES);
+        const allDates = new Set([...Object.keys(invByDate), todayIso]);
+        const changedRows = [];
+
+        allDates.forEach(d => {
+            const existing = window.dailySummaries[d];
+            if (existing && existing.is_archived) return; // Never overwrite an archived summary!
+            if (isTruncated && oldestLive && d <= oldestLive && d !== todayIso) return; // Boundary day may be partial
+            if (!forceAllComplete && existing && d !== todayIso) {
+                // Only update older non-today dates if they actually differ (e.g. unpaid bill just got paid)
+                const fresh = computeDayRow(d, invByDate[d] || [], expByDate[d] || [], false);
+                if (rowDiffers(existing, fresh)) changedRows.push(fresh);
+                return;
+            }
+            const fresh = computeDayRow(d, invByDate[d] || [], expByDate[d] || [], false);
+            if (fresh.inv_count > 0 || fresh.expenses > 0 || (existing && rowDiffers(existing, fresh))) {
+                if (rowDiffers(existing, fresh)) changedRows.push(fresh);
+            }
+        });
+
+        if (changedRows.length > 0) {
+            await upsertRowsToCloud(changedRows);
+        }
+        return changedRows.length;
+    }
+
+    function scheduleLiveRollup() {
+        clearTimeout(rollupTimer);
+        rollupTimer = setTimeout(() => {
+            syncCompleteLiveDays(false).catch(() => {});
+        }, 1500);
+    }
+
+    // Zero-double-count merged aggregator for Dashboard & Z-Report across ALL shops (3M / 6M / 1Y / 3Y+)
+    function getMergedRangeStats(fromMs, toMs) {
+        loadLocal();
+        const fromIso = Number.isFinite(fromMs) && fromMs > 0 ? toIsoDate(fromMs) : '0000-01-01';
+        const toIso = Number.isFinite(toMs) ? toIsoDate(toMs) : '9999-12-31';
+
+        const liveInvByDate = {};
+        const liveExpByDate = {};
+        const salesMap = {};
+
+        (window.invoices || []).forEach(inv => {
+            if (!inv) return;
+            const ts = getInvTimestamp(inv);
+            if (ts < fromMs || ts > toMs) return;
+            const st = String(inv.status || 'unpaid').toLowerCase();
+            if (st === 'void' || st === 'cancelled' || st === 'refunded') return;
+            const d = toIsoDate(ts);
+            if (!d) return;
+            if (!liveInvByDate[d]) liveInvByDate[d] = [];
+            liveInvByDate[d].push(inv);
+        });
+
+        (window.expenses || []).forEach(exp => {
+            if (!exp) return;
+            const ts = Number(exp.timestamp) || Date.parse(exp.date || '') || 0;
+            if (ts < fromMs || ts > toMs) return;
+            const d = toIsoDate(ts);
+            if (!d) return;
+            if (!liveExpByDate[d]) liveExpByDate[d] = [];
+            liveExpByDate[d].push(exp);
+        });
+
+        const oldestLive = getOldestLiveDateIso();
+        const isTruncated = Boolean(window.SKM._liveOrdersTruncated || (window.invoices || []).length >= window.SKM.MAX_LOCAL_INVOICES);
+        const invById = new Map((window.inventory || []).filter(Boolean).map(p => [String(p.id), p]));
+
+        const dateSet = new Set([
+            ...Object.keys(liveInvByDate),
+            ...Object.keys(liveExpByDate),
+            ...Object.keys(window.dailySummaries || {}).filter(d => d >= fromIso && d <= toIso)
+        ]);
+
+        let totalSalesRevenue = 0, totalUnpaid = 0, totalCOGS = 0, totalExpenses = 0, totalDiscount = 0, invoiceCount = 0;
+        let summaryDaysUsed = 0;
+
+        dateSet.forEach(d => {
+            const liveInvs = liveInvByDate[d] || [];
+            const liveExps = liveExpByDate[d] || [];
+            const sumRow = (window.dailySummaries || {})[d] || null;
+
+            const useSummaryForSales = Boolean(
+                sumRow && (
+                    sumRow.is_archived ||
+                    (liveInvs.length === 0 && (sumRow.inv_count > 0 || sumRow.revenue > 0)) ||
+                    (isTruncated && oldestLive && d <= oldestLive && sumRow.inv_count >= liveInvs.length)
+                )
+            );
+
+            if (useSummaryForSales) {
+                totalSalesRevenue += Number(sumRow.revenue) || 0;
+                totalUnpaid += Number(sumRow.unpaid) || 0;
+                totalCOGS += Number(sumRow.cogs) || 0;
+                totalDiscount += Number(sumRow.discount) || 0;
+                invoiceCount += Number(sumRow.inv_count) || 0;
+                summaryDaysUsed++;
+            } else {
+                liveInvs.forEach(inv => {
+                    invoiceCount++;
+                    const st = String(inv.status || 'unpaid').toLowerCase();
+                    const totAmt = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0;
+                    if (st === 'paid') {
+                        totalSalesRevenue += totAmt;
+                    } else {
+                        const invPaid = parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || 0;
+                        const rem = totAmt - invPaid;
+                        if (rem > 0) totalUnpaid += rem;
+                        totalSalesRevenue += invPaid;
+                    }
+                    totalDiscount += parseFloat(inv.discount || 0) || 0;
+                    (inv.items || []).forEach(item => {
+                        if (!item) return;
+                        const pId = item.id ? String(item.id) : (item.name || 'unknown');
+                        if (!salesMap[pId]) salesMap[pId] = { name: item.name || item.title || 'ទំនិញ', qty: 0, revenue: 0 };
+                        const qty = parseFloat(item.cartQty !== undefined ? item.cartQty : item.qty) || 0;
+                        const price = parseFloat(item.price) || 0;
+                        const origP = invById.get(String(item.id || '')) || (window.inventory || []).find(p => p && p.name === item.name);
+                        const cost = parseFloat(item.cost) || (origP ? (parseFloat(origP.cost) || 0) : 0);
+                        salesMap[pId].qty += qty;
+                        salesMap[pId].revenue += (price * qty);
+                        totalCOGS += (cost * qty);
+                    });
+                });
+            }
+
+            // Expenses: prefer live expenses (pos_expenses is un-truncated); fall back to archived summary only if live empty
+            if (liveExps.length > 0) {
+                liveExps.forEach(exp => { totalExpenses += (parseFloat(exp.amount) || 0); });
+            } else if (sumRow && sumRow.is_archived && Number(sumRow.expenses) > 0) {
+                totalExpenses += Number(sumRow.expenses) || 0;
+            }
+        });
+
+        const allSummaryDates = Object.keys(window.dailySummaries || {}).sort();
+        return {
+            totalSalesRevenue,
+            totalUnpaid,
+            totalCOGS,
+            totalExpenses,
+            totalDiscount,
+            invoiceCount,
+            salesMap,
+            summaryDaysUsed,
+            totalSummaryDays: allSummaryDates.length,
+            oldestSummaryDate: allSummaryDates[0] || ''
+        };
+    }
+
+    // Immediate local boot
+    loadLocal();
+
+    return {
+        toIsoDate,
+        loadLocal,
+        saveLocal,
+        computeDayRow,
+        upsertRowsToCloud,
+        fetchAllFromCloud,
+        syncCompleteLiveDays,
+        scheduleLiveRollup,
+        getMergedRangeStats,
+        getOldestLiveDateIso
+    };
+})();
 
 try {
     const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
@@ -2230,7 +2706,8 @@ window.setSyncStatus = function(status, text) {
 window.touchCloudSync = async function(renderAllCallback) {
     const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
     if (window.inventory) window.SKM.safeSetItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
-    if (window.invoices) window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
+    if (window.invoices) window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.SKM.slimInvoicesForLocal(window.invoices)));
+    if (window.SKM && window.SKM.dailySummary) window.SKM.dailySummary.scheduleLiveRollup();
     if (window.expenses) window.SKM.safeSetItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
     if (window.customers) window.SKM.safeSetItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
 
@@ -2446,8 +2923,10 @@ window.manualCloudSync = async function(isAuto = false) {
             }
 
             // 5. Fetch Orders (គាំទ្រការលុបសល់ ០ ជួរលើ Cloud ដោយគ្មានទិន្នន័យខ្មោច)
-            let { data: ordersData, error: ordersErr } = await window.supabaseClient.from('pos_orders').select('*').eq('branch_id', branchId).order('timestamp', { ascending: false }).limit(isAuto ? 250 : 1000);
+            const orderFetchLimit = isAuto ? 250 : 1000;
+            let { data: ordersData, error: ordersErr } = await window.supabaseClient.from('pos_orders').select('*').eq('branch_id', branchId).order('timestamp', { ascending: false }).limit(orderFetchLimit);
             if (!ordersErr && Array.isArray(ordersData)) {
+                window.SKM._liveOrdersTruncated = ordersData.length >= orderFetchLimit;
                 let deletedInv = JSON.parse(localStorage.getItem('deleted_invoices_tracker')) || [];
                 let formattedOrders = ordersData.map(o => ({
                     id: o.id, invoiceNo: o.id, customerName: o.customer_name, customerPhone: o.customer_phone, totalAmount: o.total_amount, total: o.total_amount, paidUsd: o.paid_amount, paidAmount: o.paid_amount, status: o.status, seller: o.seller, items: o.order_data, note: o.note, timestamp: o.timestamp, date: new Date(o.timestamp).toLocaleString('km-KH')
@@ -2478,8 +2957,14 @@ window.manualCloudSync = async function(isAuto = false) {
 
                 window.invoices = window.invoices.filter(i => !deletedInv.includes(String(i.id || i.invoiceNo).trim().toLowerCase()));
                 window.invoices.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-                window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
+                window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.SKM.slimInvoicesForLocal(window.invoices)));
                 hasChanges = true;
+            }
+
+            // 6. Fetch Universal Daily Summary Rollups (3M / 6M / 1Y / 3Y+ history for ALL branches!)
+            if (window.SKM && window.SKM.dailySummary) {
+                await window.SKM.dailySummary.fetchAllFromCloud();
+                await window.SKM.dailySummary.syncCompleteLiveDays(false);
             }
             
             localStorage.setItem(`ks2_${branchId}_last_update`, cloudLastUpdate.toString());
@@ -2516,7 +3001,8 @@ window.saveData = async function(userAccountsRef, renderAllCallback) {
     }
     
     if (window.inventory) window.SKM.safeSetItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
-    if (window.invoices) window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
+    if (window.invoices) window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.SKM.slimInvoicesForLocal(window.invoices)));
+    if (window.SKM && window.SKM.dailySummary) window.SKM.dailySummary.scheduleLiveRollup();
     if (window.expenses) window.SKM.safeSetItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
     if (window.customers) window.SKM.safeSetItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
 
@@ -3578,7 +4064,40 @@ window.renderAll = function() {
 window.resetDashboardDate = function() { 
     document.getElementById('dashDateFrom').value = ''; 
     document.getElementById('dashDateTo').value = ''; 
+    if (typeof window._highlightDashPresetBtn === 'function') window._highlightDashPresetBtn('all');
     if(typeof window.renderDashboard==='function') window.renderDashboard(); 
+};
+
+window._highlightDashPresetBtn = function(preset) {
+    document.querySelectorAll('[data-dash-preset]').forEach(b => {
+        const on = b.getAttribute('data-dash-preset') === preset;
+        b.style.background = on ? 'var(--primary)' : '';
+        b.style.color = on ? '#ffffff' : '';
+        b.style.borderColor = on ? 'var(--primary)' : '';
+    });
+};
+
+window.setDashboardDatePreset = function(preset) {
+    const fEl = document.getElementById('dashDateFrom');
+    const tEl = document.getElementById('dashDateTo');
+    if (!fEl || !tEl) return;
+    if (preset === 'all') {
+        fEl.value = '';
+        tEl.value = '';
+    } else {
+        const now = new Date();
+        const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+        const iso = dt => window.SKM.dailySummary.toIsoDate(dt);
+        tEl.value = iso(now);
+        if (preset === 'today') fEl.value = iso(now);
+        else if (preset === 'month') fEl.value = iso(new Date(y, m, 1));
+        else if (preset === '3m') fEl.value = iso(new Date(y, m - 3, d));
+        else if (preset === '6m') fEl.value = iso(new Date(y, m - 6, d));
+        else if (preset === '1y') fEl.value = iso(new Date(y - 1, m, d));
+        else if (preset === '3y') fEl.value = iso(new Date(y - 3, m, d));
+    }
+    window._highlightDashPresetBtn(preset);
+    if (typeof window.renderDashboard === 'function') window.renderDashboard();
 };
 
 // ==========================================
@@ -3622,46 +4141,26 @@ window.renderDashboard = function() {
         };
         const fromTime = parseBoundMs(dateFrom && dateFrom.value, false);
         const toTime = parseBoundMs(dateTo && dateTo.value, true);
-        let totalSalesRevenue = 0, totalUnpaid = 0, totalExpenses = 0, totalCOGS = 0, salesMap = {};
-        
-        (window.invoices || []).forEach(inv => { 
-            if (!inv) return;
-            let invTime = inv.timestamp || parseInt(String(inv.id).split('_')[1]) || new Date(inv.date || 0).getTime() || 0; 
-            if (invTime >= fromTime && invTime <= toTime) { 
-                const st = String(inv.status || 'unpaid').toLowerCase();
-                const totAmt = parseFloat(inv.totalAmount || inv.total || 0);
-                if(st === 'paid') {
-                    totalSalesRevenue += totAmt; 
-                } else { 
-                    let invPaid = parseFloat(inv.paidUsd || inv.paidAmount || 0); 
-                    let remaining = totAmt - invPaid; 
-                    if(remaining > 0) totalUnpaid += remaining; 
-                    totalSalesRevenue += invPaid; 
-                }
-                if(inv.items && Array.isArray(inv.items)) {
-                    inv.items.forEach(item => { 
-                        if(!item) return;
-                        let pId = item.id ? String(item.id) : (item.name || 'unknown');
-                        if(!salesMap[pId]) salesMap[pId] = { name: item.name || item.title || 'ទំនិញ', qty: 0, revenue: 0 }; 
-                        let qty = parseInt(item.cartQty !== undefined ? item.cartQty : item.qty) || 0;
-                        let price = parseFloat(item.price) || 0;
-                        
-                        let realProd = (window.inventory || []).find(p => p && (String(p.id) === String(item.id) || p.name === item.name));
-                        let cost = parseFloat(item.cost) || (realProd ? parseFloat(realProd.cost) || 0 : 0);
+        const merged = (window.SKM && window.SKM.dailySummary)
+            ? window.SKM.dailySummary.getMergedRangeStats(fromTime, toTime)
+            : { totalSalesRevenue: 0, totalUnpaid: 0, totalExpenses: 0, totalCOGS: 0, salesMap: {}, summaryDaysUsed: 0, totalSummaryDays: 0 };
+        const totalSalesRevenue = merged.totalSalesRevenue;
+        const totalUnpaid = merged.totalUnpaid;
+        const totalExpenses = merged.totalExpenses;
+        const totalCOGS = merged.totalCOGS;
+        const salesMap = merged.salesMap || {};
 
-                        salesMap[pId].qty += qty;
-                        salesMap[pId].revenue += (price * qty);
-                        totalCOGS += (cost * qty);
-                    }); 
-                }
-            } 
-        });
-
-        (window.expenses || []).forEach(exp => {
-            if (!exp) return;
-            let expTime = exp.timestamp || new Date(exp.date || 0).getTime() || 0;
-            if(expTime >= fromTime && expTime <= toTime) totalExpenses += (parseFloat(exp.amount) || 0);
-        });
+        const rollupBadge = document.getElementById('dashRollupStatusBadge');
+        if (rollupBadge) {
+            if (merged.totalSummaryDays > 0) {
+                rollupBadge.style.display = 'inline-flex';
+                rollupBadge.textContent = merged.summaryDaysUsed > 0
+                    ? `📚 រួមបញ្ចូលប្រវត្តិសង្ខេប ${merged.summaryDaysUsed} ថ្ងៃ (សរុប ${merged.totalSummaryDays} ថ្ងៃ)`
+                    : `📚 ប្រវត្តិសង្ខេប Cloud៖ ${merged.totalSummaryDays} ថ្ងៃ`;
+            } else {
+                rollupBadge.style.display = 'none';
+            }
+        }
 
         let netProfit = totalSalesRevenue - totalCOGS - totalExpenses;
         
@@ -4165,31 +4664,14 @@ window.printZReport = function() {
     
     let reportDateStr = (dateFrom && dateFrom.value) ? `${window.formatDateDMY(new Date(fromTime))} - ${window.formatDateDMY(new Date(toTime))}` : window.formatDateDMY(new Date());
 
-    (window.invoices || []).forEach(inv => { 
-        if (!inv) return;
-        let invTime = inv.timestamp || parseInt(String(inv.id).split('_')[1]) || new Date(inv.date || 0).getTime() || 0; 
-        if (invTime >= fromTime && invTime <= toTime) { 
-            invoiceCount++;
-            const st = String(inv.status || 'unpaid').toLowerCase();
-            const totAmt = parseFloat(inv.totalAmount || inv.total || 0);
-            
-            if(st === 'paid') {
-                totalSalesRevenue += totAmt; 
-            } else { 
-                let invPaid = parseFloat(inv.paidUsd || inv.paidAmount || 0); 
-                let remaining = totAmt - invPaid; 
-                if(remaining > 0) totalUnpaid += remaining; 
-                totalSalesRevenue += invPaid; 
-            }
-            totalDiscount += parseFloat(inv.discount || 0);
-        } 
-    });
-
-    (window.expenses || []).forEach(exp => {
-        if (!exp) return;
-        let expTime = exp.timestamp || new Date(exp.date || 0).getTime() || 0;
-        if(expTime >= fromTime && expTime <= toTime) totalExpenses += (parseFloat(exp.amount) || 0);
-    });
+    if (window.SKM && window.SKM.dailySummary) {
+        const zMerged = window.SKM.dailySummary.getMergedRangeStats(fromTime, toTime);
+        totalSalesRevenue = zMerged.totalSalesRevenue;
+        totalUnpaid = zMerged.totalUnpaid;
+        totalExpenses = zMerged.totalExpenses;
+        totalDiscount = zMerged.totalDiscount;
+        invoiceCount = zMerged.invoiceCount;
+    }
 
     let netProfit = totalSalesRevenue - totalExpenses;
 
