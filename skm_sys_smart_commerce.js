@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * SKM INTEGRATE POS — MASTER PACK 1: SMART COMMERCE & ONLINE SUITE (v12.42)
+ * SKM INTEGRATE POS — MASTER PACK 1: SMART COMMERCE & ONLINE SUITE (v12.47)
  * File: skm_sys_smart_commerce.js (Lazy Loaded ONLY when verified ON in Tab 11)
  *
  * Modules:
@@ -18,13 +18,105 @@
     function getMV() { return window.SKM_MASTER; }
 
     // =========================================================================
-    // 1. 🔊 KHQR VOICE ALERT & ANTI-FAKE SLIP GUARD (khqrVoice)
+    // 1. 🔊 KHQR KHMER VOICE ALERT (ABA-STYLE SPEAKER BOX) & ANTI-FAKE SLIP GUARD
+    //    3-Layer Khmer Engine (Works on Windows, iPad, iPhone & Android!):
+    //      Layer 1: Local/GitHub Pages MP3 Stitcher (audio/km/*.mp3) — 100% Offline & Instant
+    //      Layer 2: Online Khmer Neural/Google TTS Audio — Works Immediately (Zero Setup)
+    //      Layer 3: Browser SpeechSynthesis Fallback
     // =========================================================================
-    function playBankChime() {
+    const KM_VOICE_WORDS = {
+        received: 'បានទទួលប្រាក់ចំនួន',
+        dollar: 'ដុល្លារ',
+        cent: 'សេន',
+        riel: 'រៀល',
+        thankyou: 'សូមអរគុណ',
+        '0': 'សូន្យ', '1': 'មួយ', '2': 'ពីរ', '3': 'បី', '4': 'បួន',
+        '5': 'ប្រាំ', '6': 'ប្រាំមួយ', '7': 'ប្រាំពីរ', '8': 'ប្រាំបី', '9': 'ប្រាំបួន',
+        '10': 'ដប់', '20': 'ម្ភៃ', '30': 'សាមសិប', '40': 'សែសិប',
+        '50': 'ហាសិប', '60': 'ហុកសិប', '70': 'ចិតសិប', '80': 'ប៉ែតសិប', '90': 'កៅសិប',
+        '100': 'រយ', '1000': 'ពាន់', '10000': 'ម៉ឺន', '100000': 'សែន', '1000000': 'លាន'
+    };
+
+    const KM_AUDIO_BASE = './audio/km/';
+    let sharedAudioCtx = null;
+    const kmBufferCache = {};       // token -> AudioBuffer
+    let kmLocalPackAvailable = null; // null = unchecked, true = audio/km/ exists, false = missing
+    let activeAudioPlaybackId = 0;
+    let currentOnlineAudioEl = null;
+
+    function getAudioCtx() {
         try {
             const AC = window.AudioContext || window.webkitAudioContext;
-            if (!AC) return;
-            const ctx = new AC();
+            if (!AC) return null;
+            if (!sharedAudioCtx) sharedAudioCtx = new AC();
+            if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume().catch(() => {});
+            return sharedAudioCtx;
+        } catch (_) { return null; }
+    }
+
+    function intToKhmerTokens(num) {
+        let n = Math.floor(Math.abs(Number(num) || 0));
+        if (n === 0) return ['0'];
+        const out = [];
+        if (n >= 1000000) {
+            out.push(...intToKhmerTokens(Math.floor(n / 1000000)), '1000000');
+            n %= 1000000;
+        }
+        if (n >= 100000) {
+            out.push(String(Math.floor(n / 100000)), '100000');
+            n %= 100000;
+        }
+        if (n >= 10000) {
+            out.push(String(Math.floor(n / 10000)), '10000');
+            n %= 10000;
+        }
+        if (n >= 1000) {
+            out.push(String(Math.floor(n / 1000)), '1000');
+            n %= 1000;
+        }
+        if (n >= 100) {
+            out.push(String(Math.floor(n / 100)), '100');
+            n %= 100;
+        }
+        if (n >= 10) {
+            out.push(String(Math.floor(n / 10) * 10));
+            n %= 10;
+        }
+        if (n > 0) out.push(String(n));
+        return out;
+    }
+
+    function buildKhmerPaymentTokens(amount, currency = 'USD') {
+        const tokens = ['received'];
+        if (currency === 'KHR') {
+            const val = Math.max(0, Math.round(Number(amount) || 0));
+            tokens.push(...intToKhmerTokens(val), 'riel');
+        } else {
+            const totalCents = Math.max(0, Math.round((Number(amount) || 0) * 100));
+            const dollars = Math.floor(totalCents / 100);
+            const cents = totalCents % 100;
+            if (dollars > 0) tokens.push(...intToKhmerTokens(dollars), 'dollar');
+            if (cents > 0) tokens.push(...intToKhmerTokens(cents), 'cent');
+            if (dollars === 0 && cents === 0) tokens.push('0', 'dollar');
+        }
+        tokens.push('thankyou');
+        return tokens;
+    }
+
+    function buildKhmerPaymentPhrase(amount, currency = 'USD') {
+        return buildKhmerPaymentTokens(amount, currency).map(t => KM_VOICE_WORDS[t] || t).join(' ');
+    }
+    window.skmBuildKhmerPaymentPhrase = buildKhmerPaymentPhrase;
+
+    function getVoiceLangPref() {
+        const MV = getMV();
+        return (MV && MV.lsGet('voice_lang_pref', 'km')) || 'km';
+    }
+
+    function playBankChime() {
+        try {
+            const ctx = getAudioCtx();
+            if (!ctx) return;
             const notes = [880, 1174.66, 1567.98];
             notes.forEach((freq, idx) => {
                 const osc = ctx.createOscillator();
@@ -41,31 +133,176 @@
         } catch (_) {}
     }
 
-    function speakPaymentKhmer(amountUsd, currency = 'USD') {
-        playBankChime();
-        const amt = Number(amountUsd) || 0;
-        if (amt <= 0) return;
-        const textKm = currency === 'KHR'
-            ? `ទទួលបានប្រាក់ ${Math.round(amt).toLocaleString()} រៀល`
-            : `ទទួលបានប្រាក់ ${amt % 1 === 0 ? amt.toFixed(0) : amt.toFixed(2)} ដុល្លារ`;
-        const textEn = currency === 'KHR'
-            ? `Payment received ${Math.round(amt)} riel`
-            : `Payment received ${amt.toFixed(2)} dollars`;
-
+    // Trim leading/trailing silence from AudioBuffer so Khmer words flow naturally without choppy gaps
+    function trimAudioBufferSilence(ctx, buf, threshold = 0.012) {
         try {
-            if ('speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-                const voices = window.speechSynthesis.getVoices() || [];
-                const kmVoice = voices.find(v => /km|khmer/i.test(v.lang || v.name || ''));
-                const u = new SpeechSynthesisUtterance(kmVoice ? textKm : textEn);
-                if (kmVoice) { u.voice = kmVoice; u.lang = kmVoice.lang || 'km-KH'; }
-                else { u.lang = 'en-US'; }
-                u.rate = 0.96; u.pitch = 1.05; u.volume = 1;
-                setTimeout(() => { try { window.speechSynthesis.speak(u); } catch (_) {} }, 260);
+            const ch = buf.getChannelData(0);
+            let start = 0, end = ch.length - 1;
+            while (start < end && Math.abs(ch[start]) < threshold) start++;
+            while (end > start && Math.abs(ch[end]) < threshold) end--;
+            const padSamples = Math.floor(buf.sampleRate * 0.02);
+            start = Math.max(0, start - padSamples);
+            end = Math.min(ch.length - 1, end + padSamples);
+            const len = Math.max(1, end - start + 1);
+            const trimmed = ctx.createBuffer(buf.numberOfChannels, len, buf.sampleRate);
+            for (let c = 0; c < buf.numberOfChannels; c++) {
+                trimmed.copyToChannel(buf.getChannelData(c).subarray(start, end + 1), c);
             }
+            return trimmed;
+        } catch (_) {
+            return buf;
+        }
+    }
+
+    async function loadKhmerClipBuffer(token) {
+        if (kmBufferCache[token]) return kmBufferCache[token];
+        const ctx = getAudioCtx();
+        if (!ctx) return null;
+        const resp = await fetch(`${KM_AUDIO_BASE}${token}.mp3`, { cache: 'force-cache' });
+        if (!resp.ok) return null;
+        const arrBuf = await resp.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arrBuf);
+        const clean = trimAudioBufferSilence(ctx, decoded);
+        kmBufferCache[token] = clean;
+        return clean;
+    }
+
+    async function tryPlayLocalKhmerAudioPack(tokens, playId) {
+        if (kmLocalPackAvailable === false) return false;
+        try {
+            const ctx = getAudioCtx();
+            if (!ctx) return false;
+            const probe = await loadKhmerClipBuffer(tokens[0]);
+            if (!probe) {
+                kmLocalPackAvailable = false;
+                return false;
+            }
+            kmLocalPackAvailable = true;
+            const buffers = await Promise.all(tokens.map(t => loadKhmerClipBuffer(t)));
+            if (playId !== activeAudioPlaybackId) return true;
+            if (buffers.some(b => !b)) return false;
+
+            let offset = ctx.currentTime + 0.34; // start right after bank chime
+            buffers.forEach((buf, idx) => {
+                const src = ctx.createBufferSource();
+                src.buffer = buf;
+                src.connect(ctx.destination);
+                src.start(offset);
+                // Natural rhythm: slight pause after 'received', 'dollar', 'cent', 'riel'; tight flow between digits
+                const tok = tokens[idx];
+                const gap = (tok === 'received' || tok === 'dollar' || tok === 'cent' || tok === 'riel') ? 0.04 : -0.025;
+                offset += Math.max(0.08, buf.duration + gap);
+            });
+            return true;
+        } catch (_) {
+            kmLocalPackAvailable = false;
+            return false;
+        }
+    }
+
+    function playSingleOnlineTtsUrl(url, playId) {
+        return new Promise((resolve) => {
+            if (playId !== activeAudioPlaybackId) return resolve(true);
+            try {
+                if (currentOnlineAudioEl) {
+                    try { currentOnlineAudioEl.pause(); } catch (_) {}
+                    currentOnlineAudioEl = null;
+                }
+                const audio = new Audio();
+                audio.referrerPolicy = 'no-referrer';
+                audio.preload = 'auto';
+                audio.playbackRate = 1.03;
+                audio.src = url;
+                currentOnlineAudioEl = audio;
+                let done = false;
+                const finish = (ok) => {
+                    if (done) return;
+                    done = true;
+                    resolve(ok);
+                };
+                const guard = setTimeout(() => finish(false), 3800);
+                audio.onended = () => { clearTimeout(guard); finish(true); };
+                audio.onerror = () => { clearTimeout(guard); finish(false); };
+                const p = audio.play();
+                if (p && typeof p.then === 'function') {
+                    p.catch(() => { clearTimeout(guard); finish(false); });
+                }
+            } catch (_) {
+                resolve(false);
+            }
+        });
+    }
+
+    async function tryPlayOnlineKhmerTts(phraseKm, playId) {
+        if (!navigator.onLine) return false;
+        const q = encodeURIComponent(phraseKm);
+        const urls = [
+            `https://translate.googleapis.com/translate_tts?ie=UTF-8&client=gtx&tl=km&q=${q}`,
+            `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=km&q=${q}`
+        ];
+        await new Promise(r => setTimeout(r, 320)); // wait for chime
+        for (const u of urls) {
+            if (playId !== activeAudioPlaybackId) return true;
+            const ok = await playSingleOnlineTtsUrl(u, playId);
+            if (ok) return true;
+        }
+        return false;
+    }
+
+    function speakViaSpeechSynthesis(textKm, textEn, forceEnglish = false) {
+        try {
+            if (!('speechSynthesis' in window)) return;
+            window.speechSynthesis.cancel();
+            const voices = window.speechSynthesis.getVoices() || [];
+            const kmVoice = !forceEnglish ? voices.find(v => /km|khmer/i.test((v.lang || '') + ' ' + (v.name || ''))) : null;
+            const u = new SpeechSynthesisUtterance(kmVoice ? textKm : textEn);
+            if (kmVoice) { u.voice = kmVoice; u.lang = kmVoice.lang || 'km-KH'; }
+            else { u.lang = 'en-US'; }
+            u.rate = 0.96; u.pitch = 1.04; u.volume = 1;
+            setTimeout(() => { try { window.speechSynthesis.speak(u); } catch (_) {} }, 280);
         } catch (_) {}
     }
+
+    async function speakPaymentKhmer(amountVal, currency = 'USD', langOverride) {
+        playBankChime();
+        const amt = Number(amountVal) || 0;
+        if (amt <= 0) return;
+
+        const playId = ++activeAudioPlaybackId;
+        const lang = langOverride || getVoiceLangPref();
+        const tokens = buildKhmerPaymentTokens(amt, currency);
+        const phraseKm = tokens.map(t => KM_VOICE_WORDS[t] || t).join(' ');
+        const textEn = currency === 'KHR'
+            ? `Payment received ${Math.round(amt)} riel. Thank you.`
+            : `Payment received ${amt % 1 === 0 ? amt.toFixed(0) : amt.toFixed(2)} dollars. Thank you.`;
+
+        if (lang === 'en') {
+            speakViaSpeechSynthesis(phraseKm, textEn, true);
+            return;
+        }
+
+        // Layer 1: Local/GitHub Pages Khmer MP3 Pack (audio/km/*.mp3 — 100% Offline ABA-style)
+        const playedLocal = await tryPlayLocalKhmerAudioPack(tokens, playId);
+        if (playedLocal) return;
+
+        // Layer 2: Instant Online Khmer TTS Audio (Works on Windows / iPad / iPhone / Android with 0 setup!)
+        const playedOnline = await tryPlayOnlineKhmerTts(phraseKm, playId);
+        if (playedOnline) return;
+
+        // Layer 3: Browser SpeechSynthesis fallback
+        speakViaSpeechSynthesis(phraseKm, textEn, false);
+    }
     window.skmSpeakPaymentAlert = speakPaymentKhmer;
+
+    // Probe local audio/km/ availability once silently so UI shows exact active engine badge
+    (async function probeKhmerAudioPack() {
+        try {
+            const r = await fetch(`${KM_AUDIO_BASE}received.mp3`, { method: 'HEAD' });
+            kmLocalPackAvailable = Boolean(r && r.ok);
+        } catch (_) {
+            kmLocalPackAvailable = false;
+        }
+    })();
 
     // Hook checkout to auto-speak on Paid when khqrVoice is ON
     function hookCheckoutVoice() {
@@ -84,12 +321,32 @@
         window.checkout.__skmVoiceHooked = true;
     }
 
+    window._mvSetVoiceLangPref = function (lang) {
+        const MV = getMV();
+        MV.lsSet('voice_lang_pref', lang === 'en' ? 'en' : 'km');
+        MV.toast(lang === 'en' ? '🇬🇧 បានប្តូរសំឡេងប្រកាសទៅភាសាអង់គ្លេស' : '🇰🇭 បានប្តូរសំឡេងប្រកាសទៅភាសាខ្មែរ!');
+        MV.renderHub();
+    };
+
+    window._mvUpdateVoicePhrasePreview = function () {
+        const amt = document.getElementById('mvVoiceTestAmt')?.value || 0;
+        const cur = document.getElementById('mvVoiceTestCur')?.value || 'USD';
+        const el = document.getElementById('mvVoicePhrasePreview');
+        if (el) el.textContent = Number(amt) > 0 ? `🗣️ «${buildKhmerPaymentPhrase(amt, cur)}»` : '';
+    };
+
     function renderKhqrVoiceTab(box) {
         const MV = getMV();
         const slips = MV.lsGet('verified_slips', []);
         const totalVerified = slips.reduce((s, x) => s + (Number(x.amount) || 0), 0);
         const dupBlocked = Number(MV.lsGet('dup_slip_blocked_cnt', 0)) || 0;
         const cfg = MV.getCfg();
+        const voiceLang = getVoiceLangPref();
+        const engineBadge = voiceLang === 'en'
+            ? '<span class="skm-mv-pill blue">🇬🇧 English Voice</span>'
+            : (kmLocalPackAvailable
+                ? '<span class="skm-mv-pill green">🎧 ខ្មែរ Offline HD (audio/km/)</span>'
+                : '<span class="skm-mv-pill blue">🇰🇭 ខ្មែរ Online (អូតូ)</span>');
 
         box.innerHTML = `
             <div class="skm-mv-kpis">
@@ -101,14 +358,27 @@
 
             <div class="skm-mv-grid2">
                 <div class="skm-mv-card">
-                    <strong style="font-size:14px; color:#38bdf8; display:block; margin-bottom:8px;">🔊 សាកល្បងប្រកាសសំឡេងលុយចូល (Speaker Box ឥតគិតថ្លៃ)</strong>
-                    <div style="display:flex; gap:8px; margin-bottom:8px;">
-                        <input id="mvVoiceTestAmt" type="number" step="0.01" class="skm-mv-inp" value="15.50" placeholder="ទឹកប្រាក់..." style="flex:1;">
-                        <select id="mvVoiceTestCur" class="skm-mv-inp" style="width:95px;"><option value="USD">$ USD</option><option value="KHR">៛ KHR</option></select>
+                    <div class="skm-mv-row" style="margin-bottom:8px;">
+                        <strong style="font-size:14px; color:#38bdf8;">🔊 សាកល្បងប្រកាសសំឡេងលុយចូល (Speaker Box ឥតគិតថ្លៃ)</strong>
+                        ${engineBadge}
+                    </div>
+                    <div style="display:flex; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
+                        <input id="mvVoiceTestAmt" type="number" step="0.01" class="skm-mv-inp" value="15.49" placeholder="ទឹកប្រាក់..." style="flex:1; min-width:95px;" oninput="window._mvUpdateVoicePhrasePreview()">
+                        <select id="mvVoiceTestCur" class="skm-mv-inp" style="width:92px;" onchange="window._mvUpdateVoicePhrasePreview()"><option value="USD">$ USD</option><option value="KHR">៛ KHR</option></select>
+                        <select id="mvVoiceLangSel" class="skm-mv-inp" style="width:105px;" onchange="window._mvSetVoiceLangPref(this.value)">
+                            <option value="km" ${voiceLang === 'km' ? 'selected' : ''}>🇰🇭 ខ្មែរ</option>
+                            <option value="en" ${voiceLang === 'en' ? 'selected' : ''}>🇬🇧 English</option>
+                        </select>
                         <button type="button" class="btn btn-success" style="white-space:nowrap;" onclick="window.skmSpeakPaymentAlert(document.getElementById('mvVoiceTestAmt').value, document.getElementById('mvVoiceTestCur').value)">🔊 បន្លឺសំឡេង</button>
                     </div>
+                    <div id="mvVoicePhrasePreview" style="font-size:12px; color:#10b981; font-weight:800; margin-bottom:6px;">🗣️ «${MV.esc(buildKhmerPaymentPhrase(15.49, 'USD'))}»</div>
+                    <div style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:6px;">
+                        <button type="button" class="btn btn-outline" style="padding:3px 8px; font-size:11px;" onclick="document.getElementById('mvVoiceTestAmt').value='5'; document.getElementById('mvVoiceTestCur').value='USD'; window._mvUpdateVoicePhrasePreview(); window.skmSpeakPaymentAlert(5,'USD');">$5</button>
+                        <button type="button" class="btn btn-outline" style="padding:3px 8px; font-size:11px;" onclick="document.getElementById('mvVoiceTestAmt').value='15.49'; document.getElementById('mvVoiceTestCur').value='USD'; window._mvUpdateVoicePhrasePreview(); window.skmSpeakPaymentAlert(15.49,'USD');">$15.49</button>
+                        <button type="button" class="btn btn-outline" style="padding:3px 8px; font-size:11px;" onclick="document.getElementById('mvVoiceTestAmt').value='45500'; document.getElementById('mvVoiceTestCur').value='KHR'; window._mvUpdateVoicePhrasePreview(); window.skmSpeakPaymentAlert(45500,'KHR');">45,500 ៛</button>
+                    </div>
                     <div style="font-size:11.5px; color:var(--text-muted); line-height:1.5;">
-                        💡 ពេលភ្ញៀវទូទាត់ប្រាក់រួច (Paid) ឧបករណ៍ POS នឹងបន្លឺសំឡេងកណ្តឹងធនាគារ + អានចំនួនទឹកប្រាក់លឺៗដោយស្វ័យប្រវត្តិ មិនបាច់ទិញប្រអប់ Speaker ធនាគារឡើយ។
+                        💡 និយាយ <b>ភាសាខ្មែរច្បាស់</b> លើគ្រប់ឧបករណ៍ (Windows, iPad, iPhone, Android) — បើដាក់ថត <code>audio/km/</code> លើ GitHub វានឹងដើរ <b>100% Offline</b> លឿនដូចប្រអប់ Speaker ធនាគារ!
                     </div>
                 </div>
 
