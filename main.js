@@ -5363,7 +5363,7 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
             ? 'background:#f5f3ff; color:#6d28d9; border:1px solid #c4b5fd;'
             : 'background:#fffbeb; color:#b45309; border:1px solid #fcd34d;');
     const pillLabel = status === 'paid'
-        ? '✓ ទូទាត់រួច • PAID'
+        ? ''
         : (status === 'preorder' ? '● កក់មុន • PRE-ORDER' : '● រង់ចាំទូទាត់ • UNPAID');
 
     const shopNm = window.shopName || 'SKM INTEGRATE';
@@ -5452,7 +5452,7 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
             ? [rUsd > 0 ? fM(rUsd) : '', rRiel > 0 ? Math.round(rRiel).toLocaleString() + ' ៛' : ''].filter(Boolean).join(' + ')
             : fM(totalUsd);
         payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; color:#334155;">
-            <span style="font-weight:600;">ទឹកប្រាក់បានទូទាត់ (Paid)</span>
+            <span style="font-weight:600;">ទឹកប្រាក់ត្រូវបង់</span>
             <span class="skm-ink-price" style="font-size:${fontPx}px; ${amtPriceCss}">${recvTxt}</span>
         </div>`;
         if (cUsd > 0.005 || cRiel > 50) {
@@ -5499,7 +5499,7 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
             <div style="text-align:right; flex-shrink:0;">
                 <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; letter-spacing:1.4px; color:#0f766e; text-transform:uppercase;">${docEn}</div>
                 <div style="font-size:${Math.max(20, Math.round(titlePx * 0.85))}px; font-weight:900; color:#0f172a; line-height:1.2; margin:2px 0 7px;">${docKm}</div>
-                <span style="display:inline-block; padding:4px 12px; border-radius:999px; font-weight:800; font-size:${Math.max(11, subPx)}px; ${pillStyle}">${pillLabel}</span>
+                ${pillLabel ? `<span style="display:inline-block; padding:4px 12px; border-radius:999px; font-weight:800; font-size:${Math.max(11, subPx)}px; ${pillStyle}">${pillLabel}</span>` : ''}
             </div>
         </div>
 
