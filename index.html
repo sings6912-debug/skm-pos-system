@@ -307,6 +307,7 @@
         <div style="background: var(--bg-card); padding: 25px; border-radius: 12px; border: 1px solid var(--border); width: 100%; max-width: 400px; box-shadow: 0 20px 40px rgba(0,0,0,0.5);">
             <input type="text" id="licenseInputBox" class="form-control" placeholder="បញ្ចូលលេខកូដ (License Key)..." style="margin-bottom: 15px; font-size: 16px; text-align: center; width: 100%;" onkeydown="if(event.key==='Enter') window.verifyAndSaveLicense()">
             <button class="btn btn-primary" style="width: 100%; padding: 12px; font-size: 16px;" onclick="window.verifyNewLicense('lock')">🔓 បើកដំណើរការ</button>
+            <button type="button" class="btn btn-outline" style="width: 100%; padding: 10px; font-size: 14px; margin-top: 10px;" onclick="if(typeof window.retryCheckLicense==='function') window.retryCheckLicense(); else location.reload();">🔄 ផ្ទៀងផ្ទាត់ម្តងទៀត (Retry)</button>
         </div>
     </div>
 
@@ -1450,7 +1451,7 @@
     <script src="pos.js?v=12.41"></script>
     <script src="finance.js"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.47"></script>
+    <script src="main.js?v=12.48"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>
@@ -2200,7 +2201,7 @@
             }, 600); 
         });
 
-        // 🔑 មុខងារផ្ទៀងផ្ទាត់ License (ដំណើរការទាំងលើ About និង Lock Screen)
+        // 🔑 មុខងារផ្ទៀងផ្ទាត់ License (ដំណើរការទាំងលើ About និង Lock Screen — v12.48 Anti-MultiRow)
         window.verifyNewLicense = async function(sourceHint) {
             const lockScreen = document.getElementById('licenseLockScreen');
             const isLockVisible = lockScreen && window.getComputedStyle(lockScreen).display !== 'none';
@@ -2214,7 +2215,7 @@
                 inputEl = (aboutInp && String(aboutInp.value).trim()) ? aboutInp : (lockInp && String(lockInp.value).trim() ? lockInp : aboutInp);
             }
             const key = inputEl ? String(inputEl.value).trim() : '';
-            const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+            const branchId = String(window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
 
             if (!key) {
                 if (typeof window.ksMsg === 'function') window.ksMsg("សូមបញ្ចូលលេខកូដ License ជាមុនសិន!", "បរាជ័យ");
@@ -2229,12 +2230,37 @@
             try {
                 if (typeof window.ksMsg === 'function') window.ksMsg("កំពុងផ្ទៀងផ្ទាត់កូដ...", "ជូនដំណឹង");
 
-                const { data, error } = await window.supabaseClient
-                    .from('branch_licenses')
-                    .select('*')
-                    .eq('branch_id', branchId)
-                    .eq('license_key', key)
-                    .maybeSingle();
+                let rows = [];
+                let error = null;
+                if (typeof window._skmFetchBranchLicenses === 'function') {
+                    const res = await window._skmFetchBranchLicenses(branchId, key);
+                    rows = res.rows;
+                    error = res.error;
+                } else {
+                    let q1 = await window.supabaseClient
+                        .from('branch_licenses')
+                        .select('*')
+                        .eq('branch_id', branchId)
+                        .eq('license_key', key)
+                        .order('expires_at', { ascending: false })
+                        .limit(10);
+                    rows = Array.isArray(q1.data) ? q1.data : [];
+                    error = q1.error;
+                    if (!error && rows.length === 0) {
+                        let q2 = await window.supabaseClient
+                            .from('branch_licenses')
+                            .select('*')
+                            .ilike('branch_id', branchId)
+                            .eq('license_key', key)
+                            .order('expires_at', { ascending: false })
+                            .limit(10);
+                        if (!q2.error && Array.isArray(q2.data)) rows = q2.data;
+                    }
+                }
+
+                const data = typeof window._skmPickBestLicense === 'function'
+                    ? window._skmPickBestLicense(rows)
+                    : (rows.find(r => r && r.is_active !== false) || rows[0] || null);
 
                 if (error || !data) {
                     if (typeof window.ksMsg === 'function') window.ksMsg("លេខកូដ License មិនមានក្នុងប្រព័ន្ធទេ!", "បរាជ័យ");
@@ -2247,19 +2273,25 @@
                 }
 
                 const expiryDate = new Date(data.expires_at);
-                if (expiryDate < new Date()) {
+                if (isNaN(expiryDate.getTime()) || expiryDate < new Date()) {
                     if (typeof window.ksMsg === 'function') window.ksMsg("លេខកូដនេះបានផុតកំណត់ហើយ!", "បរាជ័យ");
                     return;
                 }
 
-                localStorage.setItem('ks2_' + branchId + '_license_key', key);
-                localStorage.setItem('ks2_' + branchId + '_license_expiry', data.expires_at);
+                if (typeof window._skmCacheLicenseLocally === 'function') {
+                    window._skmCacheLicenseLocally(data);
+                } else {
+                    localStorage.setItem('ks2_' + branchId + '_license_key', key);
+                    localStorage.setItem('ks2_' + branchId + '_license_expiry', data.expires_at);
+                    localStorage.setItem('ks2_' + branchId + '_license_data', JSON.stringify(data));
+                }
+                window.activeLicenseData = data;
                 
                 if (inputEl) inputEl.value = '';
                 
                 const doneAction = function() {
-                    const lockScreen = document.getElementById('licenseLockScreen');
-                    if (lockScreen) lockScreen.style.display = 'none';
+                    const lockScreenEl = document.getElementById('licenseLockScreen');
+                    if (lockScreenEl) lockScreenEl.style.display = 'none';
                     window.location.reload();
                 };
 

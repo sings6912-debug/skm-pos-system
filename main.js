@@ -3501,51 +3501,157 @@ window.toggleDesktopSidebar = function() {
 };
 
 // ==========================================
-// 14. DATABASE LICENSE SYSTEM & DISPLAY
+// 14. DATABASE LICENSE SYSTEM & DISPLAY (v12.48 Bulletproof — Anti-MultiRow & Offline/Slow-Net Safe)
 // ==========================================
+window._skmFetchBranchLicenses = async function(branchId, licenseKey = null) {
+    const cleanBranch = String(branchId || window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
+    const runQuery = async (useIlike) => {
+        let q = window.supabaseClient
+            .from('branch_licenses')
+            .select('*');
+        q = useIlike ? q.ilike('branch_id', cleanBranch) : q.eq('branch_id', cleanBranch);
+        if (licenseKey) q = q.eq('license_key', String(licenseKey).trim());
+        else q = q.eq('is_active', true);
+        return await q.order('expires_at', { ascending: false }).limit(10);
+    };
+
+    // ប្រើ limit(10) + order('expires_at', desc) ជំនួស .maybeSingle() ដើម្បីកុំឱ្យ Error បើមាន License លើសពី ១ ជួរ
+    let { data, error } = await runQuery(false);
+    if (!error && (!Array.isArray(data) || data.length === 0)) {
+        const fb = await runQuery(true);
+        if (!fb.error && Array.isArray(fb.data) && fb.data.length > 0) {
+            data = fb.data;
+        }
+    }
+    return { rows: Array.isArray(data) ? data : [], error };
+};
+
+window._skmPickBestLicense = function(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const activeRows = rows.filter(r => r && r.is_active !== false);
+    const pool = activeRows.length > 0 ? activeRows : rows.filter(Boolean);
+    pool.sort((a, b) => (new Date(b.expires_at || 0).getTime() || 0) - (new Date(a.expires_at || 0).getTime() || 0));
+    return pool[0] || null;
+};
+
+window._skmCacheLicenseLocally = function(lic) {
+    if (!lic) return;
+    try {
+        if (lic.license_key) localStorage.setItem(window.getBranchKey('license_key'), lic.license_key);
+        if (lic.expires_at) localStorage.setItem(window.getBranchKey('license_expiry'), lic.expires_at);
+        localStorage.setItem(window.getBranchKey('license_data'), JSON.stringify(lic));
+    } catch (_) {}
+};
+
+window._skmCanUseCachedLicense = function() {
+    try {
+        const savedKey = localStorage.getItem(window.getBranchKey('license_key'));
+        if (!savedKey) return false;
+        const savedExp = localStorage.getItem(window.getBranchKey('license_expiry'));
+        if (savedExp) {
+            const expMs = new Date(savedExp).getTime();
+            if (!isNaN(expMs) && expMs <= Date.now()) return false;
+        }
+        const rawData = localStorage.getItem(window.getBranchKey('license_data'));
+        if (rawData) {
+            try {
+                const parsed = JSON.parse(rawData);
+                if (parsed && parsed.expires_at) window.activeLicenseData = parsed;
+            } catch (_) {}
+        }
+        return true;
+    } catch (_) {
+        return false;
+    }
+};
+
 window.checkLicense = async function() { 
     const lockScreen = document.getElementById('licenseLockScreen'); 
-    const sidebar = document.getElementById('appSidebar'); 
+    const sidebar = document.getElementById('appSidebar');
+    const branchId = String(window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
+
+    const unlockUI = () => {
+        if (lockScreen) lockScreen.style.display = 'none';
+        if (sidebar) sidebar.style.pointerEvents = 'auto';
+    };
+    const lockUI = () => {
+        if (lockScreen) lockScreen.style.display = 'flex';
+        if (sidebar) sidebar.style.pointerEvents = 'none';
+    };
+
+    // Offline ឬមិនទាន់មាន Supabase Client -> ប្រើ Cache ក្នុងម៉ាស៊ីនបើមាន
+    if (!navigator.onLine || !window.supabaseClient) {
+        if (window._skmCanUseCachedLicense()) {
+            unlockUI();
+            return true;
+        }
+        lockUI();
+        return false;
+    }
 
     try { 
-        let { data, error } = await window.supabaseClient
-            .from('branch_licenses')
-            .select('*')
-            .eq('branch_id', window.SHOP_BRANCH_ID)
-            .eq('is_active', true)
-            .maybeSingle();
+        let res = await window._skmFetchBranchLicenses(branchId);
 
-        if (error || !data) { 
-            if (lockScreen) lockScreen.style.display = 'flex'; 
-            if (sidebar) sidebar.style.pointerEvents = 'none'; 
+        // បើបណ្តាញយឺត/Error លើកទី១ -> សាកម្តងទៀត ១ ដង (១.២ វិនាទី) មុនសម្រេចចិត្ត
+        if (res.error) {
+            await new Promise(r => setTimeout(r, 1200));
+            res = await window._skmFetchBranchLicenses(branchId);
+        }
+
+        // បើនៅតែ Error បណ្តាញ/Server -> អនុញ្ញាតឱ្យប្រើតាម Cache ក្នុងម៉ាស៊ីនសិន កុំចាក់សោររំខានភ្ញៀវ
+        if (res.error) {
+            console.warn('License network check failed, falling back to local cache:', res.error);
+            if (window._skmCanUseCachedLicense()) {
+                unlockUI();
+                return true;
+            }
+            lockUI();
+            if (typeof window.showToast === 'function') {
+                window.showToast('⚠️ បណ្តាញអ៊ីនធឺណិតយឺត មិនអាចផ្ទៀងផ្ទាត់ License បានទេ — សូមចុច "ផ្ទៀងផ្ទាត់ម្តងទៀត"!', true);
+            }
+            return false;
+        }
+
+        const data = window._skmPickBestLicense(res.rows);
+        if (!data) { 
+            lockUI();
             return false; 
         } 
 
         const expiry = new Date(data.expires_at).getTime();
-        if (expiry <= Date.now()) { 
-            if (lockScreen) lockScreen.style.display = 'flex'; 
-            if (sidebar) sidebar.style.pointerEvents = 'none'; 
+        if (isNaN(expiry) || expiry <= Date.now()) { 
+            try { localStorage.setItem(window.getBranchKey('license_expiry'), data.expires_at || ''); } catch (_) {}
+            lockUI();
             if(typeof window.ksMsg==='function') window.ksMsg('❌ សិទ្ធិប្រើប្រាស់ប្រព័ន្ធ (License) របស់សាខានេះបានផុតកំណត់ហើយ!', 'ផុតកំណត់'); 
             return false; 
         } 
 
-        localStorage.setItem(window.getBranchKey('license_key'), data.license_key);
-        if (lockScreen) lockScreen.style.display = 'none'; 
-        if (sidebar) sidebar.style.pointerEvents = 'auto'; 
+        window._skmCacheLicenseLocally(data);
+        unlockUI();
         window.activeLicenseData = data; 
         return true;
 
     } catch (e) { 
-        const savedKey = localStorage.getItem(window.getBranchKey('license_key'));
-        if (savedKey) {
-            if (lockScreen) lockScreen.style.display = 'none'; 
-            if (sidebar) sidebar.style.pointerEvents = 'auto'; 
+        if (window._skmCanUseCachedLicense()) {
+            unlockUI();
             return true;
         }
-        if (lockScreen) lockScreen.style.display = 'flex'; 
-        if (sidebar) sidebar.style.pointerEvents = 'none'; 
+        lockUI();
         return false; 
     } 
+};
+
+window.retryCheckLicense = async function() {
+    const ok = await window.checkLicense();
+    if (ok) {
+        if (typeof window.showToast === 'function') window.showToast('✅ ផ្ទៀងផ្ទាត់សិទ្ធិប្រើប្រាស់ជោគជ័យ!');
+        if (typeof window.manualCloudSync === 'function') await window.manualCloudSync(true);
+        if (typeof window.loadSettingsToUI === 'function') window.loadSettingsToUI();
+        if (typeof window.applyPermissions === 'function') window.applyPermissions();
+        if (typeof window.renderDashboard === 'function') window.renderDashboard();
+    } else if (typeof window.showToast === 'function') {
+        window.showToast('⚠️ នៅមិនទាន់ឃើញ License សកម្មសម្រាប់សាខានេះទេ!', true);
+    }
 };
 
 window.verifyAndSaveLicense = async function() { 
@@ -3553,7 +3659,7 @@ window.verifyAndSaveLicense = async function() {
     const inputKey = inputEl ? inputEl.value.trim() : '';
     const lockScreen = document.getElementById('licenseLockScreen'); 
     const sidebar = document.getElementById('appSidebar'); 
-    const btnUnlock = document.querySelector('#licenseLockScreen button');
+    const btnUnlock = document.querySelector('#licenseLockScreen button.btn-primary') || document.querySelector('#licenseLockScreen button');
 
     if(!inputKey) {
         if(typeof window.ksMsg==='function') return window.ksMsg('សូមបញ្ចូលលេខកូដ (License Key)!'); 
@@ -3567,13 +3673,8 @@ window.verifyAndSaveLicense = async function() {
     }
 
     try { 
-        let { data, error } = await window.supabaseClient
-            .from('branch_licenses')
-            .select('*')
-            .eq('branch_id', window.SHOP_BRANCH_ID)
-            .eq('license_key', inputKey)
-            .eq('is_active', true)
-            .maybeSingle();
+        const { rows, error } = await window._skmFetchBranchLicenses(window.SHOP_BRANCH_ID, inputKey);
+        const data = window._skmPickBestLicense(rows);
 
         if (error || !data) { 
             if (btnUnlock) { btnUnlock.innerText = '🔓 បើកដំណើរការ'; btnUnlock.disabled = false; }
@@ -3581,20 +3682,27 @@ window.verifyAndSaveLicense = async function() {
             return;
         }
 
+        if (data.is_active === false) {
+            if (btnUnlock) { btnUnlock.innerText = '🔓 បើកដំណើរការ'; btnUnlock.disabled = false; }
+            if(typeof window.ksMsg==='function') return window.ksMsg('❌ លេខកូដ License នេះត្រូវបានបិទ!', 'បរាជ័យ');
+            return;
+        }
+
         const expiry = new Date(data.expires_at).getTime();
-        if (expiry <= Date.now()) { 
+        if (isNaN(expiry) || expiry <= Date.now()) { 
             if (btnUnlock) { btnUnlock.innerText = '🔓 បើកដំណើរការ'; btnUnlock.disabled = false; }
             if(typeof window.ksMsg==='function') return window.ksMsg('❌ លេខកូដ License នេះបានផុតកំណត់ហើយ!', 'បរាជ័យ'); 
             return;
         }
 
-        localStorage.setItem(window.getBranchKey('license_key'), inputKey); 
+        window._skmCacheLicenseLocally(data);
         window.activeLicenseData = data; 
 
         if (lockScreen) lockScreen.style.display = 'none'; 
         if (sidebar) sidebar.style.pointerEvents = 'auto'; 
+        if (btnUnlock) { btnUnlock.innerText = '🔓 បើកដំណើរការ'; btnUnlock.disabled = false; }
 
-        if(typeof window.loadDataFromSupabase==='function') await window.loadDataFromSupabase(window.userAccounts);
+        if(typeof window.manualCloudSync==='function') await window.manualCloudSync(true);
         if(typeof window.loadSettingsToUI==='function') window.loadSettingsToUI(); 
         if(typeof window.applyPermissions==='function') window.applyPermissions(); 
         if(typeof window.updateCategories==='function') window.updateCategories();
@@ -3609,7 +3717,7 @@ window.verifyAndSaveLicense = async function() {
 };
 
 window.verifyAndSaveLicenseFromAbout = async function() { 
-    const inputEl = document.querySelector('#tab-about input');
+    const inputEl = document.getElementById('aboutLicenseInput') || document.querySelector('#tab-about input');
     const inputKey = inputEl ? inputEl.value.trim() : ''; 
     if(!inputKey) {
         if(typeof window.ksMsg==='function') return window.ksMsg('សូមបញ្ចូលលេខកូដ (License Key)!'); 
@@ -3617,26 +3725,22 @@ window.verifyAndSaveLicenseFromAbout = async function() {
     }
 
     try { 
-        let { data, error } = await window.supabaseClient
-            .from('branch_licenses')
-            .select('*')
-            .eq('branch_id', window.SHOP_BRANCH_ID)
-            .eq('license_key', inputKey)
-            .eq('is_active', true)
-            .maybeSingle();
+        const { rows, error } = await window._skmFetchBranchLicenses(window.SHOP_BRANCH_ID, inputKey);
+        const data = window._skmPickBestLicense(rows);
 
-        if (error || !data) { 
+        if (error || !data || data.is_active === false) { 
             if(typeof window.ksMsg==='function') return window.ksMsg('❌ លេខកូដ License មិនត្រឹមត្រូវ ឬមិនទាន់ត្រូវបានបើកសិទ្ធិ!', 'បរាជ័យ'); 
             return;
         }
 
         const expiry = new Date(data.expires_at).getTime();
-        if (expiry <= Date.now()) { 
+        if (isNaN(expiry) || expiry <= Date.now()) { 
             if(typeof window.ksMsg==='function') return window.ksMsg('❌ លេខកូដ License នេះបានផុតកំណត់ហើយ!', 'បរាជ័យ'); 
             return;
         }
 
-        localStorage.setItem(window.getBranchKey('license_key'), inputKey); 
+        window._skmCacheLicenseLocally(data);
+        window.activeLicenseData = data;
         if (inputEl) inputEl.value = '';
         const lang = localStorage.getItem('app_lang') || 'km';
         const d = window.sysI18n ? window.sysI18n[lang] || window.sysI18n.km : {};
@@ -3659,9 +3763,9 @@ window.displayLicenseInfo = async function() {
 
     const lang = localStorage.getItem('app_lang') || 'km';
     const labels = {
-        km: { branch: '🏢 សាខា (Branch)៖', active: '✅ កំពុងដំណើរការ', days: 'ថ្ងៃ', expire: '⏳ ផុតកំណត់នៅថ្ងៃ៖' },
-        en: { branch: '🏢 Branch:', active: '✅ Active', days: 'days left', expire: '⏳ Expires on:' },
-        zh: { branch: '🏢 分店 (Branch):', active: '✅ 正常运行', days: '天后到期', expire: '⏳ 到期时间：' }
+        km: { branch: '🏢 សាខា (Branch)៖', active: '✅ កំពុងដំណើរការ', expired: '❌ ផុតកំណត់ហើយ', days: 'ថ្ងៃ', expire: '⏳ ផុតកំណត់នៅថ្ងៃ៖' },
+        en: { branch: '🏢 Branch:', active: '✅ Active', expired: '❌ Expired', days: 'days left', expire: '⏳ Expires on:' },
+        zh: { branch: '🏢 分店 (Branch):', active: '✅ 正常运行', expired: '❌ 已过期', days: '天后到期', expire: '⏳ 到期时间：' }
     };
     const t = labels[lang] || labels.km;
 
@@ -3677,23 +3781,30 @@ window.displayLicenseInfo = async function() {
 
     try {
         let license = window.activeLicenseData;
-        if (!license || !license.expires_at) {
-            let { data } = await window.supabaseClient
-                .from('branch_licenses')
-                .select('*')
-                .eq('branch_id', window.SHOP_BRANCH_ID)
-                .maybeSingle();
-            if (data) {
-                license = data;
-                window.activeLicenseData = data;
+        if ((!license || !license.expires_at) && window.supabaseClient && navigator.onLine) {
+            const { rows } = await window._skmFetchBranchLicenses(window.SHOP_BRANCH_ID);
+            const best = window._skmPickBestLicense(rows);
+            if (best) {
+                license = best;
+                window.activeLicenseData = best;
+                window._skmCacheLicenseLocally(best);
             }
+        }
+        if (!license || !license.expires_at) {
+            try {
+                const raw = localStorage.getItem(window.getBranchKey('license_data'));
+                if (raw) license = JSON.parse(raw);
+            } catch (_) {}
         }
 
         if (license && license.expires_at) {
             const expiry = new Date(license.expires_at).getTime(); 
             const expireDate = new Date(expiry); 
             const diffDays = Math.ceil((expiry - Date.now()) / (1000 * 60 * 60 * 24)); 
-            let statusBadge = `<span style="display: inline-flex; align-items: center; gap: 4px; color: #059669; font-weight: bold; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.3); padding: 4px 12px; border-radius: 20px; font-size: 13px;">${t.active} (${diffDays} ${t.days})</span>`; 
+            const isValid = diffDays > 0;
+            let statusBadge = isValid
+                ? `<span style="display: inline-flex; align-items: center; gap: 4px; color: #059669; font-weight: bold; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.3); padding: 4px 12px; border-radius: 20px; font-size: 13px;">${t.active} (${diffDays} ${t.days})</span>`
+                : `<span style="display: inline-flex; align-items: center; gap: 4px; color: #dc2626; font-weight: bold; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); padding: 4px 12px; border-radius: 20px; font-size: 13px;">${t.expired}</span>`; 
 
             infoBox.innerHTML = `
                 <div style="background: rgba(0,0,0,0.15); border: 1px solid var(--border); padding: 18px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); color: var(--text-main);">
