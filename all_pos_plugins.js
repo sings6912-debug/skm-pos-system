@@ -4730,34 +4730,161 @@ window.skmRegisterBundledPlugin('pos', "🏷️ គណនាលក់បញ្�
 ;
 // === [21/43] 🏷️ បង្កើតស្លាកតម្លៃទំនិញ price_tag.js ===
 window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លាកតម្លៃទំនិញ price_tag.js", function() {
-/* STREAMING_CHUNK:Initializing POS Price Tag Generator Pro V6... */
+/* STREAMING_CHUNK:Initializing POS Price Tag Generator Pro V8 (Scannable Code128 Barcode + 30x50 + Easy Rotate)... */
 (function() {
-    console.log("🏷️ POS Price Tag Generator Pro V6 (Auto-Add & Bulk Category) Initialized!");
+    console.log("🏷️ POS Price Tag Generator Pro V8 (Scannable Code128 Barcode + 30x50 + Rotate) Initialized!");
 
     let printList = []; // ផ្ទុកទិន្នន័យទំនិញដែលត្រូវព្រីន
+    const PREFS_KEY = 'skm_pricetag_prefs_v8';
+
+    // ✅ តារាង Code 128 (ISO/IEC 15417) — Offline 100% ស្កេនចាប់គ្រប់ម៉ាស៊ីនស្កេនបារកូដ
+    const C128_PAT = [
+        '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
+        '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+        '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
+        '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+        '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
+        '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+        '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
+        '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+        '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
+        '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+        '114131','311141','411131','211412','211214','211232','2331112'
+    ];
+
+    function renderTagBarcodeSvg(rawCode, heightCss) {
+        const str = String(rawCode || 'SKM001').replace(/[^\x20-\x7E]/g, '').trim() || 'SKM001';
+        const useC = /^\d+$/.test(str) && str.length >= 6 && (str.length % 2 === 0);
+        const codes = [];
+        if (useC) {
+            codes.push(105); // Start C (លេខសុទ្ធ — បារកូដខ្លីច្បាស់ងាយស្កេន)
+            for (let i = 0; i < str.length; i += 2) {
+                codes.push(parseInt(str.slice(i, i + 2), 10));
+            }
+        } else {
+            codes.push(104); // Start B (អក្សរ+លេខ ដូចជា SKM607319)
+            for (let i = 0; i < str.length; i++) {
+                codes.push(str.charCodeAt(i) - 32);
+            }
+        }
+        let sum = codes[0];
+        for (let i = 1; i < codes.length; i++) sum += codes[i] * i;
+        codes.push(sum % 103); // Modulo-103 Checksum
+        codes.push(106);       // Stop pattern
+
+        const quiet = 10;
+        const vbH = 40;
+        let x = quiet;
+        const rects = [];
+        codes.forEach(c => {
+            const pat = C128_PAT[c] || C128_PAT[0];
+            for (let i = 0; i < pat.length; i++) {
+                const w = Number(pat[i]);
+                if (i % 2 === 0) {
+                    rects.push(`<rect x="${x}" y="0" width="${w}" height="${vbH}" fill="#000000"/>`);
+                }
+                x += w;
+            }
+        });
+        const totalW = x + quiet;
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${vbH}" preserveAspectRatio="none" shape-rendering="crispEdges" style="width:100%; height:${heightCss}; display:block; background:#ffffff;">${rects.join('')}</svg>`;
+    }
+
+    function loadTagPrefs() {
+        try {
+            const p = JSON.parse(localStorage.getItem(PREFS_KEY) || localStorage.getItem('skm_pricetag_prefs_v7') || '{}');
+            return (p && typeof p === 'object') ? p : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function saveTagPrefs() {
+        try {
+            const prefs = {
+                size: document.getElementById('skmTagSizeSelect')?.value || '50x30',
+                customW: document.getElementById('skmTagCustomW')?.value || '30',
+                customH: document.getElementById('skmTagCustomH')?.value || '50',
+                rotate: document.getElementById('skmTagRotateSelect')?.value || '0',
+                margin: document.getElementById('skmTagMarginInput')?.value || '1',
+                showBarcode: document.getElementById('skmTagShowBarcodeChk')?.checked !== false,
+                header: document.getElementById('skmTagHeaderInput')?.value || ''
+            };
+            localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+        } catch (_) {}
+    }
+
+    function getTagDimensionsAndFonts() {
+        const sizeVal = document.getElementById('skmTagSizeSelect')?.value || '50x30';
+        const customW = Math.max(10, Math.min(200, parseFloat(document.getElementById('skmTagCustomW')?.value) || 30));
+        const customH = Math.max(10, Math.min(200, parseFloat(document.getElementById('skmTagCustomH')?.value) || 50));
+        const rotateDeg = parseInt(document.getElementById('skmTagRotateSelect')?.value || '0', 10) || 0;
+        const marginMm = Math.max(0, Math.min(10, parseFloat(document.getElementById('skmTagMarginInput')?.value) || 0));
+        const showBarcode = document.getElementById('skmTagShowBarcodeChk') ? document.getElementById('skmTagShowBarcodeChk').checked : true;
+
+        const sizeMap = {
+            '50x30': { w: 50, h: 30 },
+            '30x50': { w: 30, h: 50 },
+            '40x30': { w: 40, h: 30 },
+            '30x40': { w: 30, h: 40 },
+            '30x20': { w: 30, h: 20 },
+            '25x15': { w: 25, h: 15 },
+            'custom': { w: customW, h: customH }
+        };
+        const dim = sizeMap[sizeVal] || { w: 50, h: 30 };
+        const pageW = dim.w;
+        const pageH = dim.h;
+        const safePageH = Math.max(8, Number((pageH - 0.4).toFixed(2)));
+        const availW = Math.max(8, Number((pageW - marginMm * 2).toFixed(2)));
+        const availH = Math.max(8, Number((safePageH - marginMm * 2).toFixed(2)));
+
+        const isSwapped = (rotateDeg === 90 || rotateDeg === 270);
+        const cardW = isSwapped ? availH : availW;
+        const cardH = isSwapped ? availW : availH;
+        const isTallCard = cardH > cardW * 1.15;
+
+        const baseScale = isTallCard
+            ? Math.min(cardW / 28, cardH / 46)
+            : Math.min(cardW / 48, cardH / 28);
+        const s = Math.max(0.42, Math.min(1.6, baseScale));
+
+        // ពេលបើកបារកូដ ត្រូវបង្រួមកម្ពស់អក្សរបន្តិចដើម្បីទុកកន្លែងបារកូដច្បាស់ល្អមិនលៀនគែម
+        const bcFactor = showBarcode ? 0.84 : 1.0;
+        const fh = (isTallCard ? 7.6 * s * bcFactor : 8.2 * s * bcFactor).toFixed(1) + 'px';
+        const fn = (isTallCard ? 9.4 * s * bcFactor : 10.6 * s * bcFactor).toFixed(1) + 'px';
+        const fp = (isTallCard ? 15.0 * s * bcFactor : 15.8 * s * bcFactor).toFixed(1) + 'px';
+        const fc = (isTallCard ? 6.6 * s : 7.0 * s).toFixed(1) + 'px';
+        const pad = Math.max(0.4, Number(((showBarcode ? 1.0 : 1.4) * s).toFixed(1))) + 'mm';
+        const bcMmNum = Math.max(3.6, Math.min(12.5, Number((cardH * (isTallCard ? 0.24 : 0.30)).toFixed(1))));
+        const bcH = bcMmNum + 'mm';
+
+        return { sizeVal, pageW, pageH, safePageH, cardW, cardH, rotateDeg, marginMm, showBarcode, isTallCard, fh, fn, fp, fc, pad, bcMmNum, bcH };
+    }
+
+    function escTag(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+    }
 
     // 🌟 បង្កប់ CSS ផ្ទាល់ខ្លួនសម្រាប់ Modal & Smart Search
-    if (!document.getElementById('skm-pricetag-style')) {
-        const style = document.createElement('style');
-        style.id = 'skm-pricetag-style';
-        style.innerHTML = `
-            .skm-tag-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.65); backdrop-filter: blur(6px); z-index: 100000; display: flex; justify-content: center; align-items: center; font-family: 'Battambang', sans-serif; opacity: 0; transition: opacity 0.3s ease; pointer-events: none; }
-            .skm-tag-bg.skm-show { opacity: 1; pointer-events: auto; }
-            .skm-tag-content { background: var(--card-bg, #ffffff); color: var(--text-dark, #1e293b); max-width: 600px; width: 95%; padding: 22px; border-radius: 24px; max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 25px 60px -15px rgba(0,0,0,0.3); transform: translateY(20px) scale(0.95); transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); border: 1px solid var(--border-color, #e2e8f0); overflow: hidden; }
-            .skm-tag-bg.skm-show .skm-tag-content { transform: translateY(0) scale(1); }
-            
-            /* រចនា Search Box & Results */
-            .tag-search-item { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: background 0.2s; }
-            .tag-search-item:hover { background: #f8fafc; }
-            
-            /* រចនាបញ្ជីរង់ចាំព្រីន */
-            .tag-list-container { flex: 1; overflow-y: auto; margin-top: 15px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 10px; background: #f8fafc; min-height: 150px; max-height: 350px; }
-            .tag-list-item { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 10px; border-radius: 8px; margin-bottom: 8px; border: 1px solid #e2e8f0; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
-            .tag-qty-input { width: 60px; text-align: center; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px; font-weight: bold; outline: none; }
-            .tag-qty-input:focus { border-color: #10b981; }
-        `;
-        document.head.appendChild(style);
-    }
+    const existingStyle = document.getElementById('skm-pricetag-style');
+    if (existingStyle) existingStyle.remove();
+    const style = document.createElement('style');
+    style.id = 'skm-pricetag-style';
+    style.innerHTML = `
+        .skm-tag-bg { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.65); backdrop-filter: blur(6px); z-index: 100000; display: flex; justify-content: center; align-items: center; font-family: 'Battambang', sans-serif; opacity: 0; transition: opacity 0.3s ease; pointer-events: none; padding: 12px; box-sizing: border-box; }
+        .skm-tag-bg.skm-show { opacity: 1; pointer-events: auto; }
+        .skm-tag-content { background: var(--card-bg, #ffffff); color: var(--text-dark, #1e293b); max-width: 640px; width: 100%; padding: 20px; border-radius: 24px; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 25px 60px -15px rgba(0,0,0,0.35); transform: translateY(20px) scale(0.95); transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); border: 1px solid var(--border-color, #e2e8f0); overflow-y: auto; box-sizing: border-box; }
+        .skm-tag-bg.skm-show .skm-tag-content { transform: translateY(0) scale(1); }
+        .tag-search-item { padding: 10px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: background 0.2s; }
+        .tag-search-item:hover { background: #f8fafc; }
+        .tag-list-container { flex: 1; overflow-y: auto; margin-top: 12px; border: 1px solid #cbd5e1; border-radius: 12px; padding: 10px; background: #f8fafc; min-height: 105px; max-height: 210px; }
+        .tag-list-item { display: flex; justify-content: space-between; align-items: center; background: #fff; padding: 10px; border-radius: 8px; margin-bottom: 8px; border: 1px solid #e2e8f0; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
+        .tag-qty-input { width: 60px; text-align: center; border: 1px solid #cbd5e1; border-radius: 6px; padding: 6px; font-weight: bold; outline: none; color: #0f172a; background: #ffffff; }
+        .tag-qty-input:focus { border-color: #10b981; }
+        .skm-tag-preview-wrap { margin-top: 8px; background: rgba(148,163,184,0.14); border: 1px dashed rgba(148,163,184,0.55); border-radius: 12px; padding: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+        .skm-tag-preview-stage { flex: 1; min-width: 170px; display: flex; justify-content: center; align-items: center; padding: 6px; background: repeating-linear-gradient(45deg, rgba(148,163,184,0.12), rgba(148,163,184,0.12) 6px, transparent 6px, transparent 12px); border-radius: 8px; min-height: 104px; }
+    `;
+    document.head.appendChild(style);
 
     function openPriceTagModal() {
         let modal = document.getElementById('skmPriceTagModal');
@@ -4765,8 +4892,18 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
             modal.style.display = 'flex';
             setTimeout(() => modal.classList.add('skm-show'), 10);
             loadTagCategories();
+            window.updateTagLivePreview();
             return;
         }
+
+        const prefs = loadTagPrefs();
+        const defaultHeader = prefs.header || window.shopName || localStorage.getItem('ks2_' + (window.SHOP_BRANCH_ID || 'branch_1') + '_shop_name') || 'SKM INTEGRATE';
+        const savedSize = prefs.size || '50x30';
+        const savedRotate = prefs.rotate || '0';
+        const savedMargin = prefs.margin !== undefined ? prefs.margin : '1';
+        const savedShowBc = prefs.showBarcode !== false;
+        const savedCustomW = prefs.customW || '30';
+        const savedCustomH = prefs.customH || '50';
 
         modal = document.createElement('div');
         modal.className = 'skm-tag-bg';
@@ -4781,54 +4918,84 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
 
         modal.innerHTML = `
             <div class="skm-tag-content" onclick="event.stopPropagation()">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; border-bottom:1px solid var(--border-color, #e5e7eb); padding-bottom:12px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; border-bottom:1px solid var(--border-color, #e5e7eb); padding-bottom:10px;">
                     <div style="display:flex; align-items:center; gap:12px;">
-                        <div style="width: 40px; height: 40px; background: rgba(245, 158, 11, 0.12); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px;">🏷️</div>
+                        <div style="width: 40px; height: 40px; background: rgba(245, 158, 11, 0.14); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px;">🏷️</div>
                         <div>
-                            <h3 style="color:var(--text-dark, #1e293b); margin:0; font-size:16px; font-weight:900;">ព្រីនស្លាកតម្លៃ (Ultimate Batch)</h3>
-                            <div style="font-size:11px; color:var(--text-muted, #64748b); font-weight:700;">ទាញចូលម្ដង១ប្រភេទ ឬស្កេនចូលអូតូ</div>
+                            <h3 style="color:var(--text-main, var(--text-dark, #1e293b)); margin:0; font-size:16px; font-weight:900;">ព្រីនស្លាកតម្លៃ & បារកូដ (Ultimate Batch V8)</h3>
+                            <div style="font-size:11px; color:var(--text-muted, #64748b); font-weight:700;">មានបារកូដស្កេនបាន Code 128 • 50×30 / 30×50 • បង្វិលស្រួល</div>
                         </div>
                     </div>
                     <div onclick="document.getElementById('skmPriceTagModal').classList.remove('skm-show'); setTimeout(() => document.getElementById('skmPriceTagModal').style.display='none', 300);" style="color: var(--text-muted, #9ca3af); font-size: 16px; cursor: pointer; width: 32px; height: 32px; border-radius: 50%; background: var(--store-bg, #f1f5f9); display: flex; align-items: center; justify-content: center; font-weight: bold;">✕</div>
                 </div>
                 
                 <div style="display:flex; flex-direction:column; gap:10px;">
-                    <!-- ជួរទី១: ចំណងជើង & ខ្នាត -->
-                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                        <div style="flex: 1; min-width: 150px;">
-                            <label style="font-size:12px; display:block; margin-bottom:5px; font-weight:800;">ចំណងជើងស្លាក:</label>
-                            <input type="text" id="skmTagHeaderInput" class="input-st" value="${window.shopName || localStorage.getItem('ks2_' + (window.SHOP_BRANCH_ID || 'branch_1') + '_shop_name') || 'SKM INTEGRATE'}" style="margin-bottom:0; padding:10px; font-size:13px; width:100%; border-radius: 8px; border: 1px solid #cbd5e1;">
+                    <!-- ជួរទី១: ចំណងជើង + ខ្នាត + គម្លាត -->
+                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                        <div style="flex: 1.2; min-width: 145px;">
+                            <label style="font-size:12px; display:block; margin-bottom:4px; font-weight:800;">ចំណងជើងស្លាក:</label>
+                            <input type="text" id="skmTagHeaderInput" class="input-st" value="${escTag(defaultHeader)}" oninput="window.updateTagLivePreview()" style="margin-bottom:0; padding:9px; font-size:13px; width:100%; border-radius: 8px; border: 1px solid #cbd5e1; box-sizing:border-box;">
                         </div>
-                        <div style="flex: 1; min-width: 120px;">
-                            <label style="font-size:12px; display:block; margin-bottom:5px; font-weight:800;">ខ្នាតក្រដាស៖</label>
-                            <select id="skmTagSizeSelect" class="input-st" style="margin-bottom:0; padding:10px; font-size:13px; cursor:pointer; width:100%; border-radius: 8px; border: 1px solid #cbd5e1;">
-                                <option value="50x30">👉 50mm x 30mm</option>
-                                <option value="40x30">👉 40mm x 30mm</option>
+                        <div style="flex: 1.1; min-width: 145px;">
+                            <label style="font-size:12px; display:block; margin-bottom:4px; font-weight:800;">ខ្នាតក្រដាស៖</label>
+                            <select id="skmTagSizeSelect" class="input-st" onchange="window.onTagSizeChange()" style="margin-bottom:0; padding:9px; font-size:13px; cursor:pointer; width:100%; border-radius: 8px; border: 1px solid #cbd5e1; box-sizing:border-box;">
+                                <option value="50x30">👉 50mm x 30mm (ផ្តេក)</option>
+                                <option value="30x50">👉 30mm x 50mm (បញ្ឈរ)</option>
+                                <option value="40x30">👉 40mm x 30mm (ផ្តេក)</option>
+                                <option value="30x40">👉 30mm x 40mm (បញ្ឈរ)</option>
                                 <option value="30x20">👉 30mm x 20mm</option>
                                 <option value="25x15">👉 25mm x 15mm</option>
+                                <option value="custom">⚙️ កំណត់ខ្លួនឯង (mm)</option>
                             </select>
                         </div>
-                        <div style="width: 80px;">
-                            <label style="font-size:12px; display:block; margin-bottom:5px; font-weight:800;">គម្លាត (mm):</label>
-                            <input type="number" id="skmTagMarginInput" class="input-st" value="1" min="0" max="10" step="0.5" style="margin-bottom:0; padding:10px; font-size:13px; width:100%; border-radius: 8px; border: 1px solid #cbd5e1;">
+                        <div style="width: 76px;">
+                            <label style="font-size:12px; display:block; margin-bottom:4px; font-weight:800;">គម្លាត(mm):</label>
+                            <input type="number" id="skmTagMarginInput" class="input-st" value="${escTag(savedMargin)}" min="0" max="10" step="0.5" oninput="window.updateTagLivePreview()" style="margin-bottom:0; padding:9px; font-size:13px; width:100%; border-radius: 8px; border: 1px solid #cbd5e1; box-sizing:border-box;">
                         </div>
+                    </div>
+
+                    <!-- ជួរខ្នាតខ្លួនឯង (លាក់បើមិនមែន custom) -->
+                    <div id="skmTagCustomDimRow" style="display: none; gap: 8px; align-items: center; background: rgba(14,165,233,0.08); border: 1px solid rgba(14,165,233,0.3); padding: 8px 10px; border-radius: 10px;">
+                        <span style="font-size:12px; font-weight:800;">ទំហំផ្ទាល់ខ្លួន៖</span>
+                        <input type="number" id="skmTagCustomW" class="input-st" value="${escTag(savedCustomW)}" min="10" max="200" step="1" oninput="window.updateTagLivePreview()" placeholder="ទទឹង" style="margin:0; padding:6px 8px; width:75px; font-size:13px; border-radius:6px; border:1px solid #cbd5e1;">
+                        <span style="font-weight:900;">×</span>
+                        <input type="number" id="skmTagCustomH" class="input-st" value="${escTag(savedCustomH)}" min="10" max="200" step="1" oninput="window.updateTagLivePreview()" placeholder="កម្ពស់" style="margin:0; padding:6px 8px; width:75px; font-size:13px; border-radius:6px; border:1px solid #cbd5e1;">
+                        <span style="font-size:12px; opacity:0.8;">mm (ទទឹង × កម្ពស់)</span>
+                    </div>
+
+                    <!-- ជួរទី១.៥: បង្វិលស្លាក + បើក/បិទបារកូដ + Live Preview -->
+                    <div class="skm-tag-preview-wrap">
+                        <div style="display:flex; flex-direction:column; gap:7px; min-width: 205px; flex: 1;">
+                            <label style="font-size:12px; font-weight:800; color:#f59e0b;">🔄 បង្វិលទិសដៅស្លាក (Rotate):</label>
+                            <div style="display:flex; gap:6px;">
+                                <select id="skmTagRotateSelect" class="input-st" onchange="window.updateTagLivePreview()" style="margin:0; padding:8px; font-size:12.5px; cursor:pointer; flex:1; border-radius:8px; border:1px solid #f59e0b;">
+                                    <option value="0">0° (ធម្មតា)</option>
+                                    <option value="90">90° (បង្វិលស្តាំ ↻)</option>
+                                    <option value="180">180° (ត្រឡប់ក្បាល ⇅)</option>
+                                    <option value="270">270° (បង្វិលឆ្វេង ↺)</option>
+                                </select>
+                                <button type="button" onclick="window.quickRotatePriceTag()" title="ចុចបង្វិល 90 ដឺក្រេភ្លាមៗ" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:none; border-radius:8px; padding:0 12px; font-weight:800; cursor:pointer; font-family:'Battambang'; font-size:12px; white-space:nowrap;">🔄 +90°</button>
+                            </div>
+                            <label style="display:inline-flex; align-items:center; gap:7px; cursor:pointer; font-size:12px; font-weight:800; user-select:none; margin-top:2px;">
+                                <input type="checkbox" id="skmTagShowBarcodeChk" ${savedShowBc ? 'checked' : ''} onchange="window.updateTagLivePreview()" style="width:16px; height:16px; accent-color:#10b981; cursor:pointer;">
+                                <span>📊 បង្ហាញបារកូដស្កេនបាន (Code 128)</span>
+                            </label>
+                            <div id="skmTagPreviewMeta" style="font-size:11px; color:var(--text-muted,#64748b); font-weight:700;">គំរូមុនព្រីន៖ 50×30mm • 0°</div>
+                        </div>
+                        <div class="skm-tag-preview-stage" id="skmTagLivePreviewStage"></div>
                     </div>
                     
                     <!-- ជួរទី២: Search & Bulk Add -->
-                    <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 5px;">
-                        <!-- ស្កេន ឬស្វែងរក -->
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                         <div style="flex: 1.5; min-width: 200px; position: relative;">
-                            <label style="font-size:12px; display:block; margin-bottom:5px; font-weight:800; color: #10b981;">ស្វែងរក ឬស្កេនបាកូដ 🔍</label>
-                            <input type="text" id="skmTagSearchInput" class="input-st" placeholder="ស្កេន ឬវាយឈ្មោះ (លោតចូលបញ្ជីភ្លាមៗ)..." style="margin-bottom:0; padding:10px; font-size:13px; width:100%; border-radius: 8px; border: 2px solid #10b981;" oninput="window.filterTagProducts(this.value)" onfocus="window.filterTagProducts(this.value)" onkeypress="window.handleTagBarcodeScan(event)" autocomplete="off">
-                            
-                            <div id="skmTagSearchResults" style="display:none; position:absolute; top:calc(100% + 4px); left:0; width:100%; max-height:220px; overflow-y:auto; background:#fff; border:1px solid #cbd5e1; border-radius:8px; z-index:100; box-shadow:0 10px 25px rgba(0,0,0,0.1);"></div>
+                            <label style="font-size:12px; display:block; margin-bottom:4px; font-weight:800; color: #10b981;">ស្វែងរក ឬស្កេនបាកូដ 🔍</label>
+                            <input type="text" id="skmTagSearchInput" class="input-st" placeholder="ស្កេន ឬវាយឈ្មោះ (លោតចូលបញ្ជីភ្លាមៗ)..." style="margin-bottom:0; padding:9px; font-size:13px; width:100%; border-radius: 8px; border: 2px solid #10b981; box-sizing:border-box;" oninput="window.filterTagProducts(this.value)" onfocus="window.filterTagProducts(this.value)" onkeypress="window.handleTagBarcodeScan(event)" autocomplete="off">
+                            <div id="skmTagSearchResults" style="display:none; position:absolute; top:calc(100% + 4px); left:0; width:100%; max-height:200px; overflow-y:auto; background:#fff; border:1px solid #cbd5e1; border-radius:8px; z-index:100; box-shadow:0 10px 25px rgba(0,0,0,0.15);"></div>
                         </div>
-                        
-                        <!-- ទាញម្ដង១ប្រភេទ (Bulk Add) -->
                         <div style="flex: 1; min-width: 150px;">
-                            <label style="font-size:12px; display:block; margin-bottom:5px; font-weight:800; color: #0ea5e9;">បន្ថែមម្ដង ១ ប្រភេទ 📦</label>
+                            <label style="font-size:12px; display:block; margin-bottom:4px; font-weight:800; color: #0ea5e9;">បន្ថែមម្ដង ១ ប្រភេទ 📦</label>
                             <div style="display: flex; gap: 5px;">
-                                <select id="skmTagCategorySelect" class="input-st" style="margin-bottom:0; padding:10px; font-size:13px; cursor:pointer; flex: 1; border-radius: 8px; border: 1px solid #0ea5e9;">
+                                <select id="skmTagCategorySelect" class="input-st" style="margin-bottom:0; padding:9px; font-size:13px; cursor:pointer; flex: 1; border-radius: 8px; border: 1px solid #0ea5e9;">
                                     <option value="">-- រើសប្រភេទ --</option>
                                 </select>
                                 <button style="background:#0ea5e9; color:white; border:none; border-radius:8px; padding:0 12px; font-weight:bold; cursor:pointer; font-family:'Battambang'; font-size:13px;" onclick="window.addCategoryToTagList()" title="ទាញទំនិញទាំងអស់ក្នុងប្រភេទនេះចូលបញ្ជី">➕ បន្ថែម</button>
@@ -4839,7 +5006,7 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
 
                 <!-- បញ្ជីរង់ចាំព្រីន -->
                 <div class="tag-list-container">
-                    <div style="font-size: 12px; font-weight: bold; color: var(--text-muted); margin-bottom: 8px; display: flex; justify-content: space-between;">
+                    <div style="font-size: 12px; font-weight: bold; color: #64748b; margin-bottom: 8px; display: flex; justify-content: space-between;">
                         <span>បញ្ជីរង់ចាំព្រីន៖</span>
                         <span style="color: #10b981; font-weight: normal;">* អាចកែប្រែចំនួនសន្លឹក (Qty) តាមចិត្ត</span>
                     </div>
@@ -4849,16 +5016,21 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
                 </div>
 
                 <!-- Footer ប៊ូតុងបញ្ជា -->
-                <div style="display:flex; justify-content: space-between; align-items: center; margin-top: 15px; border-top: 1px solid var(--border-color, #e2e8f0); padding-top: 15px;">
-                    <div style="font-size: 13px; font-weight: bold; color: #1e293b;">សរុបស្លាក: <span id="skmTotalTagsCount" style="color: #d97706; font-size: 18px; font-weight: 900;">0</span></div>
+                <div style="display:flex; justify-content: space-between; align-items: center; margin-top: 12px; border-top: 1px solid var(--border-color, #e2e8f0); padding-top: 12px;">
+                    <div style="font-size: 13px; font-weight: bold;">សរុបស្លាក: <span id="skmTotalTagsCount" style="color: #f59e0b; font-size: 18px; font-weight: 900;">0</span></div>
                     <div style="display:flex; gap:10px;">
-                        <button style="border:1px solid var(--border-color, #e2e8f0); color:var(--text-dark, #1e293b); border-radius:10px; padding:10px 15px; font-weight:bold; cursor:pointer; background:transparent; font-family:'Battambang'; font-size:13px;" onclick="window.clearTagPrintList()">សម្អាត</button>
+                        <button style="border:1px solid var(--border-color, #cbd5e1); color:inherit; border-radius:10px; padding:10px 15px; font-weight:bold; cursor:pointer; background:transparent; font-family:'Battambang'; font-size:13px;" onclick="window.clearTagPrintList()">សម្អាត</button>
                         <button style="background:linear-gradient(135deg, #f59e0b, #d97706); color:white; border:none; border-radius:10px; padding:10px 20px; font-weight:bold; cursor:pointer; box-shadow: 0 4px 15px rgba(245, 158, 11, 0.35); font-family:'Battambang'; font-size:13px;" onclick="window.printPriceTagProBatch()">🖨️ បោះពុម្ពបញ្ជីនេះ</button>
                     </div>
                 </div>
             </div>
         `;
         document.body.appendChild(modal);
+
+        document.getElementById('skmTagSizeSelect').value = savedSize;
+        document.getElementById('skmTagRotateSelect').value = savedRotate;
+        window.onTagSizeChange();
+
         modal.style.display = 'flex';
         setTimeout(() => modal.classList.add('skm-show'), 10);
         
@@ -4867,15 +5039,77 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         renderTagPrintList();
     }
 
+    window.onTagSizeChange = function() {
+        const sel = document.getElementById('skmTagSizeSelect');
+        const customRow = document.getElementById('skmTagCustomDimRow');
+        if (customRow && sel) {
+            customRow.style.display = sel.value === 'custom' ? 'flex' : 'none';
+        }
+        window.updateTagLivePreview();
+    };
+
+    window.quickRotatePriceTag = function() {
+        const rotSel = document.getElementById('skmTagRotateSelect');
+        if (!rotSel) return;
+        const nextMap = { '0': '90', '90': '180', '180': '270', '270': '0' };
+        rotSel.value = nextMap[String(rotSel.value)] || '0';
+        window.updateTagLivePreview();
+    };
+
+    window.updateTagLivePreview = function() {
+        saveTagPrefs();
+        const stage = document.getElementById('skmTagLivePreviewStage');
+        const meta = document.getElementById('skmTagPreviewMeta');
+        if (!stage) return;
+
+        const cfg = getTagDimensionsAndFonts();
+        const header = (document.getElementById('skmTagHeaderInput')?.value || '').trim() || window.shopName || 'SKM INTEGRATE';
+        const sample = printList[0] || { name: 'Cefimvid 100mg', price: '2.10', code: 'SKM607319' };
+
+        if (meta) {
+            meta.innerText = `ក្រដាស៖ ${cfg.pageW}×${cfg.pageH}mm • បង្វិល៖ ${cfg.rotateDeg}° • បារកូដ៖ ${cfg.showBarcode ? 'បើក' : 'បិទ'}`;
+        }
+
+        const pxPerMm = Math.min(165 / cfg.pageW, 108 / cfg.pageH, 3.2);
+        const boxW = Math.round(cfg.pageW * pxPerMm);
+        const boxH = Math.round(cfg.pageH * pxPerMm);
+        const cW = Math.round(cfg.cardW * pxPerMm);
+        const cH = Math.round(cfg.cardH * pxPerMm);
+        const fontScale = pxPerMm / 3.78;
+        const fH = Math.max(5.5, Math.round(parseFloat(cfg.fh) * fontScale));
+        const fN = Math.max(6.5, Math.round(parseFloat(cfg.fn) * fontScale));
+        const fP = Math.max(9.5, Math.round(parseFloat(cfg.fp) * fontScale));
+        const fC = Math.max(5, Math.round(parseFloat(cfg.fc) * fontScale));
+        const bcPreviewPx = Math.max(12, Math.round(cfg.bcMmNum * pxPerMm));
+
+        const nameStyle = cfg.isTallCard
+            ? `font-size:${fN}px; font-weight:800; color:#000; line-height:1.12; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; word-break:break-word;`
+            : `font-size:${fN}px; font-weight:800; color:#000; line-height:1.12; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;`;
+
+        const bcBlock = cfg.showBarcode
+            ? `<div style="width:100%; margin:1px auto 0; line-height:0;">${renderTagBarcodeSvg(sample.code, bcPreviewPx + 'px')}</div>`
+            : '';
+
+        stage.innerHTML = `
+            <div style="width:${boxW}px; height:${boxH}px; background:#ffffff; border:1px solid #94a3b8; border-radius:4px; box-shadow:0 3px 10px rgba(0,0,0,0.18); display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative;">
+                <div style="width:${cW}px; height:${cH}px; flex-shrink:0; transform:rotate(${cfg.rotateDeg}deg); transform-origin:center center; border:1px solid #000; border-radius:2px; padding:2px 3px; box-sizing:border-box; display:flex; flex-direction:column; justify-content:space-evenly; text-align:center; background:#fff; color:#000; overflow:hidden;">
+                    <div style="font-size:${fH}px; font-weight:900; color:#000; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escTag(header)}</div>
+                    <div style="${nameStyle}">${escTag(sample.name)}</div>
+                    <div style="font-size:${fP}px; font-weight:900; color:#000; line-height:1.0;">$${escTag(sample.price)}</div>
+                    ${bcBlock}
+                    <div style="font-size:${fC}px; font-family:monospace; font-weight:700; color:#000; line-height:1.05; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escTag(sample.code)}</div>
+                </div>
+            </div>
+        `;
+    };
+
     // ទាញយកប្រភេទ (Categories) ចូល Dropdown Bulk Add
     function loadTagCategories() {
         const select = document.getElementById('skmTagCategorySelect');
         if(!select) return;
         let inv = window.inventory || JSON.parse(localStorage.getItem(`ks2_${window.SHOP_BRANCH_ID || 'branch_1'}_inv_pro`) || '[]');
-        
         let categories = [...new Set(inv.filter(p => p && p.category).map(p => String(p.category).trim()).filter(Boolean))];
-        
-        select.innerHTML = '<option value="">-- រើសប្រភេទ --</option>' + categories.map(c => `<option value="${c}">${c}</option>`).join('');
+        select.innerHTML = '<option value="">-- រើសប្រភេទ --</option>' + categories.map(c => `<option value="${escTag(c)}">${escTag(c)}</option>`).join('');
     }
 
     // 🌟 មុខងារ Search ទំនិញឆ្លាតវៃ
@@ -4895,16 +5129,16 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
             );
         }
         
-        filtered = filtered.slice(0, 30); // ការពារគាំង
+        filtered = filtered.slice(0, 30);
 
         if (filtered.length === 0) {
             resBox.innerHTML = '<div style="padding: 12px; text-align: center; color: #94a3b8; font-size: 13px;">រកមិនឃើញទំនិញទេ</div>';
         } else {
             resBox.innerHTML = filtered.map(p => `
-                <div class="tag-search-item" onclick="window.selectAndAutoAddTag('${p.id}')">
+                <div class="tag-search-item" onclick="window.selectAndAutoAddTag('${escTag(p.id)}')">
                     <div style="flex:1; min-width:0; padding-right:10px;">
-                        <div style="font-size: 13px; font-weight: bold; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${p.name}</div>
-                        <div style="font-size: 10px; color: #64748b;">SKU/Barcode: ${p.customId || p.id}</div>
+                        <div style="font-size: 13px; font-weight: bold; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escTag(p.name)}</div>
+                        <div style="font-size: 10px; color: #64748b;">SKU/Barcode: ${escTag(p.customId || p.id)}</div>
                     </div>
                     <div style="font-size: 13px; font-weight: 900; color: #10b981;">$${parseFloat(p.price||0).toFixed(2)}</div>
                 </div>
@@ -4913,14 +5147,12 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         resBox.style.display = 'block';
     };
 
-    // 🌟 Auto-Add ពេលចុចរើសពីបញ្ជី Search
     window.selectAndAutoAddTag = function(id) {
         document.getElementById('skmTagSearchResults').style.display = 'none';
         document.getElementById('skmTagSearchInput').value = '';
         executeAddTagToList(id);
     };
 
-    // 🌟 Auto-Add ពេលស្កេនបាកូដ ឬវាយកូដចុច Enter
     window.handleTagBarcodeScan = function(e) {
         if (e.key === 'Enter') {
             e.preventDefault();
@@ -4944,7 +5176,6 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         }
     };
 
-    // 🌟 Bulk Add: ទាញម្ដង១ប្រភេទចូលបញ្ជី
     window.addCategoryToTagList = function() {
         const catSelect = document.getElementById('skmTagCategorySelect');
         const selectedCat = catSelect.value;
@@ -4966,7 +5197,6 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         renderTagPrintList();
     };
 
-    // Function ស្នូលសម្រាប់ Push ចូលបញ្ជី
     function executeAddTagToList(id) {
         let inv = window.inventory || JSON.parse(localStorage.getItem(`ks2_${window.SHOP_BRANCH_ID || 'branch_1'}_inv_pro`) || '[]');
         const p = inv.find(x => String(x.id) === String(id));
@@ -4981,7 +5211,6 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         renderTagPrintList();
     }
 
-    // បិទប្រអប់ Search ពេលចុចក្រៅ
     document.addEventListener('click', function(e) {
         const resBox = document.getElementById('skmTagSearchResults');
         const searchInput = document.getElementById('skmTagSearchInput');
@@ -5021,8 +5250,8 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
                 return `
                 <div class="tag-list-item">
                     <div style="flex: 1; min-width: 0; padding-right: 10px;">
-                        <div style="font-size: 13px; font-weight: bold; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${item.name}</div>
-                        <div style="font-size: 11px; color: #10b981; font-weight: bold;">$${item.price} <span style="color:#64748b;font-size:10px;">(SKU: ${item.code})</span></div>
+                        <div style="font-size: 13px; font-weight: bold; color: #1e293b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escTag(item.name)}</div>
+                        <div style="font-size: 11px; color: #10b981; font-weight: bold;">$${escTag(item.price)} <span style="color:#64748b;font-size:10px;">(SKU: ${escTag(item.code)})</span></div>
                     </div>
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <div style="display: flex; flex-direction: column; align-items: center;">
@@ -5035,79 +5264,85 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
             `}).join('');
         }
         countDisplay.innerText = totalTags;
+        window.updateTagLivePreview();
         
-        // រំកិលចុះក្រោមស្វ័យប្រវត្តិពេលថែមថ្មី
         const container = document.querySelector('.tag-list-container');
         if (container) container.scrollTop = container.scrollHeight;
     }
 
-    // មុខងារព្រីនដោយគណនាខ្នាតក្រដាសស្វ័យប្រវត្តិ និងមានគម្លាត
+    // មុខងារព្រីនដោយគាំទ្រ Code 128 Barcode + 50x30 / 30x50 / Custom + បង្វិល 0° / 90° / 180° / 270°
     window.printPriceTagProBatch = function() {
         if (printList.length === 0) {
             alert('សូមបន្ថែមទំនិញចូលបញ្ជីជាមុនសិន!');
             return;
         }
 
+        saveTagPrefs();
         const headerInp = document.getElementById('skmTagHeaderInput');
         const header = (headerInp && headerInp.value.trim()) ? headerInp.value.trim() : (window.shopName || 'SKM INTEGRATE');
-        
-        const sizeSelect = document.getElementById('skmTagSizeSelect');
-        const tagSize = sizeSelect ? sizeSelect.value : '50x30';
+        const cfg = getTagDimensionsAndFonts();
 
-        const marginInp = document.getElementById('skmTagMarginInput');
-        const customMargin = marginInp && marginInp.value ? marginInp.value : '0';
-
-        // កំណត់ Configuration តាមខ្នាតដែលបានជ្រើសរើស (ទំហំក្រដាស និងអក្សរ)
-        let conf = {
-            '50x30': { w: '50mm', h: '30mm', fh: '7.5px', fn: '11px', fp: '18px', fc: '7px', pad: '2mm', bw: '4px' },
-            '40x30': { w: '40mm', h: '30mm', fh: '6px', fn: '9.5px', fp: '15px', fc: '6px', pad: '1.5mm', bw: '3px' },
-            '30x20': { w: '30mm', h: '20mm', fh: '4.5px', fn: '7px', fp: '11px', fc: '4.5px', pad: '1mm', bw: '2px' },
-            '25x15': { w: '25mm', h: '15mm', fh: '3.5px', fn: '5.5px', fp: '8.5px', fc: '3.5px', pad: '0.5mm', bw: '1.5px' }
-        }[tagSize];
+        const nameCss = cfg.isTallCard
+            ? `font-size: ${cfg.fn}; font-weight: 800; color: #000000; line-height: 1.15; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word;`
+            : `font-size: ${cfg.fn}; font-weight: 800; color: #000000; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;`;
 
         let tagsHtml = '';
         printList.forEach(item => {
+            const barcodeHtml = cfg.showBarcode
+                ? `<div class="tag-barcode">${renderTagBarcodeSvg(item.code, cfg.bcH)}</div>`
+                : '';
+            const codeLabel = cfg.showBarcode ? escTag(item.code) : `SKU: ${escTag(item.code)}`;
             for (let i = 0; i < item.qty; i++) {
                 tagsHtml += `
                     <div class="tag-page">
                         <div class="tag-card">
-                            <div style="font-size: ${conf.fh}; font-weight: 900; color: #d97706; letter-spacing: 0.5px; margin-bottom: 2px;">${header}</div>
-                            <div style="font-size: ${conf.fn}; font-weight: 900; color: #1e293b; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${item.name}</div>
-                            <div style="font-size: ${conf.fp}; font-weight: 900; color: #10b981; margin-bottom: 2px;">$${item.price}</div>
-                            <div style="font-size: ${conf.fc}; font-family: monospace; color: #64748b; font-weight: bold;">SKU: ${item.code}</div>
+                            <div style="font-size: ${cfg.fh}; font-weight: 900; color: #000000; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escTag(header)}</div>
+                            <div style="${nameCss}">${escTag(item.name)}</div>
+                            <div style="font-size: ${cfg.fp}; font-weight: 900; color: #000000; line-height: 1.02;">$${escTag(item.price)}</div>
+                            ${barcodeHtml}
+                            <div style="font-size: ${cfg.fc}; font-family: monospace; color: #000000; font-weight: 700; line-height: 1.08; letter-spacing: 0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${codeLabel}</div>
                         </div>
                     </div>
                 `;
             }
         });
 
-        const printWin = window.open('', '_blank', 'width=400,height=400');
+        const printWin = window.open('', '_blank', 'width=420,height=420');
         printWin.document.write(`
+            <!DOCTYPE html>
             <html>
                 <head>
-                    <title>Print Price Tags (${tagSize})</title>
-                    <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700;900&display=swap" rel="stylesheet">
+                    <meta charset="UTF-8">
+                    <title></title>
+                    <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@700;900&display=swap" rel="stylesheet">
                     <style>
-                        /* បង្ខំទំហំក្រដាសតាមការជ្រើសរើសរបស់ User */
-                        @page { size: ${conf.w} ${conf.h}; margin: 0; }
-                        body { font-family: 'Battambang', sans-serif; margin: 0; padding: 0; background: #fff; }
-                        @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
-                        
-                        /* tag-page កំណត់ទំហំ Width/Height ពិតប្រាកដ និងចាក់គម្លាត (Padding) ចូលកណ្តាល */
-                        .tag-page { 
-                            width: ${conf.w}; height: ${conf.h}; 
-                            padding: ${customMargin}mm; /* គម្លាតពីគែម (Margin Adjuster) */
-                            display: flex; justify-content: center; align-items: center; 
-                            page-break-after: always; box-sizing: border-box; overflow: hidden; 
+                        @page { size: ${cfg.pageW}mm ${cfg.pageH}mm; margin: 0 !important; }
+                        html, body { width: ${cfg.pageW}mm; font-family: 'Battambang', sans-serif; margin: 0; padding: 0; background: #ffffff; color: #000000; }
+                        @media print {
+                            html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
                         }
-                        
-                        /* tag-card នឹងរួមតូចស្វ័យប្រវត្តិដោយរុញតាមទំហំ Padding ខាងលើ */
-                        .tag-card { 
-                            border: 1px solid #1e293b; padding: ${conf.pad}; border-radius: 4px; text-align: center; 
-                            width: 100%; height: 100%; position: relative; overflow: hidden; box-sizing: border-box; 
-                            display: flex; flex-direction: column; justify-content: center; 
+                        .tag-page {
+                            width: ${cfg.pageW}mm; height: ${cfg.safePageH}mm;
+                            display: flex; justify-content: center; align-items: center;
+                            page-break-after: always; break-after: page;
+                            box-sizing: border-box; overflow: hidden; position: relative;
                         }
-                        .tag-card::before { content: ''; position: absolute; top: 0; left: 0; width: ${conf.bw}; height: 100%; background: #d97706; }
+                        .tag-page:last-child {
+                            page-break-after: auto; break-after: auto;
+                        }
+                        .tag-card {
+                            width: ${cfg.cardW}mm; height: ${cfg.cardH}mm;
+                            flex-shrink: 0;
+                            transform: rotate(${cfg.rotateDeg}deg);
+                            transform-origin: center center;
+                            border: 1px solid #000000; padding: ${cfg.pad}; border-radius: 2.5px; text-align: center;
+                            position: relative; overflow: hidden; box-sizing: border-box;
+                            display: flex; flex-direction: column; justify-content: space-evenly;
+                            background: #ffffff; color: #000000;
+                        }
+                        .tag-barcode {
+                            width: 100%; margin: 0.4mm auto 0; line-height: 0;
+                        }
                     </style>
                 </head>
                 <body>
@@ -5117,7 +5352,12 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         `);
         printWin.document.close();
         printWin.focus();
-        setTimeout(() => { printWin.print(); printWin.close(); }, 500);
+        const triggerPrint = () => { printWin.print(); printWin.close(); };
+        if (printWin.document.fonts && printWin.document.fonts.ready) {
+            printWin.document.fonts.ready.then(() => setTimeout(triggerPrint, 250)).catch(() => setTimeout(triggerPrint, 500));
+        } else {
+            setTimeout(triggerPrint, 500);
+        }
     };
 
     const initInt = setInterval(() => {
@@ -8583,62 +8823,136 @@ window.skmRegisterBundledPlugin('pos', "🔄 បង្វិលសងប្រ�
 ;
 // === [37/43] 🔤 បង្កើត BarcodeSKU (Barcode Generator).js ===
 window.skmRegisterBundledPlugin('pos', "🔤 បង្កើត BarcodeSKU (Barcode Generator).js", function() {
-/* STREAMING_CHUNK:Initializing Modern Barcode & SKU Generator Plugin... */
+/* STREAMING_CHUNK:Initializing Modern Barcode & SKU Generator Plugin V2 (Scannable Code 128 Stripes + PNG + Print)... */
 (function() {
-    console.log("🔤 POS Modern Barcode & SKU Generator Plugin Initialized!");
+    console.log("🔤 POS Modern Barcode & SKU Generator V2 (Scannable Code 128 Stripes) Initialized!");
 
-    /* STREAMING_CHUNK:Building Refined Minimalist UI... */
+    // ✅ តារាង Code 128 (ISO/IEC 15417) — Offline 100% ស្កេនចាប់គ្រប់ម៉ាស៊ីនស្កេន
+    const C128_PAT = [
+        '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
+        '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+        '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
+        '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+        '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
+        '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+        '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
+        '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+        '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
+        '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+        '114131','311141','411131','211412','211214','211232','2331112'
+    ];
+
+    function buildCode128Data(rawCode) {
+        const str = String(rawCode || 'SKM-000001').replace(/[^\x20-\x7E]/g, '').trim() || 'SKM-000001';
+        const useC = /^\d+$/.test(str) && str.length >= 6 && (str.length % 2 === 0);
+        const codes = [];
+        if (useC) {
+            codes.push(105); // Start C
+            for (let i = 0; i < str.length; i += 2) {
+                codes.push(parseInt(str.slice(i, i + 2), 10));
+            }
+        } else {
+            codes.push(104); // Start B
+            for (let i = 0; i < str.length; i++) {
+                codes.push(str.charCodeAt(i) - 32);
+            }
+        }
+        let sum = codes[0];
+        for (let i = 1; i < codes.length; i++) sum += codes[i] * i;
+        codes.push(sum % 103); // Checksum
+        codes.push(106);       // Stop
+
+        const quiet = 10;
+        let x = quiet;
+        const bars = [];
+        codes.forEach(c => {
+            const pat = C128_PAT[c] || C128_PAT[0];
+            for (let i = 0; i < pat.length; i++) {
+                const w = Number(pat[i]);
+                if (i % 2 === 0) bars.push({ x, w });
+                x += w;
+            }
+        });
+        return { str, bars, totalW: x + quiet };
+    }
+
+    function renderCode128SvgMarkup(rawCode, heightPx = 72) {
+        const { bars, totalW } = buildCode128Data(rawCode);
+        const rects = bars.map(b => `<rect x="${b.x}" y="0" width="${b.w}" height="${heightPx}" fill="#000000"/>`).join('');
+        return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${heightPx}" preserveAspectRatio="none" shape-rendering="crispEdges" style="width:100%; max-width:320px; height:${heightPx}px; display:block; margin:0 auto; background:#ffffff;">${rects}</svg>`;
+    }
+
+    function escBar(s) {
+        return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+    }
+
+    /* STREAMING_CHUNK:Building Refined Minimalist UI with Live Scannable Stripes... */
     function openBarcodeModal() {
-        if(document.getElementById('skmBarcodeModal')) {
-            document.getElementById('skmBarcodeModal').style.display = 'flex';
+        let modal = document.getElementById('skmBarcodeModal');
+        if (modal) {
+            modal.style.display = 'flex';
             window.generateNewBarcode();
             return;
         }
 
-        const modal = document.createElement('div');
+        modal = document.createElement('div');
         modal.id = 'skmBarcodeModal';
-        // Glassmorphism Backdrop & Standard Font
-        modal.style.cssText = `position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.6); z-index: 100000; display: flex; justify-content: center; align-items: center; backdrop-filter: blur(6px); font-family: 'Kantumruy Pro', 'Battambang', sans-serif; padding: 20px; box-sizing: border-box;`;
+        modal.style.cssText = `position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.65); z-index: 100000; display: flex; justify-content: center; align-items: center; backdrop-filter: blur(6px); font-family: 'Kantumruy Pro', 'Battambang', sans-serif; padding: 16px; box-sizing: border-box;`;
         
-        /* STREAMING_CHUNK:Injecting Clean CSS and Layout... */
         modal.innerHTML = `
             <style>
-                .skm-bar-box { background: var(--bg-card, #ffffff); color: var(--text-main, #1e293b); padding: 25px; border-radius: 20px; width: 100%; max-width: 420px; box-shadow: 0 20px 40px -15px rgba(0,0,0,0.2); border: 1px solid var(--border, #e2e8f0); display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; }
-                .skm-bar-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border, #f1f5f9); padding-bottom: 12px; margin-bottom: 2px; }
+                .skm-bar-box { background: var(--bg-card, #ffffff); color: var(--text-main, #1e293b); padding: 22px; border-radius: 20px; width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; box-shadow: 0 20px 45px -15px rgba(0,0,0,0.35); border: 1px solid var(--border, #e2e8f0); display: flex; flex-direction: column; gap: 12px; box-sizing: border-box; }
+                .skm-bar-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border, #e2e8f0); padding-bottom: 10px; }
                 .skm-bar-input { font-size: 14px; padding: 10px 12px; border-radius: 10px; border: 1.5px solid #cbd5e1; width: 100%; transition: all 0.2s ease; background: var(--store-bg, #f8fafc); outline: none; color: var(--text-main, #1e293b); font-family: inherit; box-sizing: border-box; font-weight: bold; }
-                .skm-bar-input:focus { border-color: #38bdf8; background: #ffffff; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.1); }
-                .skm-bar-card { background: #f8fafc; border: 1.5px dashed #38bdf8; border-radius: 16px; padding: 18px; text-align: center; }
-                .skm-btn-action { background: linear-gradient(135deg, #0ea5e9, #0284c7); color: white; border: none; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: bold; cursor: pointer; width: 100%; transition: 0.2s; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25); font-family: inherit; }
+                .skm-bar-input:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15); }
+                .skm-bar-card { background: #ffffff; border: 1.5px dashed #38bdf8; border-radius: 16px; padding: 14px 12px; text-align: center; color: #000000; }
+                .skm-btn-action { background: linear-gradient(135deg, #0ea5e9, #0284c7); color: white; border: none; padding: 11px; border-radius: 10px; font-size: 14px; font-weight: bold; cursor: pointer; width: 100%; transition: 0.2s; box-shadow: 0 4px 12px rgba(14, 165, 233, 0.25); font-family: inherit; }
                 .skm-btn-action:hover { transform: translateY(-1px); box-shadow: 0 6px 15px rgba(14, 165, 233, 0.35); }
-                .skm-btn-copy { background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: bold; cursor: pointer; flex: 1; transition: 0.2s; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25); font-family: inherit; }
-                .skm-btn-copy:hover { transform: translateY(-1px); box-shadow: 0 6px 15px rgba(16, 185, 129, 0.35); }
-                .skm-btn-close { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 12px; border-radius: 10px; font-size: 14px; font-weight: bold; cursor: pointer; flex: 1; transition: 0.2s; text-align: center; font-family: inherit; }
+                .skm-btn-copy { background: linear-gradient(135deg, #10b981, #059669); color: white; border: none; padding: 10px; border-radius: 10px; font-size: 13px; font-weight: bold; cursor: pointer; flex: 1; transition: 0.2s; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25); font-family: inherit; }
+                .skm-btn-copy:hover { transform: translateY(-1px); }
+                .skm-btn-print-bc { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; border: none; padding: 10px; border-radius: 10px; font-size: 13px; font-weight: bold; cursor: pointer; flex: 1; transition: 0.2s; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.25); font-family: inherit; }
+                .skm-btn-print-bc:hover { transform: translateY(-1px); }
+                .skm-btn-png-bc { background: linear-gradient(135deg, #6366f1, #4f46e5); color: white; border: none; padding: 10px; border-radius: 10px; font-size: 13px; font-weight: bold; cursor: pointer; flex: 1; transition: 0.2s; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.25); font-family: inherit; }
+                .skm-btn-png-bc:hover { transform: translateY(-1px); }
+                .skm-btn-close { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; padding: 10px; border-radius: 10px; font-size: 13px; font-weight: bold; cursor: pointer; flex: 0.8; transition: 0.2s; text-align: center; font-family: inherit; }
                 .skm-btn-close:hover { background: #e2e8f0; color: #1e293b; }
             </style>
             
             <div class="skm-bar-box">
                 <div class="skm-bar-header">
                     <h3 style="margin:0; font-size:16px; display: flex; align-items: center; gap: 8px; color: #0ea5e9; font-weight: 800;">
-                        <span>🔤</span> បង្កើត Barcode / SKU
+                        <span>🔤</span> បង្កើត Barcode / SKU (ស្កេនបាន)
                     </h3>
                     <button onclick="document.getElementById('skmBarcodeModal').style.display='none'" style="background: #fef2f2; border: 1px solid #fca5a5; color: #ef4444; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; font-weight: bold; font-size: 14px; display: flex; align-items: center; justify-content: center; transition: 0.2s;">✕</button>
                 </div>
                 
-                <div>
-                    <label style="font-size: 11px; font-weight: 700; color: var(--text-muted, #64748b); display: block; margin-bottom: 4px;">បុព្វបទកូដ (Prefix)</label>
-                    <input type="text" id="skmBarPrefix" class="skm-bar-input" value="SKM">
+                <div style="display:flex; gap:8px;">
+                    <div style="flex:1;">
+                        <label style="font-size: 11px; font-weight: 700; color: var(--text-muted, #64748b); display: block; margin-bottom: 4px;">បុព្វបទកូដ (Prefix)</label>
+                        <input type="text" id="skmBarPrefix" class="skm-bar-input" value="SKM" placeholder="ឧ. SKM">
+                    </div>
+                    <div style="flex:1.4;">
+                        <label style="font-size: 11px; font-weight: 700; color: var(--text-muted, #64748b); display: block; margin-bottom: 4px;">កូដបារកូដ (អាចវាយកែផ្ទាល់)</label>
+                        <input type="text" id="skmBarCustomCodeInp" class="skm-bar-input" placeholder="SKM-588184" oninput="window.renderGeneratedBarcodeSvg(this.value)">
+                    </div>
                 </div>
 
                 <button class="skm-btn-action" onclick="window.generateNewBarcode()">✨ បង្កើតលេខកូដថ្មី</button>
 
                 <div class="skm-bar-card">
-                    <div style="font-size: 11px; font-weight: 700; color: var(--text-muted, #64748b); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">លេខកូដបង្កើតបាន</div>
-                    <div id="skmGeneratedBarResult" style="font-size: 24px; font-weight: 900; color: #0284c7; font-family: monospace; letter-spacing: 1px;">SKM-882910</div>
+                    <div style="font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">បារកូដស្កេនបាន (Code 128)</div>
+                    <div id="skmGeneratedBarcodeSvgWrap" style="background:#ffffff; padding:6px 8px 4px; border-radius:8px; line-height:0;"></div>
+                    <div id="skmGeneratedBarResult" style="font-size: 20px; font-weight: 900; color: #000000; font-family: monospace; letter-spacing: 2px; margin-top: 4px;">SKM-882910</div>
                 </div>
 
-                <div style="display:flex; gap:10px; margin-top: 2px;">
+                <div style="display:flex; gap:8px;">
+                    <button class="skm-btn-print-bc" onclick="window.printGeneratedBarcode()">🖨️ ព្រីនបារកូដ</button>
+                    <button class="skm-btn-png-bc" onclick="window.downloadGeneratedBarcodePNG()">🖼️ ទាញរូប PNG</button>
+                </div>
+
+                <div style="display:flex; gap:8px;">
                     <button class="skm-btn-close" onclick="document.getElementById('skmBarcodeModal').style.display='none'">បិទ</button>
-                    <button class="skm-btn-copy" onclick="window.copyGeneratedBarcode()">📋 ចម្លង (Copy)</button>
+                    <button class="skm-btn-copy" onclick="window.copyGeneratedBarcode()">📋 ចម្លងលេខកូដ (Copy)</button>
                 </div>
             </div>
         `;
@@ -8651,27 +8965,105 @@ window.skmRegisterBundledPlugin('pos', "🔤 បង្កើត BarcodeSKU (Barc
         window.generateNewBarcode();
     }
 
-    /* STREAMING_CHUNK:Implementing Generator Logic... */
+    window.renderGeneratedBarcodeSvg = function(rawCode) {
+        const resultBox = document.getElementById('skmGeneratedBarResult');
+        const svgWrap = document.getElementById('skmGeneratedBarcodeSvgWrap');
+        const clean = String(rawCode || '').replace(/[^\x20-\x7E]/g, '').trim() || 'SKM-000001';
+        if (resultBox) resultBox.innerText = clean;
+        if (svgWrap) svgWrap.innerHTML = renderCode128SvgMarkup(clean, 72);
+    };
+
+    /* STREAMING_CHUNK:Implementing Generator Logic (Fixed double-dash)... */
     window.generateNewBarcode = function() {
         const prefixInput = document.getElementById('skmBarPrefix');
-        const resultBox = document.getElementById('skmGeneratedBarResult');
-        if(!prefixInput || !resultBox) return;
+        const customInp = document.getElementById('skmBarCustomCodeInp');
+        if (!prefixInput) return;
 
-        const prefix = prefixInput.value.trim() || 'SKM';
+        // កាត់សញ្ញា "-" ខាងចុងចោល កុំឱ្យចេញ SKM--588184
+        const rawPrefix = prefixInput.value.trim().replace(/-+$/, '');
         const randomNum = Math.floor(100000 + Math.random() * 900000);
-        resultBox.innerText = `${prefix}-${randomNum}`;
+        const finalCode = rawPrefix ? `${rawPrefix}-${randomNum}` : String(randomNum);
+
+        if (customInp) customInp.value = finalCode;
+        window.renderGeneratedBarcodeSvg(finalCode);
+    };
+
+    window.downloadGeneratedBarcodePNG = function() {
+        const code = (document.getElementById('skmGeneratedBarResult')?.innerText || '').trim() || 'SKM-000001';
+        const { str, bars, totalW } = buildCode128Data(code);
+        const scale = 4;
+        const barH = 150;
+        const padX = 28;
+        const padTop = 22;
+        const textH = 44;
+
+        const canvas = document.createElement('canvas');
+        canvas.width = totalW * scale + padX * 2;
+        canvas.height = padTop + barH + textH + 14;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.fillStyle = '#000000';
+        bars.forEach(b => {
+            ctx.fillRect(padX + b.x * scale, padTop, b.w * scale, barH);
+        });
+
+        ctx.font = 'bold 28px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(str, canvas.width / 2, padTop + barH + 10);
+
+        const a = document.createElement('a');
+        a.download = `Barcode_${str.replace(/[^a-zA-Z0-9_-]/g, '')}.png`;
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+        if (typeof window.showToast === 'function') window.showToast('🖼️ បានទាញយករូបបារកូដ PNG រួចរាល់!');
+    };
+
+    window.printGeneratedBarcode = function() {
+        const code = (document.getElementById('skmGeneratedBarResult')?.innerText || '').trim() || 'SKM-000001';
+        const svgHtml = renderCode128SvgMarkup(code, 70);
+        const w = window.open('', '_blank', 'width=380,height=320');
+        if (!w) return;
+        w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title></title><style>
+            @page { size: auto; margin: 0 !important; }
+            html, body { margin: 0; padding: 2mm; background: #ffffff; color: #000000; font-family: monospace; text-align: center; }
+            @media print { html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+            .bc-box { display: inline-block; width: 46mm; max-width: 100%; padding: 2mm; border: 1px solid #000; border-radius: 2px; background: #fff; box-sizing: border-box; }
+            .bc-txt { font-size: 12px; font-weight: 900; letter-spacing: 1px; margin-top: 3px; color: #000; }
+        </style></head><body>
+            <div class="bc-box">
+                ${svgHtml}
+                <div class="bc-txt">${escBar(code)}</div>
+            </div>
+        </body></html>`);
+        w.document.close();
+        w.focus();
+        setTimeout(() => { w.print(); w.close(); }, 300);
     };
 
     /* STREAMING_CHUNK:Implementing Copy to Clipboard... */
     window.copyGeneratedBarcode = function() {
-        const code = document.getElementById('skmGeneratedBarResult').innerText;
-        navigator.clipboard.writeText(code).then(() => {
-            if(typeof window.showToast === 'function') {
-                window.showToast('✅ បានចម្លងលេខកូដចូល Clipboard!');
-            } else {
-                alert('បានចម្លងលេខកូដ: ' + code);
-            }
-        });
+        const code = (document.getElementById('skmGeneratedBarResult')?.innerText || '').trim();
+        if (!code) return;
+        const done = () => {
+            if (typeof window.showToast === 'function') window.showToast('✅ បានចម្លងលេខកូដ ' + code + ' ចូល Clipboard!');
+            else alert('បានចម្លងលេខកូដ: ' + code);
+        };
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(code).then(done).catch(() => {
+                const ta = document.createElement('textarea');
+                ta.value = code; document.body.appendChild(ta); ta.select();
+                try { document.execCommand('copy'); } catch (_) {}
+                ta.remove(); done();
+            });
+        } else {
+            const ta = document.createElement('textarea');
+            ta.value = code; document.body.appendChild(ta); ta.select();
+            try { document.execCommand('copy'); } catch (_) {}
+            ta.remove(); done();
+        }
     };
 
     /* STREAMING_CHUNK:Registering Plugin... */
