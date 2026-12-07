@@ -1,22 +1,25 @@
 /**
  * ============================================================================
- * SKM INTEGRATE POS — PHARMACY PRICE & STOCK AUDIT PRO (v12.29)
+ * SKM INTEGRATE POS — PHARMACY PRICE, STOCK & INTERNET SPELL AUDIT PRO (v12.50)
  * File: pos_pharmacy_price_audit.js (Root Folder)
  *
  * STRICT DOUBLE LOCK (ZERO IMPACT ON OTHER BRANCHES):
- *   1) Branch MUST be "SAMPOVPICH"
+ *   1) Branch MUST be "SAMPOVPICH" (or ERP `erpFeatures.priceAudit === true`)
  *   2) Admin Settings -> Tab 9 -> 9.4 `proFeatures.pharmacyPriceAudit === true` (Default OFF)
  *
- * Detects 5 Pharmacy Stock & Pricing Issue Categories:
+ * Detects 6 Pharmacy Stock, Pricing & Spelling Issue Categories:
  *   [1] 🔴 តម្លៃលក់ទាបជាងតម្លៃដើម (Selling Below Cost + Estimated Loss)
  *   [2] 🔴 តម្លៃលក់ស្មើ $0 (Zero Selling Price + Revenue Risk)
  *   [3] 🟡 តម្លៃដើមស្មើ $0 (Missing Cost Price)
  *   [4] 🟠 ចំណេញ 0% ឬច្រឡំក្បៀស/ខ្នាត (0% Margin or >= Nx High Margin Typo)
  *   [5] 🟣 ទិន្នន័យស្ទួន និងខ្វះខាត (Duplicate Names, Missing Expiry, Zero Riel [Default OFF])
+ *   [6] 🌐 អក្សរខុស / ឈ្មោះគ្មានលើ Internet (Online RxNav + Wikipedia + Local Typo Check)
  *
- * Includes Smart "Ignore / Keep As-Is" (🙈 ទុកបែបនេះ):
- *   - Fingerprint-based whitelist (re-alerts only if price/cost later changes to a new error!)
- *   - Individual Rule ON/OFF switches + Inline Quick Fix + Soft Save Warning (non-blocking)
+ * Smart User Authority ("✅ ទទួលថាត្រូវ" / "🙈 ទុកបែបនេះ"):
+ *   - Fingerprint-based whitelist synced to LocalStorage + Cloud
+ *   - Once user accepts a flagged name/price as correct, future re-scans ALWAYS follow the user
+ *   - Automatically re-alerts ONLY if the product name/price is later edited to a new error
+ *   - Full Re-scan button (🔄 ស្កេនឡើងវិញ) + Inline Name/Price/Expiry Quick Fix
  * ============================================================================
  */
 (function () {
@@ -59,13 +62,18 @@
             duplicate_name: true,
             missing_expiry: true,
             zero_riel: false,        // Default OFF (most shops convert USD->KHR automatically)
+            web_spell: true,         // Online drug/product name & spelling verification
             softSaveWarning: true    // Soft non-blocking confirmation when saving risky price
         },
-        ignored: {} // key: `${prodId}__${rule}` -> { fp, name, rule, ts }
+        ignored: {} // key: `${prodId}__${rule}` -> { fp, name, rule, acceptedByUser, ts }
     };
 
     function getCfgKey() {
         return `ks2_${getBranch()}_pharmacy_price_audit_cfg`;
+    }
+
+    function getWebSpellCacheKey() {
+        return `ks2_${getBranch()}_pharmacy_web_spell_cache_v1`;
     }
 
     function loadAuditCfg() {
@@ -93,6 +101,32 @@
         }
     }
 
+    const WEB_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 days cache per unique term
+    function loadWebSpellCache() {
+        try {
+            const raw = localStorage.getItem(getWebSpellCacheKey());
+            const parsed = raw ? JSON.parse(raw) : {};
+            return (parsed && typeof parsed === 'object') ? parsed : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function saveWebSpellCache(cache) {
+        try {
+            const keys = Object.keys(cache || {});
+            // Keep cache compact (max 2500 unique terms)
+            if (keys.length > 2500) {
+                keys.sort((a, b) => (cache[b]?.ts || 0) - (cache[a]?.ts || 0));
+                const trimmed = {};
+                keys.slice(0, 2000).forEach(k => { trimmed[k] = cache[k]; });
+                localStorage.setItem(getWebSpellCacheKey(), JSON.stringify(trimmed));
+                return;
+            }
+            localStorage.setItem(getWebSpellCacheKey(), JSON.stringify(cache));
+        } catch (_) {}
+    }
+
     function normName(s) {
         return String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
     }
@@ -109,6 +143,7 @@
         if (rule === 'duplicate_name') return `${nm}`;
         if (rule === 'missing_expiry') return `${exp}`;
         if (rule === 'zero_riel') return `${r}|${pr}`;
+        if (rule === 'web_spell') return `${nm}`;
         return `${c}|${pr}|${r}|${exp}|${nm}`;
     }
 
@@ -117,7 +152,6 @@
         return Boolean(entry && entry.fp === fp);
     }
 
-    // Build smart decimal typo suggestion (e.g. $24.50 vs cost $2.38 -> suggests $2.45; cost $1.14 vs price $12 -> suggests cost $11.40)
     function buildDecimalSuggestion(cost, price) {
         const hints = [];
         if (cost > 0 && price > 0) {
@@ -134,10 +168,308 @@
     }
 
     // =========================================================================
+    // SMART DRUG / PRODUCT NAME EXTRACTOR + LEVENSHTEIN TYPO ENGINE
+    // =========================================================================
+    const STOP_TOKENS = new Set([
+        'mg', 'mcg', 'ug', 'g', 'gr', 'kg', 'ml', 'l', 'cc', 'iu', 'ui',
+        'tab', 'tabs', 'tablet', 'tablets', 'cap', 'caps', 'capsule', 'capsules',
+        'amp', 'vial', 'box', 'sachet', 'strip', 'pack', 'pcs', 'pc', 'bottle', 'btl',
+        'syrup', 'syr', 'susp', 'cream', 'creme', 'gel', 'oint', 'ointment', 'drop', 'drops',
+        'spray', 'inj', 'injection', 'powder', 'sol', 'solution', 'lotion', 'patch',
+        'fran', 'france', 'thai', 'china', 'viet', 'vn', 'kh', 'usa', 'uk', 'ger', 'germany',
+        'india', 'korea', 'japan', 'sp', 'sr', 'xr', 'er', 'cr', 'ds', 'forte', 'fort', 'plus', 'extra', 'junior', 'kids', 'baby',
+        'ចិន', 'បារាំង', 'ថៃ', 'វៀតណាម', 'ខ្មែរ', 'ឥណ្ឌា', 'កូរ៉េ', 'ជប៉ុន', 'អាមេរិក',
+        'ប្រអប់', 'បន្ទះ', 'គ្រាប់', 'ដប', 'កំប៉ុង', 'កញ្ចប់', 'សន្លឹក', 'ដើម', 'គូ', 'តូច', 'ធំ'
+    ]);
+
+    function levenshtein(a, b) {
+        const s = String(a || '').toLowerCase();
+        const t = String(b || '').toLowerCase();
+        if (s === t) return 0;
+        const m = s.length, n = t.length;
+        if (!m) return n;
+        if (!n) return m;
+        if (Math.abs(m - n) > 3) return Math.abs(m - n);
+        let prev = new Array(n + 1);
+        let curr = new Array(n + 1);
+        for (let j = 0; j <= n; j++) prev[j] = j;
+        for (let i = 1; i <= m; i++) {
+            curr[0] = i;
+            for (let j = 1; j <= n; j++) {
+                const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+                curr[j] = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+            }
+            const tmp = prev; prev = curr; curr = tmp;
+        }
+        return prev[n];
+    }
+
+    function extractSearchInfo(rawName) {
+        let s = String(rawName || '').trim();
+        if (!s) return { term: '', primary: '', lang: 'en', key: '', rawTokens: [] };
+
+        // Separate Khmer script from Latin/digits & separate glued Latin+Numbers (e.g. Amlocor10mg -> Amlocor 10mg)
+        let spaced = s
+            .replace(/([a-zA-Z])([\u1780-\u17FF])/g, '$1 $2')
+            .replace(/([\u1780-\u17FF])([a-zA-Z])/g, '$1 $2')
+            .replace(/([a-zA-Z]{3,})(\d)/g, '$1 $2')
+            .replace(/(\d)([a-zA-Z]{3,})/g, '$1 $2')
+            .replace(/[()\[\]{}_,;:+*#@!?\\|]/g, ' ')
+            .replace(/[-/]+/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        const rawTokens = spaced.split(' ').filter(Boolean);
+        const latinTokens = [];
+        const khmerTokens = [];
+
+        rawTokens.forEach(tok => {
+            // Skip pure numbers or dosages like 500mg, 10ml, 2.5, 1/100
+            if (/^\d+([.,]\d+)?(mg|mcg|ug|g|kg|ml|l|cc|iu|ui|%|s)?$/i.test(tok)) return;
+            if (/^[\u1780-\u17FF]+$/.test(tok)) {
+                if (!STOP_TOKENS.has(tok) && tok.length >= 2) khmerTokens.push(tok);
+                return;
+            }
+            if (/^[a-zA-Z][a-zA-Z0-9']*$/.test(tok)) {
+                const low = tok.toLowerCase();
+                // Allow vitamin codes like B1, B6, B12, D3, C as secondary tokens if we already have or follow a word
+                if (/^[a-z]\d{1,2}$/i.test(tok)) {
+                    latinTokens.push(tok);
+                    return;
+                }
+                if (tok.length >= 2) latinTokens.push(tok);
+            }
+        });
+
+        // Filter out trailing dosage/country stop tokens while keeping the main brand/drug words
+        const meaningfulLatin = latinTokens.filter(t => !STOP_TOKENS.has(t.toLowerCase()) && t.length >= 3);
+        if (meaningfulLatin.length > 0) {
+            const primary = meaningfulLatin[0];
+            // Build search phrase (up to 3 words, keeping short connectors like "B1" if next to primary)
+            const phraseParts = [];
+            for (let i = 0; i < latinTokens.length && phraseParts.length < 3; i++) {
+                const t = latinTokens[i];
+                const low = t.toLowerCase();
+                if (phraseParts.length > 0 && STOP_TOKENS.has(low) && !['plus', 'gel', 'cream', 'syrup', 'flu', 'skin'].includes(low)) continue;
+                phraseParts.push(t);
+            }
+            const term = (phraseParts.join(' ') || primary).trim();
+            return {
+                term,
+                primary,
+                lang: 'en',
+                key: `en:${term.toLowerCase()}`,
+                rawTokens: latinTokens
+            };
+        }
+
+        if (khmerTokens.length > 0) {
+            const term = khmerTokens.slice(0, 3).join(' ').trim();
+            return {
+                term,
+                primary: khmerTokens[0],
+                lang: 'km',
+                key: `km:${term}`,
+                rawTokens: khmerTokens
+            };
+        }
+
+        return { term: s, primary: s, lang: 'en', key: `raw:${normName(s)}`, rawTokens };
+    }
+
+    // Build local typo suggestions within the store's own inventory (works 100% offline!)
+    function buildLocalInventoryTypoMap(inv) {
+        const primaryFreq = new Map();
+        const primaryOriginal = new Map();
+        (inv || []).forEach(p => {
+            if (!p || !p.name) return;
+            const info = extractSearchInfo(p.name);
+            if (info.lang !== 'en' || !info.primary || info.primary.length < 5) return;
+            const k = info.primary.toLowerCase();
+            primaryFreq.set(k, (primaryFreq.get(k) || 0) + 1);
+            if (!primaryOriginal.has(k)) primaryOriginal.set(k, info.primary);
+        });
+
+        const frequentWords = [];
+        primaryFreq.forEach((cnt, word) => {
+            if (cnt >= 2) frequentWords.push(word);
+        });
+
+        const localTypos = new Map(); // lowWord -> suggestedCorrectWord
+        primaryFreq.forEach((cnt, word) => {
+            if (cnt !== 1 || word.length < 5) return;
+            let best = null;
+            for (let i = 0; i < frequentWords.length; i++) {
+                const cand = frequentWords[i];
+                if (cand === word || Math.abs(cand.length - word.length) > 1) continue;
+                if (cand[0] !== word[0]) continue;
+                if (levenshtein(word, cand) === 1) {
+                    best = primaryOriginal.get(cand);
+                    break;
+                }
+            }
+            if (best) localTypos.set(word, best);
+        });
+        return localTypos;
+    }
+
+    // =========================================================================
+    // ONLINE INTERNET SPELL & EXISTENCE VERIFIER (RxNorm + Wikipedia — 0 API Key)
+    // =========================================================================
+    let webScanRunning = false;
+    let webScanAbort = false;
+    let webScanProgress = { done: 0, total: 0, flagged: 0, currentTerm: '' };
+
+    async function fetchJsonWithTimeout(url, ms = 6500) {
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), ms) : null;
+        try {
+            const resp = await fetch(url, {
+                method: 'GET',
+                mode: 'cors',
+                credentials: 'omit',
+                signal: ctrl ? ctrl.signal : undefined
+            });
+            if (!resp.ok) return null;
+            return await resp.json();
+        } catch (_) {
+            return null;
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+    }
+
+    function termMatchesTitleOrSnippet(term, primary, results) {
+        if (!Array.isArray(results) || results.length === 0) return false;
+        const lowTerm = String(term || '').toLowerCase().trim();
+        const lowPri = String(primary || '').toLowerCase().trim();
+        for (let i = 0; i < results.length; i++) {
+            const title = String(results[i]?.title || '').toLowerCase();
+            const snippet = String(results[i]?.snippet || '').replace(/<[^>]+>/g, '').toLowerCase();
+            if (title === lowTerm || title === lowPri) return true;
+            if (lowPri.length >= 4 && (title.includes(lowPri) || snippet.includes(lowPri))) return true;
+            // Check each word of title for exact or distance-0 match
+            const titleWords = title.split(/[^a-z0-9\u1780-\u17FF]+/).filter(Boolean);
+            if (lowPri.length >= 4 && titleWords.some(w => w === lowPri || (w.length >= 5 && w.startsWith(lowPri)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    async function verifyTermOnInternet(info) {
+        const term = info.term;
+        const primary = info.primary;
+        if (!term || term.length < 3) {
+            return { status: 'verified', source: 'short', ts: Date.now() };
+        }
+
+        // 1. If Latin term, check NIH ClinicalTables RxTerms (Official Pharmacy Drug DB)
+        if (info.lang === 'en' && primary.length >= 4) {
+            const rxData = await fetchJsonWithTimeout(
+                `https://clinicaltables.nlm.nih.gov/api/rxterms/v3/search?terms=${encodeURIComponent(primary)}&maxList=3`,
+                5000
+            );
+            if (Array.isArray(rxData) && Number(rxData[0]) > 0 && Array.isArray(rxData[1]) && rxData[1].length > 0) {
+                const topMatch = String(rxData[1][0] || '').toLowerCase();
+                if (topMatch.includes(primary.toLowerCase())) {
+                    return { status: 'verified', source: 'RxNorm', matched: rxData[1][0], ts: Date.now() };
+                }
+            }
+        }
+
+        // 2. Check Wikipedia Search API (Global Brands, Asian/EU Pharmacy Brands, & "Did you mean" Suggestion)
+        const wikiHost = info.lang === 'km' ? 'km.wikipedia.org' : 'en.wikipedia.org';
+        const wikiUrl = `https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(term)}&srinfo=suggestion|totalhits&srlimit=3&format=json&origin=*`;
+        const wData = await fetchJsonWithTimeout(wikiUrl, 6000);
+
+        if (!wData || !wData.query) {
+            // Network/API failed — do NOT falsely mark as non-existent
+            return { status: 'error', source: 'network', ts: Date.now() };
+        }
+
+        const hits = Number(wData.query.searchinfo?.totalhits) || 0;
+        const wikiSuggestion = String(wData.query.searchinfo?.suggestion || '').trim();
+        const results = Array.isArray(wData.query.search) ? wData.query.search : [];
+
+        // If Wikipedia gave a direct spelling suggestion & current spelling doesn't cleanly match top results
+        if (wikiSuggestion && wikiSuggestion.toLowerCase() !== term.toLowerCase() && !termMatchesTitleOrSnippet(term, primary, results)) {
+            return {
+                status: 'typo',
+                source: 'Wikipedia',
+                suggestion: wikiSuggestion,
+                term,
+                primary,
+                ts: Date.now()
+            };
+        }
+
+        if (hits > 0 && termMatchesTitleOrSnippet(term, primary, results)) {
+            return { status: 'verified', source: 'Wikipedia', matched: results[0]?.title || term, ts: Date.now() };
+        }
+
+        // 3. Fallback: if multi-word term missed (e.g. "Posen crem" or "Cemol 500"), test primary word alone + CamelCase split
+        const camelSplit = primary.replace(/([a-z])([A-Z])/g, '$1 $2');
+        const altQuery = (term.toLowerCase() !== primary.toLowerCase())
+            ? primary
+            : (camelSplit !== primary ? camelSplit : '');
+
+        if (altQuery && altQuery.length >= 4) {
+            const wAlt = await fetchJsonWithTimeout(
+                `https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(altQuery)}&srinfo=suggestion|totalhits&srlimit=3&format=json&origin=*`,
+                5500
+            );
+            if (wAlt && wAlt.query) {
+                const altHits = Number(wAlt.query.searchinfo?.totalhits) || 0;
+                const altSug = String(wAlt.query.searchinfo?.suggestion || '').trim();
+                const altRes = Array.isArray(wAlt.query.search) ? wAlt.query.search : [];
+
+                if (altHits > 0 && termMatchesTitleOrSnippet(altQuery, altQuery.split(' ')[0], altRes)) {
+                    // Primary brand exists, check if the second word had a typo (e.g. "Posen crem" -> suggestion)
+                    if (wikiSuggestion && wikiSuggestion.toLowerCase() !== term.toLowerCase()) {
+                        return { status: 'typo', source: 'Wikipedia', suggestion: wikiSuggestion, term, primary, ts: Date.now() };
+                    }
+                    return { status: 'verified', source: 'Wikipedia', matched: altRes[0]?.title || altQuery, ts: Date.now() };
+                }
+                if (altSug && altSug.toLowerCase() !== altQuery.toLowerCase()) {
+                    return { status: 'typo', source: 'Wikipedia', suggestion: altSug, term, primary, ts: Date.now() };
+                }
+            }
+        }
+
+        // 4. Fallback for Latin pharmaceutical terms: RxNav Spelling Suggestions API
+        if (info.lang === 'en' && primary.length >= 4) {
+            const rxSugData = await fetchJsonWithTimeout(
+                `https://rxnav.nlm.nih.gov/REST/spellingsuggestions.json?name=${encodeURIComponent(primary)}`,
+                5000
+            );
+            const sugs = rxSugData?.suggestionGroup?.suggestionList?.suggestion;
+            if (Array.isArray(sugs) && sugs.length > 0) {
+                const topSug = String(sugs[0]).trim();
+                if (topSug.toLowerCase() === primary.toLowerCase()) {
+                    return { status: 'verified', source: 'RxNav', matched: topSug, ts: Date.now() };
+                }
+                return { status: 'typo', source: 'RxNav', suggestion: topSug, term, primary, ts: Date.now() };
+            }
+        }
+
+        // Not found anywhere on RxNorm / Wikipedia
+        return {
+            status: 'not_found',
+            source: 'Internet',
+            suggestion: wikiSuggestion || '',
+            term,
+            primary,
+            ts: Date.now()
+        };
+    }
+
+    // =========================================================================
     // CORE AUDIT SCANNER (Runs in <10ms locally, 0 Supabase Egress)
     // =========================================================================
     function runPharmacyStockAudit(customInventory) {
         const cfg = loadAuditCfg();
+        const webCache = loadWebSpellCache();
         const inv = Array.isArray(customInventory) ? customInventory : (window.inventory || []);
         const rules = cfg.rules;
         const highMult = cfg.highMult || 5;
@@ -149,7 +481,8 @@
             margin_anomaly: [],
             duplicate_name: [],
             missing_expiry: [],
-            zero_riel: []
+            zero_riel: [],
+            web_spell: []
         };
         const ignoredItems = [];
         let totalEstLoss = 0;
@@ -165,13 +498,17 @@
             nameMap.get(k).push(p);
         });
 
+        const localTypoMap = rules.web_spell ? buildLocalInventoryTypoMap(inv) : new Map();
+
         const pushOrIgnore = (rule, p, meta) => {
             const fp = makeFingerprint(p, rule);
+            const ignoredEntry = cfg.ignored && cfg.ignored[`${p.id}__${rule}`];
             const itemObj = {
                 key: `${p.id}__${rule}`,
                 rule,
                 fp,
                 prod: p,
+                acceptedByUser: Boolean(ignoredEntry && ignoredEntry.acceptedByUser),
                 ...meta
             };
             if (isIgnoredIssue(cfg, p.id, rule, fp)) {
@@ -284,9 +621,44 @@
                     estImpact: 0
                 });
             }
+
+            // 6. Online Internet Name / Typo Check (Cached Internet Results + Local Store Typo Check)
+            if (rules.web_spell) {
+                const info = extractSearchInfo(p.name);
+                const cached = info.key ? webCache[info.key] : null;
+                const cacheFresh = cached && (Date.now() - (cached.ts || 0) < WEB_CACHE_TTL_MS);
+                const localSug = (info.lang === 'en' && info.primary) ? localTypoMap.get(info.primary.toLowerCase()) : '';
+
+                if (cacheFresh && (cached.status === 'typo' || cached.status === 'not_found')) {
+                    const isTypo = cached.status === 'typo' && cached.suggestion;
+                    const sugWord = cached.suggestion || localSug || '';
+                    pushOrIgnore('web_spell', p, {
+                        severity: isTypo ? 'medium' : 'critical',
+                        label: isTypo ? '🌐 អាចសរសេរខុសអក្សរ' : '🌐 គ្មានឈ្មោះលើ Internet',
+                        detail: isTypo
+                            ? `ពាក្យស្កេន៖ "${info.term}" • ស្នើកែជា៖ "${sugWord}" (ប្រភព៖ ${cached.source || 'Internet'})`
+                            : `ពាក្យស្កេន៖ "${info.term}" — រកមិនឃើញក្នុងបញ្ជីឱសថ ឬលើ Internet ទេ`,
+                        hint: 'បើឈ្មោះនេះត្រឹមត្រូវតាមប្រអប់ថ្នាំជាក់ស្តែង សូមចុច «✅ ទទួលថាត្រូវ» (ប្រព័ន្ធនឹងតាមអ្នក លែងចាប់ទៀត)',
+                        suggestion: sugWord,
+                        searchTerm: info.term,
+                        primaryTerm: info.primary,
+                        estImpact: 0
+                    });
+                } else if (!cacheFresh && localSug) {
+                    pushOrIgnore('web_spell', p, {
+                        severity: 'medium',
+                        label: '🔤 សង្ស័យខុសអក្សរ (ក្នុងស្តុក)',
+                        detail: `ពាក្យ "${info.primary}" ស្រដៀងនឹង "${localSug}" ដែលមានច្រើនក្នុងស្តុក`,
+                        hint: 'អាចចុច «✨ កែឈ្មោះ» ឬចុច «✅ ទទួលថាត្រូវ» បើឈ្មោះនេះពិតជាត្រឹមត្រូវ',
+                        suggestion: localSug,
+                        searchTerm: info.term,
+                        primaryTerm: info.primary,
+                        estImpact: 0
+                    });
+                }
+            }
         });
 
-        // Core critical/pricing badge count (excludes noisy missing_expiry & zero_riel so real price errors stand out!)
         const coreIssues = [
             ...issues.loss,
             ...issues.zero_price,
@@ -302,6 +674,7 @@
             ignoredItems,
             totalItems: inv.filter(p => p && p.name).length,
             coreCount: coreIssues.length,
+            webSpellCount: issues.web_spell.length,
             totalEstLoss,
             totalZeroPriceRisk
         };
@@ -317,10 +690,10 @@
         st.textContent = `
             .skm-pa-bg { display:none; position:fixed; inset:0; z-index:100040; background:rgba(2,6,23,0.82); justify-content:center; align-items:center; padding:12px; font-family:'Kantumruy Pro','Battambang','Nunito',sans-serif; }
             .skm-pa-bg.open { display:flex; }
-            .skm-pa-box { background:var(--bg-card,#0f172a); color:var(--text-main,#f8fafc); width:100%; max-width:980px; max-height:92vh; border-radius:18px; border:1px solid var(--border,rgba(148,163,184,0.28)); box-shadow:0 24px 60px rgba(0,0,0,0.55); display:flex; flex-direction:column; overflow:hidden; }
+            .skm-pa-box { background:var(--bg-card,#0f172a); color:var(--text-main,#f8fafc); width:100%; max-width:1020px; max-height:92vh; border-radius:18px; border:1px solid var(--border,rgba(148,163,184,0.28)); box-shadow:0 24px 60px rgba(0,0,0,0.55); display:flex; flex-direction:column; overflow:hidden; }
             .skm-pa-head { padding:13px 16px; display:flex; justify-content:space-between; align-items:center; gap:8px; border-bottom:1px solid var(--border); background:rgba(16,185,129,0.1); flex-wrap:wrap; }
             .skm-pa-body { padding:13px 16px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:11px; }
-            .skm-pa-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:8px; }
+            .skm-pa-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; }
             .skm-pa-kpi { padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:rgba(15,23,42,0.06); }
             .skm-pa-tabs { display:flex; gap:6px; flex-wrap:wrap; }
             .skm-pa-tab { padding:6px 11px; border-radius:999px; border:1px solid var(--border); background:transparent; color:var(--text-main); font-size:12px; font-weight:800; cursor:pointer; transition:0.15s; }
@@ -329,6 +702,7 @@
             .skm-pa-row { padding:10px 12px; border-radius:12px; border:1px solid var(--border); background:rgba(15,23,42,0.04); display:flex; flex-direction:column; gap:7px; }
             .skm-pa-row.dup-pair-a { border-left:4px solid #8b5cf6; }
             .skm-pa-row.dup-pair-b { border-left:4px solid #06b6d4; }
+            .skm-pa-row.web-spell-row { border-left:4px solid #0ea5e9; }
             .skm-pa-group-hdr { padding:5px 10px; border-radius:8px; background:rgba(139,92,246,0.12); border:1px dashed rgba(139,92,246,0.45); font-size:11.5px; font-weight:900; color:#a78bfa; display:flex; justify-content:space-between; align-items:center; margin-top:4px; }
             :root.light-theme .skm-pa-group-hdr { color:#6d28d9; background:rgba(139,92,246,0.08); }
             .skm-pa-idx { display:inline-flex; align-items:center; justify-content:center; min-width:24px; height:20px; padding:0 6px; border-radius:6px; background:rgba(148,163,184,0.18); color:var(--text-muted); font-size:10.5px; font-weight:900; font-family:monospace; }
@@ -340,9 +714,13 @@
             .skm-pa-badge.info { background:rgba(56,189,248,0.16); color:#38bdf8; border:1px solid rgba(56,189,248,0.35); }
             .skm-pa-inline-edit { display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding-top:6px; border-top:1px dashed var(--border); }
             .skm-pa-inline-edit input { width:92px; height:32px; padding:3px 7px; font-size:12.5px; font-weight:800; border-radius:7px; border:1px solid var(--border); background:var(--bg-dark,#0f172a); color:var(--text-main,#f8fafc); text-align:center; }
+            .skm-pa-inline-edit input.skm-pa-name-inp { width:210px; text-align:left; }
             .skm-pa-inline-edit input[type="date"] { width:140px; }
             .skm-pa-rules { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:7px; padding:11px; border-radius:12px; border:1px dashed var(--primary,#10b981); background:rgba(16,185,129,0.06); }
             .skm-pa-rules label { display:flex; align-items:center; gap:7px; font-size:12px; font-weight:700; cursor:pointer; }
+            .skm-pa-web-bar { padding:10px 12px; border-radius:12px; border:1px dashed #38bdf8; background:rgba(14,165,233,0.08); display:flex; flex-direction:column; gap:7px; }
+            .skm-pa-progress-track { width:100%; height:8px; border-radius:999px; background:rgba(148,163,184,0.22); overflow:hidden; }
+            .skm-pa-progress-fill { height:100%; background:linear-gradient(90deg,#0ea5e9,#10b981); transition:width 0.2s ease; }
             :root.light-theme .skm-pa-box { background:#ffffff; color:#0f172a; }
             :root.light-theme .skm-pa-inline-edit input { background:#ffffff; color:#0f172a; border-color:#cbd5e1; }
             :root.light-theme .skm-pa-kpi, :root.light-theme .skm-pa-row { background:#f8fafc; }
@@ -392,10 +770,12 @@
                 <div class="skm-pa-box">
                     <div class="skm-pa-head">
                         <div>
-                            <strong style="font-size:16px; color:#10b981;">🩺 ត្រួតពិនិត្យតម្លៃ &amp; ស្តុកឆ្លាតវៃ (${esc(getBranch())} Smart Audit)</strong>
-                            <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">ចាប់រកតម្លៃលក់ខាត, លក់ $0, ដើម $0, ច្រឡំក្បៀស, ឈ្មោះស្ទួន &amp; ថ្ងៃផុតកំណត់ — អាចចុច «🙈 ទុកបែបនេះ» បើចង់រក្សាទុក</div>
+                            <strong style="font-size:16px; color:#10b981;">🩺 ត្រួតពិនិត្យតម្លៃ, ស្តុក &amp; អក្សរឆ្លាតវៃ (${esc(getBranch())} Smart Audit)</strong>
+                            <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">ចាប់រកតម្លៃលក់ខាត, លក់ $0, ដើម $0, ច្រឡំក្បៀស, ឈ្មោះស្ទួន &amp; ឈ្មោះខុសអក្សរលើ Internet — ចុច «✅ ទទួលថាត្រូវ» បើចង់តាមអ្នក</div>
                         </div>
-                        <div style="display:flex; gap:6px; align-items:center;">
+                        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                            <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px; border-color:#10b981; color:#10b981;" onclick="window.rescanPhAuditAll(false)" title="ទាញទិន្នន័យចុងក្រោយ និងស្កេនឡើងវិញ">🔄 ស្កេនឡើងវិញ</button>
+                            <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px; border-color:#0ea5e9; color:#0ea5e9;" onclick="window.startPhAuditInternetSpellScan(false)" title="ស្កេនឈ្មោះថ្នាំទាំងអស់ផ្ទៀងផ្ទាត់លើ Internet (RxNorm + Wikipedia)">🌐 ស្កេនលើ Internet</button>
                             <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="window.togglePhAuditRulesPanel()">⚙️ កំណត់ច្បាប់</button>
                             <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="window.exportPhAuditCsv()">📥 CSV</button>
                             <button type="button" class="btn btn-outline" style="padding:4px 10px; border:none; font-size:18px;" onclick="document.getElementById('skmPhAuditModal').classList.remove('open')">✕</button>
@@ -407,6 +787,121 @@
         }
         m.classList.add('open');
         window.renderPhAuditModal();
+    };
+
+    // 🔄 Re-scan All (syncs fresh inventory if online, then re-runs full audit)
+    window.rescanPhAuditAll = async function (alsoClearWebCache = false) {
+        if (alsoClearWebCache) {
+            try { localStorage.removeItem(getWebSpellCacheKey()); } catch (_) {}
+        }
+        toast('🔄 កំពុងស្កេនផ្ទៀងផ្ទាត់ស្តុកឡើងវិញ...');
+        if (typeof window.manualCloudSync === 'function' && navigator.onLine) {
+            try { await window.manualCloudSync(true); } catch (_) {}
+        }
+        auditDisplayLimit = 60;
+        window.renderPhAuditModal();
+        syncAuditButton();
+        const res = runPharmacyStockAudit();
+        toast(`✅ ស្កេនរួចរាល់ (${res.totalItems} មុខ) — រកឃើញបញ្ហាតម្លៃ/ស្ទួន ${res.coreCount} មុខ • អក្សរ/Internet ${res.webSpellCount} មុខ`);
+    };
+
+    // 🌐 On-demand Internet Spell & Existence Scanner
+    window.stopPhAuditInternetSpellScan = function () {
+        webScanAbort = true;
+        toast('⏹️ កំពុងបញ្ឈប់ការស្កេនលើ Internet...');
+    };
+
+    window.startPhAuditInternetSpellScan = async function (forceRefresh = false) {
+        if (!navigator.onLine) {
+            return toast('⚠️ គ្មានអ៊ីនធឺណិតទេ! សូមភ្ជាប់អ៊ីនធឺណិតសិន ដើម្បីស្កេនឈ្មោះលើ Internet។', true);
+        }
+        if (webScanRunning) {
+            return toast('⏳ កំពុងស្កេនឈ្មោះលើ Internet រួចហើយ...');
+        }
+
+        const cfg = loadAuditCfg();
+        if (!cfg.rules.web_spell) {
+            cfg.rules.web_spell = true;
+            saveAuditCfg(cfg, false);
+        }
+
+        const inv = Array.isArray(window.inventory) ? window.inventory : [];
+        const webCache = forceRefresh ? {} : loadWebSpellCache();
+        if (forceRefresh) saveWebSpellCache({});
+
+        // Deduplicate unique terms and SKIP items already accepted/confirmed by the user!
+        const uniqueTasks = new Map(); // info.key -> info
+        inv.forEach(p => {
+            if (!p || !p.name) return;
+            const fp = makeFingerprint(p, 'web_spell');
+            if (isIgnoredIssue(cfg, p.id, 'web_spell', fp)) return; // Respect user's accepted items!
+            const info = extractSearchInfo(p.name);
+            if (!info.key || info.term.length < 3) return;
+            const cached = webCache[info.key];
+            if (!forceRefresh && cached && cached.status !== 'error' && (Date.now() - (cached.ts || 0) < WEB_CACHE_TTL_MS)) {
+                return;
+            }
+            if (!uniqueTasks.has(info.key)) uniqueTasks.set(info.key, info);
+        });
+
+        activeAuditTab = 'web_spell';
+        const taskList = Array.from(uniqueTasks.values());
+        if (taskList.length === 0) {
+            window.renderPhAuditModal();
+            syncAuditButton();
+            const res = runPharmacyStockAudit();
+            toast(`✅ បានប្រើលទ្ធផលស្កេន Internet រួចរាល់ (រកឃើញ ${res.webSpellCount} មុខ) — ចុច «🔄 ស្កេន Internet ម្តងទៀត» បើចង់ឆែកថ្មីទាំងអស់`);
+            return;
+        }
+
+        webScanRunning = true;
+        webScanAbort = false;
+        webScanProgress = { done: 0, total: taskList.length, flagged: 0, currentTerm: '' };
+        window.renderPhAuditModal();
+
+        let cursor = 0;
+        const CONCURRENCY = 4;
+        let lastRenderTs = 0;
+
+        const worker = async () => {
+            while (!webScanAbort) {
+                const idx = cursor++;
+                if (idx >= taskList.length) break;
+                const info = taskList[idx];
+                webScanProgress.currentTerm = info.term;
+                const verdict = await verifyTermOnInternet(info);
+                if (verdict && verdict.status !== 'error') {
+                    webCache[info.key] = verdict;
+                    if (verdict.status === 'typo' || verdict.status === 'not_found') {
+                        webScanProgress.flagged++;
+                    }
+                }
+                webScanProgress.done++;
+                const now = Date.now();
+                if (webScanProgress.done % 8 === 0 || now - lastRenderTs > 450) {
+                    lastRenderTs = now;
+                    saveWebSpellCache(webCache);
+                    window.renderPhAuditModal();
+                }
+            }
+        };
+
+        try {
+            const workers = [];
+            for (let i = 0; i < Math.min(CONCURRENCY, taskList.length); i++) workers.push(worker());
+            await Promise.all(workers);
+        } finally {
+            saveWebSpellCache(webCache);
+            webScanRunning = false;
+            const wasAborted = webScanAbort;
+            webScanAbort = false;
+            window.renderPhAuditModal();
+            syncAuditButton();
+            const res = runPharmacyStockAudit();
+            toast(wasAborted
+                ? `⏹️ បានបញ្ឈប់ការស្កេន (${webScanProgress.done}/${webScanProgress.total}) — រកឃើញ ${res.webSpellCount} មុខ`
+                : `🌐 ស្កេនឈ្មោះលើ Internet ចប់ ១០០%! រកឃើញអក្សរខុស/មិនធ្លាប់មាន ${res.webSpellCount} មុខ`);
+        }
     };
 
     window.togglePhAuditRulesPanel = function () {
@@ -436,11 +931,21 @@
         syncAuditButton();
     };
 
-    window.ignorePhAuditItem = function (prodId, rule, fp, prodName) {
+    window.ignorePhAuditItem = function (prodId, rule, fp, prodName, isUserAccept = false) {
         const cfg = loadAuditCfg();
-        cfg.ignored[`${prodId}__${rule}`] = { fp, name: prodName || '', rule, ts: Date.now() };
+        cfg.ignored[`${prodId}__${rule}`] = {
+            fp,
+            name: prodName || '',
+            rule,
+            acceptedByUser: Boolean(isUserAccept || rule === 'web_spell'),
+            ts: Date.now()
+        };
         saveAuditCfg(cfg, true);
-        toast(`🙈 បានរំលង "${prodName}" (បើថ្ងៃក្រោយមានកែតម្លៃខុសថ្មី វានឹងដាស់តឿនវិញអូតូ)`);
+        if (isUserAccept || rule === 'web_spell') {
+            toast(`✅ បានទទួលថា "${prodName}" ត្រឹមត្រូវតាមអ្នក! (ស្កេនលើកក្រោយនឹងលែងចាប់ឈ្មោះនេះទៀត)`);
+        } else {
+            toast(`🙈 បានរំលង "${prodName}" (បើថ្ងៃក្រោយមានកែតម្លៃខុសថ្មី វានឹងដាស់តឿនវិញអូតូ)`);
+        }
         window.renderPhAuditModal();
         syncAuditButton();
     };
@@ -450,11 +955,20 @@
         const list = getListForActiveTab(res);
         if (!list.length) return;
         const cfg = loadAuditCfg();
+        const isWebTab = activeAuditTab === 'web_spell';
         list.forEach(it => {
-            cfg.ignored[`${it.prod.id}__${it.rule}`] = { fp: it.fp, name: it.prod.name || '', rule: it.rule, ts: Date.now() };
+            cfg.ignored[`${it.prod.id}__${it.rule}`] = {
+                fp: it.fp,
+                name: it.prod.name || '',
+                rule: it.rule,
+                acceptedByUser: isWebTab || it.rule === 'web_spell',
+                ts: Date.now()
+            };
         });
         saveAuditCfg(cfg, true);
-        toast(`🙈 បានរំលងទាំង ${list.length} មុខក្នុងផ្ទាំងនេះ!`);
+        toast(isWebTab
+            ? `✅ បានទទួលថាត្រឹមត្រូវទាំង ${list.length} មុខតាមអ្នក!`
+            : `🙈 បានរំលងទាំង ${list.length} មុខក្នុងផ្ទាំងនេះ!`);
         window.renderPhAuditModal();
         syncAuditButton();
     };
@@ -477,22 +991,38 @@
         syncAuditButton();
     };
 
-    window.openInlineQuickFix = function (rowDomId) {
-        const el = document.getElementById(rowDomId);
-        if (!el) return;
-        el.style.display = (el.style.display === 'none' || !el.style.display) ? 'flex' : 'none';
-    };
-
-    window.savePhAuditQuickFix = async function (prodId, costInpId, priceInpId, expInpId) {
+    window.applyPhAuditSpellSuggestion = async function (prodId, oldTerm, suggestedTerm) {
         const p = (window.inventory || []).find(x => x && String(x.id) === String(prodId));
-        if (!p) return;
-        const newCost = parseFloat(document.getElementById(costInpId)?.value);
-        const newPrice = parseFloat(document.getElementById(priceInpId)?.value);
-        const newExp = document.getElementById(expInpId)?.value;
+        if (!p || !suggestedTerm) return;
+        const oldName = String(p.name || '');
+        let newName = oldName;
 
-        if (!isNaN(newCost) && newCost >= 0) p.cost = newCost;
-        if (!isNaN(newPrice) && newPrice >= 0) p.price = newPrice;
-        if (newExp !== undefined) p.expiry = String(newExp || '').trim();
+        // Replace only the misspelled token/phrase while preserving dosage/pack info (e.g. 500mg, 100)
+        const escapedOld = String(oldTerm || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const re = escapedOld ? new RegExp(escapedOld, 'i') : null;
+        if (re && re.test(oldName)) {
+            newName = oldName.replace(re, suggestedTerm);
+        } else {
+            const info = extractSearchInfo(oldName);
+            const escapedPri = String(info.primary || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const rePri = escapedPri ? new RegExp(escapedPri, 'i') : null;
+            if (rePri && rePri.test(oldName)) {
+                newName = oldName.replace(rePri, suggestedTerm);
+            } else {
+                newName = suggestedTerm;
+            }
+        }
+        newName = newName.trim();
+        if (!newName || newName === oldName) return;
+
+        p.name = newName;
+        // Mark the newly corrected term as verified in local cache
+        const newInfo = extractSearchInfo(newName);
+        if (newInfo.key) {
+            const cache = loadWebSpellCache();
+            cache[newInfo.key] = { status: 'verified', source: 'UserFixed', matched: newName, ts: Date.now() };
+            saveWebSpellCache(cache);
+        }
 
         const br = getBranch();
         const invKey = typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${br}_inv_pro`;
@@ -502,6 +1032,62 @@
         if (window.supabaseClient && navigator.onLine) {
             try {
                 await window.supabaseClient.from('pos_products').update({
+                    name: p.name,
+                    updated_at: new Date().toISOString()
+                }).eq('id', String(p.id)).eq('branch_id', br);
+            } catch (err) {
+                console.warn('SpellFix Cloud sync error:', err);
+            }
+        }
+        if (typeof window.touchCloudSync === 'function') await window.touchCloudSync();
+        if (typeof window.logAction === 'function') window.logAction('update', p.name, 0, `កែអក្សរឈ្មោះថ្នាំ (${oldName} ➔ ${p.name})`, window.activeUser);
+        if (typeof window.renderInventory === 'function') window.renderInventory();
+        if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
+
+        toast(`✨ បានកែឈ្មោះ "${oldName}" ➔ "${p.name}" ជោគជ័យ!`);
+        window.renderPhAuditModal();
+        syncAuditButton();
+    };
+
+    window.openInlineQuickFix = function (rowDomId) {
+        const el = document.getElementById(rowDomId);
+        if (!el) return;
+        el.style.display = (el.style.display === 'none' || !el.style.display) ? 'flex' : 'none';
+    };
+
+    window.savePhAuditQuickFix = async function (prodId, nameInpId, costInpId, priceInpId, expInpId) {
+        const p = (window.inventory || []).find(x => x && String(x.id) === String(prodId));
+        if (!p) return;
+        const oldName = p.name;
+        const newName = (document.getElementById(nameInpId)?.value || '').trim();
+        const newCost = parseFloat(document.getElementById(costInpId)?.value);
+        const newPrice = parseFloat(document.getElementById(priceInpId)?.value);
+        const newExp = document.getElementById(expInpId)?.value;
+
+        if (newName) p.name = newName;
+        if (!isNaN(newCost) && newCost >= 0) p.cost = newCost;
+        if (!isNaN(newPrice) && newPrice >= 0) p.price = newPrice;
+        if (newExp !== undefined) p.expiry = String(newExp || '').trim();
+
+        // If user edited name directly, mark new name as verified in cache so it won't stay stale
+        if (newName && newName !== oldName) {
+            const newInfo = extractSearchInfo(newName);
+            if (newInfo.key) {
+                const cache = loadWebSpellCache();
+                cache[newInfo.key] = { status: 'verified', source: 'UserEdited', matched: newName, ts: Date.now() };
+                saveWebSpellCache(cache);
+            }
+        }
+
+        const br = getBranch();
+        const invKey = typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${br}_inv_pro`;
+        if (window.SKM && typeof window.SKM.safeSetItem === 'function') window.SKM.safeSetItem(invKey, JSON.stringify(window.inventory));
+        else localStorage.setItem(invKey, JSON.stringify(window.inventory));
+
+        if (window.supabaseClient && navigator.onLine) {
+            try {
+                await window.supabaseClient.from('pos_products').update({
+                    name: p.name,
                     cost: parseFloat(p.cost) || 0,
                     price: parseFloat(p.price) || 0,
                     expiry: p.expiry || '',
@@ -512,7 +1098,7 @@
             }
         }
         if (typeof window.touchCloudSync === 'function') await window.touchCloudSync();
-        if (typeof window.logAction === 'function') window.logAction('update', p.name, 0, `កែតម្លៃរហ័ស (Audit: ដើម $${p.cost} / លក់ $${p.price})`, window.activeUser);
+        if (typeof window.logAction === 'function') window.logAction('update', p.name, 0, `កែរហ័ស (Audit: ដើម $${p.cost} / លក់ $${p.price})`, window.activeUser);
         if (typeof window.renderInventory === 'function') window.renderInventory();
         if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
         if (typeof window.renderDashboard === 'function') window.renderDashboard();
@@ -544,8 +1130,9 @@
         if (r === 'margin_anomaly') return 3;
         if (r === 'zero_cost') return 4;
         if (r === 'duplicate_name') return 5;
-        if (r === 'missing_expiry') return 6;
-        if (r === 'zero_riel') return 7;
+        if (r === 'web_spell') return 6;
+        if (r === 'missing_expiry') return 7;
+        if (r === 'zero_riel') return 8;
         return 9;
     }
     function sortAuditItems(list, mode) {
@@ -556,7 +1143,6 @@
         return [...list].sort((a, b) => {
             const pa = a.prod || {}, pb = b.prod || {};
             if (m === 'smart') {
-                // In duplicate_name tab, always group identical names together A->Z!
                 if (activeAuditTab === 'duplicate_name') return cmpName(a, b) || cmpCode(a, b);
                 return (sevRank(a) - sevRank(b)) || cmpName(a, b) || cmpCode(a, b);
             }
@@ -591,7 +1177,8 @@
                 const p = it.prod || {};
                 return String(p.name || '').toLowerCase().includes(q)
                     || String(p.customId || p.id || '').toLowerCase().includes(q)
-                    || String(it.label || '').toLowerCase().includes(q);
+                    || String(it.label || '').toLowerCase().includes(q)
+                    || String(it.suggestion || '').toLowerCase().includes(q);
             });
         }
         return sortAuditItems(arr, auditSortMode);
@@ -601,7 +1188,7 @@
         const res = runPharmacyStockAudit();
         const allActive = sortAuditItems([
             ...res.issues.loss, ...res.issues.zero_price, ...res.issues.margin_anomaly,
-            ...res.issues.zero_cost, ...res.issues.duplicate_name,
+            ...res.issues.zero_cost, ...res.issues.duplicate_name, ...res.issues.web_spell,
             ...res.issues.missing_expiry, ...res.issues.zero_riel
         ], auditSortMode);
         if (!allActive.length) return toast('✅ គ្មានបញ្ហាត្រូវ Export ទេ!');
@@ -619,7 +1206,7 @@
         const csv = '\uFEFF' + rows.map(r => r.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\n');
         const a = document.createElement('a');
         a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
-        a.download = `SAMPOVPICH_Price_Stock_Audit_${new Date().toISOString().slice(0, 10)}.csv`;
+        a.download = `${getBranch() || 'SKM'}_Smart_Audit_${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
     };
 
@@ -627,7 +1214,7 @@
         const body = document.getElementById('skmPhAuditBody');
         if (!body) return;
         const res = runPharmacyStockAudit();
-        const { cfg, issues, coreCount, ignoredItems, totalEstLoss, totalZeroPriceRisk, totalItems } = res;
+        const { cfg, issues, coreCount, webSpellCount, ignoredItems, totalEstLoss, totalItems } = res;
 
         const rulesHtml = showAuditRulesPanel ? `
             <div class="skm-pa-rules">
@@ -636,6 +1223,7 @@
                 <label><input type="checkbox" ${cfg.rules.zero_cost ? 'checked' : ''} onchange="window.updatePhAuditRule('zero_cost', this.checked)"> 🟡 តម្លៃដើមស្មើ $0</label>
                 <label><input type="checkbox" ${cfg.rules.margin_anomaly ? 'checked' : ''} onchange="window.updatePhAuditRule('margin_anomaly', this.checked)"> 🟠 ចំណេញ 0% ឬច្រឡំក្បៀស</label>
                 <label><input type="checkbox" ${cfg.rules.duplicate_name ? 'checked' : ''} onchange="window.updatePhAuditRule('duplicate_name', this.checked)"> 🟣 ឈ្មោះទំនិញស្ទួន</label>
+                <label><input type="checkbox" ${cfg.rules.web_spell ? 'checked' : ''} onchange="window.updatePhAuditRule('web_spell', this.checked)"> 🌐 ស្កេនអក្សរខុស / គ្មានលើ Internet</label>
                 <label><input type="checkbox" ${cfg.rules.missing_expiry ? 'checked' : ''} onchange="window.updatePhAuditRule('missing_expiry', this.checked)"> 📅 ខ្វះថ្ងៃផុតកំណត់</label>
                 <label><input type="checkbox" ${cfg.rules.zero_riel ? 'checked' : ''} onchange="window.updatePhAuditRule('zero_riel', this.checked)"> 🇰🇭 តម្លៃរៀល = 0 (Default OFF)</label>
                 <label><input type="checkbox" ${cfg.rules.softSaveWarning ? 'checked' : ''} onchange="window.updatePhAuditRule('softSaveWarning', this.checked)"> 🛡️ ដាស់តឿនពេល Save ទំនិញ</label>
@@ -647,8 +1235,35 @@
                 </div>
             </div>` : '';
 
+        const webBannerHtml = (webScanRunning || activeAuditTab === 'web_spell') ? (() => {
+            const pct = webScanProgress.total > 0 ? Math.min(100, Math.round((webScanProgress.done / webScanProgress.total) * 100)) : 0;
+            const cachedCount = Object.keys(loadWebSpellCache()).length;
+            return `<div class="skm-pa-web-bar">
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <div style="font-size:12px; font-weight:800; color:#38bdf8;">
+                        ${webScanRunning
+                            ? `🌐 កំពុងស្កេនផ្ទៀងផ្ទាត់ឈ្មោះលើ Internet... ${webScanProgress.done} / ${webScanProgress.total} (${pct}%) — "${esc(webScanProgress.currentTerm)}"`
+                            : `🌐 ពិនិត្យឈ្មោះថ្នាំ &amp; អក្សរខុសលើ Internet (RxNorm + Wikipedia) • មានក្នុង Cache ${cachedCount} ពាក្យ`
+                        }
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        ${webScanRunning
+                            ? `<button type="button" class="btn btn-danger" style="padding:4px 10px; font-size:11.5px;" onclick="window.stopPhAuditInternetSpellScan()">⏹️ បញ្ឈប់</button>`
+                            : `<button type="button" class="btn btn-primary" style="padding:5px 11px; font-size:11.5px; background:#0ea5e9; border-color:#0ea5e9;" onclick="window.startPhAuditInternetSpellScan(false)">🌐 ស្កេនពាក្យថ្មីលើ Internet</button>
+                               <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:11.5px; border-color:#38bdf8; color:#38bdf8;" onclick="window.startPhAuditInternetSpellScan(true)">🔄 ស្កេន Internet ទាំងអស់ម្តងទៀត</button>`
+                        }
+                    </div>
+                </div>
+                ${webScanRunning ? `<div class="skm-pa-progress-track"><div class="skm-pa-progress-fill" style="width:${pct}%;"></div></div>` : ''}
+                <div style="font-size:11px; color:var(--text-muted);">
+                    💡 បើប្រព័ន្ធចាប់ថាឈ្មោះណាខុស ឬគ្មានលើ Internet ប៉ុន្តែអ្នកពិនិត្យឃើញថាត្រឹមត្រូវ គ្រាន់តែចុច <b>«✅ ទទួលថាត្រូវ»</b> — ប្រព័ន្ធនឹងចាំតាមអ្នក លែងដាស់តឿនម្តងទៀតឡើយ។
+                </div>
+            </div>`;
+        })() : '';
+
         const tabs = [
             ['core', `🔥 បញ្ហាតម្លៃ/ស្ទួន (${coreCount})`],
+            ['web_spell', `🌐 អក្សរខុស/Internet (${webSpellCount})`],
             ['loss', `🔴 លក់ខាត (${issues.loss.length})`],
             ['zero_price', `🔴 លក់ $0 (${issues.zero_price.length})`],
             ['zero_cost', `🟡 ដើម $0 (${issues.zero_cost.length})`],
@@ -656,7 +1271,7 @@
             ['duplicate_name', `🟣 ស្ទួន (${issues.duplicate_name.length})`],
             ['missing_expiry', `📅 ខ្វះថ្ងៃផុត (${issues.missing_expiry.length})`],
             ...(cfg.rules.zero_riel ? [['zero_riel', `🇰🇭 រៀល=0 (${issues.zero_riel.length})`]] : []),
-            ['ignored', `🙈 បានរំលង (${ignoredItems.length})`]
+            ['ignored', `🙈 បានរំលង/ទទួលថាត្រូវ (${ignoredItems.length})`]
         ];
 
         const filteredList = getListForActiveTab(res);
@@ -664,7 +1279,11 @@
 
         const rowsHtml = visibleList.length === 0
             ? `<div style="text-align:center; padding:28px 14px; color:#10b981; font-weight:800; border:1px dashed var(--border); border-radius:12px;">
-                ${activeAuditTab === 'ignored' ? 'មិនទាន់មានមុខទំនិញណាត្រូវបានរំលងទេ' : '✅ ស្អាតល្អ! គ្មានបញ្ហានៅក្នុងក្រុមនេះទេ'}
+                ${activeAuditTab === 'ignored'
+                    ? 'មិនទាន់មានមុខទំនិញណាត្រូវបានរំលង ឬទទួលថាត្រូវទេ'
+                    : (activeAuditTab === 'web_spell' && Object.keys(loadWebSpellCache()).length === 0
+                        ? '👆 សូមចុចប៊ូតុង «🌐 ស្កេនពាក្យថ្មីលើ Internet» ខាងលើ ដើម្បីចាប់ផ្តើមស្វែងរកឈ្មោះថ្នាំខុសអក្សរ'
+                        : '✅ ស្អាតល្អ! គ្មានបញ្ហានៅក្នុងក្រុមនេះទេ')}
                </div>`
             : (() => {
                 const showDupGroups = (auditSortMode === 'smart' || auditSortMode === 'name_asc' || auditSortMode === 'name_desc');
@@ -673,13 +1292,15 @@
                 return visibleList.map((it, idx) => {
                 const p = it.prod;
                 const qfId = `skmPaQf_${idx}`;
+                const nId = `skmPaN_${idx}`;
                 const cId = `skmPaC_${idx}`;
                 const pId = `skmPaP_${idx}`;
                 const eId = `skmPaE_${idx}`;
                 const isIgnoredView = activeAuditTab === 'ignored';
+                const isWebSpell = it.rule === 'web_spell';
                 const dupKey = (it.rule === 'duplicate_name') ? normNameSort(p) : '';
                 let groupHdrHtml = '';
-                let pairCls = '';
+                let pairCls = isWebSpell ? 'web-spell-row' : '';
                 if (showDupGroups && dupKey) {
                     if (dupKey !== lastDupKey) {
                         dupGroupSeq++;
@@ -693,6 +1314,20 @@
                 } else {
                     lastDupKey = '';
                 }
+
+                const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(it.searchTerm || p.name || '')}`;
+                const acceptBtnHtml = isWebSpell
+                    ? `<button type="button" class="btn btn-success" style="padding:5px 9px; font-size:11.5px;" onclick="window.ignorePhAuditItem('${escJs(p.id)}','${escJs(it.rule)}','${escJs(it.fp)}','${escJs(p.name)}',true)" title="ទទួលស្គាល់ថាឈ្មោះនេះត្រឹមត្រូវ (ស្កេនលើកក្រោយលែងចាប់ទៀត)">✅ ទទួលថាត្រូវ</button>`
+                    : `<button type="button" class="btn btn-outline" style="padding:5px 9px; font-size:11.5px; color:var(--text-muted);" onclick="window.ignorePhAuditItem('${escJs(p.id)}','${escJs(it.rule)}','${escJs(it.fp)}','${escJs(p.name)}',false)" title="មិនបាច់ខ្វល់ — រក្សាទុកតម្លៃនេះ">🙈 ទុកបែបនេះ</button>`;
+
+                const sugFixBtnHtml = (isWebSpell && !isIgnoredView && it.suggestion)
+                    ? `<button type="button" class="btn btn-warning" style="padding:5px 9px; font-size:11.5px;" onclick="window.applyPhAuditSpellSuggestion('${escJs(p.id)}','${escJs(it.searchTerm || it.primaryTerm || '')}','${escJs(it.suggestion)}')" title="កែឈ្មោះដោយស្វ័យប្រវត្តិ">✨ កែជា "${esc(it.suggestion)}"</button>`
+                    : '';
+
+                const googleBtnHtml = (isWebSpell && !isIgnoredView)
+                    ? `<a href="${googleUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="padding:5px 8px; font-size:11.5px; text-decoration:none; border-color:#38bdf8; color:#38bdf8;" title="បើកឆែកមើលឈ្មោះនេះលើ Google">🔎 Google</a>`
+                    : '';
+
                 return `${groupHdrHtml}
                     <div class="skm-pa-row ${pairCls}">
                         <div class="skm-pa-row-top">
@@ -700,6 +1335,7 @@
                                 <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap; margin-bottom:3px;">
                                     <span class="skm-pa-idx">#${idx + 1}</span>
                                     <span class="skm-pa-badge ${it.severity || 'info'}">${esc(it.label)}</span>
+                                    ${isIgnoredView && it.acceptedByUser ? `<span class="skm-pa-badge" style="background:rgba(16,185,129,0.16); color:#10b981; border:1px solid rgba(16,185,129,0.35);">✅ អ្នកប្រើទទួលថាត្រូវ</span>` : ''}
                                     <strong style="font-size:13.5px;">${esc(p.name)}</strong>
                                     <span style="font-size:11px; color:var(--text-muted); font-family:monospace;">[${esc(p.customId || p.id)}]</span>
                                 </div>
@@ -709,21 +1345,25 @@
                             <div style="display:flex; gap:5px; flex-wrap:wrap; align-items:center;">
                                 ${isIgnoredView
                                     ? `<button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:11.5px; border-color:#10b981; color:#10b981;" onclick="window.unignorePhAuditItem('${escJs(it.key)}')">↩️ តាមដានវិញ</button>`
-                                    : `<button type="button" class="btn btn-primary" style="padding:5px 9px; font-size:11.5px;" onclick="window.openInlineQuickFix('${qfId}')">⚡ កែរហ័ស</button>
+                                    : `${sugFixBtnHtml}
+                                       ${googleBtnHtml}
+                                       <button type="button" class="btn btn-primary" style="padding:5px 9px; font-size:11.5px;" onclick="window.openInlineQuickFix('${qfId}')">⚡ កែរហ័ស</button>
                                        <button type="button" class="btn btn-outline" style="padding:5px 9px; font-size:11.5px;" onclick="window.editProductFromPhAudit('${escJs(p.id)}')">✏️ ពេញ</button>
-                                       <button type="button" class="btn btn-outline" style="padding:5px 9px; font-size:11.5px; color:var(--text-muted);" onclick="window.ignorePhAuditItem('${escJs(p.id)}','${escJs(it.rule)}','${escJs(it.fp)}','${escJs(p.name)}')" title="មិនបាច់ខ្វល់ — រក្សាទុកតម្លៃនេះ">🙈 ទុកបែបនេះ</button>`
+                                       ${acceptBtnHtml}`
                                 }
                             </div>
                         </div>
                         ${!isIgnoredView ? `
                         <div id="${qfId}" class="skm-pa-inline-edit" style="display:none;">
+                            <span style="font-size:11.5px; font-weight:800;">ឈ្មោះ:</span>
+                            <input type="text" class="skm-pa-name-inp" id="${nId}" value="${esc(p.name || '')}">
                             <span style="font-size:11.5px; font-weight:800;">ដើម($):</span>
                             <input type="number" step="0.01" min="0" id="${cId}" value="${Number(p.cost || 0)}">
                             <span style="font-size:11.5px; font-weight:800;">លក់($):</span>
                             <input type="number" step="0.01" min="0" id="${pId}" value="${Number(p.price || 0)}">
                             <span style="font-size:11.5px; font-weight:800;">ផុតកំណត់:</span>
                             <input type="date" id="${eId}" value="${esc(p.expiry || '')}">
-                            <button type="button" class="btn btn-success" style="padding:5px 12px; font-size:12px;" onclick="window.savePhAuditQuickFix('${escJs(p.id)}','${cId}','${pId}','${eId}')">💾 រក្សាទុកភ្លាម</button>
+                            <button type="button" class="btn btn-success" style="padding:5px 12px; font-size:12px;" onclick="window.savePhAuditQuickFix('${escJs(p.id)}','${nId}','${cId}','${pId}','${eId}')">💾 រក្សាទុកភ្លាម</button>
                         </div>` : ''}
                     </div>`;
                 }).join('');
@@ -732,6 +1372,14 @@
         const moreHtml = filteredList.length > auditDisplayLimit
             ? `<div style="text-align:center; padding-top:6px;"><button type="button" class="btn btn-outline" style="padding:7px 16px; font-size:12px;" onclick="window.showMorePhAuditRows()">⬇️ បង្ហាញបន្ថែម (${filteredList.length - auditDisplayLimit} មុខទៀត)</button></div>`
             : '';
+
+        const bulkActionBtn = activeAuditTab === 'ignored'
+            ? (ignoredItems.length ? `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:11.5px; color:#10b981; border-color:#10b981;" onclick="window.clearAllPhAuditIgnored()">🔄 បើកតាមដានទាំងអស់វិញ</button>` : '')
+            : (filteredList.length
+                ? (activeAuditTab === 'web_spell'
+                    ? `<button type="button" class="btn btn-success" style="padding:6px 11px; font-size:11.5px;" onclick="window.ignoreAllInPhAuditTab()">✅ ទទួលថាត្រូវទាំង ${filteredList.length} មុខនេះ</button>`
+                    : `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:11.5px; color:var(--text-muted);" onclick="window.ignoreAllInPhAuditTab()">🙈 រំលងទាំង ${filteredList.length} មុខនេះ</button>`)
+                : '');
 
         body.innerHTML = `
             <div class="skm-pa-kpis">
@@ -744,6 +1392,10 @@
                     <div style="font-size:19px; font-weight:900; color:${coreCount > 0 ? '#ef4444' : '#10b981'};">${coreCount} មុខ</div>
                 </div>
                 <div class="skm-pa-kpi">
+                    <div style="font-size:11px; color:var(--text-muted);">🌐 អក្សរខុស / គ្មានលើ Internet</div>
+                    <div style="font-size:19px; font-weight:900; color:${webSpellCount > 0 ? '#f59e0b' : '#10b981'};">${webSpellCount} មុខ</div>
+                </div>
+                <div class="skm-pa-kpi">
                     <div style="font-size:11px; color:var(--text-muted);">📉 ហានិភ័យលក់ខាតដើម</div>
                     <div style="font-size:19px; font-weight:900; color:${totalEstLoss > 0 ? '#ef4444' : '#10b981'};">${totalEstLoss > 0 ? '-' + fUsd(totalEstLoss) : '$0.00'}</div>
                 </div>
@@ -753,6 +1405,7 @@
                 </div>
             </div>
             ${rulesHtml}
+            ${webBannerHtml}
             <div class="skm-pa-tabs">
                 ${tabs.map(([k, lbl]) => `<button type="button" class="skm-pa-tab ${activeAuditTab === k ? 'active' : ''}" onclick="window.switchPhAuditTab('${k}')">${lbl}</button>`).join('')}
             </div>
@@ -761,10 +1414,7 @@
                 <select id="skmPaSortSelect" class="form-control" style="width:auto; min-width:210px; max-width:280px; height:36px; font-size:12px; font-weight:800;" onchange="window.onPhAuditSortChange(this.value)" title="តម្រៀបលំដាប់តាមចិត្ត">
                     ${AUDIT_SORT_OPTIONS.map(([val, lbl]) => `<option value="${val}" ${auditSortMode === val ? 'selected' : ''}>${lbl}</option>`).join('')}
                 </select>
-                ${activeAuditTab === 'ignored'
-                    ? (ignoredItems.length ? `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:11.5px; color:#10b981; border-color:#10b981;" onclick="window.clearAllPhAuditIgnored()">🔄 បើកតាមដានទាំងអស់វិញ</button>` : '')
-                    : (filteredList.length ? `<button type="button" class="btn btn-outline" style="padding:6px 11px; font-size:11.5px; color:var(--text-muted);" onclick="window.ignoreAllInPhAuditTab()">🙈 រំលងទាំង ${filteredList.length} មុខនេះ</button>` : '')
-                }
+                ${bulkActionBtn}
             </div>
             <div class="skm-pa-list">${rowsHtml}</div>
             ${moreHtml}
@@ -850,7 +1500,6 @@
                             window.__skmPhAuditBypassOnce = true;
                             try {
                                 await origSave.apply(this, arguments);
-                                // Auto-whitelist this confirmed value so it won't nag again!
                                 const savedProd = pId
                                     ? (window.inventory || []).find(x => x && String(x.id) === String(pId))
                                     : (window.inventory || []).slice().reverse().find(x => x && x.name === pName);
@@ -861,6 +1510,7 @@
                                             fp: makeFingerprint(savedProd, w.rule),
                                             name: savedProd.name,
                                             rule: w.rule,
+                                            acceptedByUser: true,
                                             ts: Date.now()
                                         };
                                     });
@@ -895,7 +1545,7 @@
     }
 
     // =========================================================================
-    // MOUNT SINGLE CLEAN BUTTON ON INVENTORY TOOLBAR (SAMPOVPICH + ON ONLY)
+    // MOUNT SINGLE CLEAN BUTTON ON INVENTORY TOOLBAR
     // =========================================================================
     function syncAuditButton() {
         const enabled = window.isPharmacyPriceAuditEnabled() && isMgrOrAdmin();
@@ -908,7 +1558,7 @@
         if (!invGrp) return;
 
         const res = runPharmacyStockAudit();
-        const cnt = res.coreCount;
+        const cnt = res.coreCount + res.webSpellCount;
         if (!btn) {
             btn = document.createElement('button');
             btn.id = 'skmPhPriceAuditBtn';

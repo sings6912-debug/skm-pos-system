@@ -245,7 +245,7 @@ window.SKM.loadActiveProPlugins = function() {
         { id: 'skm-spicy-noodle-pro',  src: 'pos_spicy_noodle_pro.js?v=12.8',  on: Boolean(pf.spicyNoodlePro) },
         { id: 'skm-noodle-hotpot-dual', src: 'pos_noodle_hotpot_dual.js?v=12.46', on: Boolean(pf.noodleHotpotDual) },
         { id: 'skm-pharmacy-pro',      src: 'pos_pharmacy_pro.js',             on: Boolean(pf.pharmacyPro) },
-        { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.34', on: priceAuditOn },
+        { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.50', on: priceAuditOn },
         { id: 'skm-erp-suite-core',    src: 'erp_suite_core.js?v=12.32',       on: erpAnyOn },
         { id: 'skm-erp-control-guard', src: 'erp_control_guard.js?v=12.32',    on: erpPackA },
         { id: 'skm-erp-stock-brain',   src: 'erp_stock_brain.js?v=12.32',      on: erpPackB },
