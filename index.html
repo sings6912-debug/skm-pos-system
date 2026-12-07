@@ -403,8 +403,11 @@
                         <button class="btn btn-outline" data-dash-preset="all" style="padding: 8px 14px; font-size: var(--fs-12);" onclick="window.resetDashboardDate()">បង្ហាញទាំងអស់</button>
                         <span id="dashRollupStatusBadge" style="display:none; align-items:center; gap:5px; padding:4px 10px; border-radius:999px; font-size:11.5px; font-weight:800; background:rgba(16,185,129,0.12); color:var(--success); border:1px solid rgba(16,185,129,0.35);"></span>
                     </div>
-                    <!-- Z-Report Button -->
-                    <button class="btn btn-outline" style="padding: 8px 14px; font-size: var(--fs-12); border-color: #8b5cf6; color: #8b5cf6;" onclick="if(typeof window.printZReport === 'function') window.printZReport()">🖨️ បោះពុម្ពរបាយការណ៍បិទបញ្ជី (Z-Report)</button>
+                    <!-- Z-Report & COGS Recalc Buttons -->
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                        <button id="btnDashRecalcCogs" class="btn btn-outline" style="padding: 8px 14px; font-size: var(--fs-12); border-color: #10b981; color: #10b981;" onclick="if(typeof window.openRecalculateCogsModal === 'function') window.openRecalculateCogsModal()" title="គណនាចំណេញ និងអាប់ដេតថ្លៃដើមវិក្កយបត្រចាស់តាមស្តុកថ្មី">💹 កែថ្លៃដើមវិក្កយបត្រចាស់</button>
+                        <button class="btn btn-outline" style="padding: 8px 14px; font-size: var(--fs-12); border-color: #8b5cf6; color: #8b5cf6;" onclick="if(typeof window.printZReport === 'function') window.printZReport()">🖨️ បោះពុម្ពរបាយការណ៍បិទបញ្ជី (Z-Report)</button>
+                    </div>
                 </div>
 
                 <div class="stats-grid">
@@ -1451,7 +1454,7 @@
     <script src="pos.js?v=12.41"></script>
     <script src="finance.js?v=12.49"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.50"></script>
+    <script src="main.js?v=12.51"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>

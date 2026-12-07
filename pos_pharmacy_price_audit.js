@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * SKM INTEGRATE POS — PHARMACY PRICE, STOCK & INTERNET SPELL AUDIT PRO (v12.50)
+ * SKM INTEGRATE POS — PHARMACY PRICE, STOCK & INTERNET SPELL AUDIT PRO (v12.51)
  * File: pos_pharmacy_price_audit.js (Root Folder)
  *
  * STRICT DOUBLE LOCK (ZERO IMPACT ON OTHER BRANCHES):
@@ -165,6 +165,40 @@
             }
         }
         return hints.join(' ឬ ');
+    }
+
+    function getActiveExchangeRate() {
+        return parseFloat(window.cartRate || window.sysSettings?.exchangeRate || document.getElementById('globalExchangeRate')?.value || 4000) || 4000;
+    }
+
+    // Detect KHR (Riel) accidentally entered into USD ($) Cost or Price box (e.g. 12000 instead of $3.00)
+    function detectKhrTypedAsUsd(cost, price) {
+        const rate = getActiveExchangeRate();
+        if (cost >= 500 && (price <= 0 || cost > price * 5)) {
+            const conv = Number((cost / rate).toFixed(2));
+            if (price <= 0 || (conv > 0 && conv <= price * 2.5)) {
+                return {
+                    field: 'cost',
+                    rawVal: cost,
+                    convertedVal: conv,
+                    rate,
+                    msg: `🇰🇭 សង្ស័យច្រឡំដាក់លុយរៀល (${cost.toLocaleString()} ៛) ក្នុងប្រអប់ដើម ($) ➔ គួរជា ${fUsd(conv)}`
+                };
+            }
+        }
+        if (price >= 500 && cost > 0 && price > cost * 20) {
+            const conv = Number((price / rate).toFixed(2));
+            if (conv >= cost * 0.5 && conv <= cost * 5) {
+                return {
+                    field: 'price',
+                    rawVal: price,
+                    convertedVal: conv,
+                    rate,
+                    msg: `🇰🇭 សង្ស័យច្រឡំដាក់លុយរៀល (${price.toLocaleString()} ៛) ក្នុងប្រអប់លក់ ($) ➔ គួរជា ${fUsd(conv)}`
+                };
+            }
+        }
+        return null;
     }
 
     // =========================================================================
@@ -527,15 +561,17 @@
             const riel = parseFloat(p.riel) || 0;
             const qty = Math.max(0, parseFloat(p.qty) || 0);
 
-            // 1. Selling below cost
+            // 1. Selling below cost (also detects KHR accidentally typed as USD!)
+            const khrIssue = detectKhrTypedAsUsd(cost, price);
             if (rules.loss && price > 0 && cost > price) {
                 const lossPerUnit = cost - price;
                 const estLoss = lossPerUnit * qty;
                 pushOrIgnore('loss', p, {
                     severity: 'critical',
-                    label: 'តម្លៃលក់ទាបជាងដើម',
+                    label: (khrIssue && khrIssue.field === 'cost') ? '🇰🇭 ដើមច្រឡំលុយរៀល (៛→$)' : 'តម្លៃលក់ទាបជាងដើម',
                     detail: `ដើម ${fUsd(cost)} • លក់ ${fUsd(price)} (ខាត ${fUsd(lossPerUnit)}/ឯកតា${qty > 0 ? ` • ស្តុក ${qty} = ខាត -${fUsd(estLoss)}` : ''})`,
-                    hint: 'ពិនិត្យខ្នាត (កេស/ឡូ ទល់ ប្រអប់/បន្ទះ) ឬក្បៀសទសភាគ',
+                    hint: (khrIssue && khrIssue.field === 'cost') ? khrIssue.msg : 'ពិនិត្យខ្នាត (កេស/ឡូ ទល់ ប្រអប់/បន្ទះ) ឬក្បៀសទសភាគ',
+                    khrFix: (khrIssue && khrIssue.field === 'cost') ? khrIssue : null,
                     estImpact: estLoss
                 });
             }
@@ -576,11 +612,13 @@
                 } else if (price >= cost * highMult) {
                     const ratio = (price / cost).toFixed(1);
                     const decHint = buildDecimalSuggestion(cost, price);
+                    const isKhrPrice = Boolean(khrIssue && khrIssue.field === 'price');
                     pushOrIgnore('margin_anomaly', p, {
-                        severity: 'medium',
-                        label: `ចំណេញខ្ពស់ខុសធម្មតា (${ratio}×)`,
+                        severity: isKhrPrice ? 'critical' : 'medium',
+                        label: isKhrPrice ? '🇰🇭 លក់ច្រឡំលុយរៀល (៛→$)' : `ចំណេញខ្ពស់ខុសធម្មតា (${ratio}×)`,
                         detail: `ដើម ${fUsd(cost)} • លក់ ${fUsd(price)} (ខ្ពស់ជាងដើម ${ratio} ដង)`,
-                        hint: decHint || `ខ្ពស់ជាងកម្រិត ${highMult}× — ពិនិត្យក្បៀសទសភាគ ឬខ្នាត`,
+                        hint: isKhrPrice ? khrIssue.msg : (decHint || `ខ្ពស់ជាងកម្រិត ${highMult}× — ពិនិត្យក្បៀសទសភាគ ឬខ្នាត`),
+                        khrFix: isKhrPrice ? khrIssue : null,
                         estImpact: 0
                     });
                 }
@@ -775,6 +813,7 @@
                         </div>
                         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
                             <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px; border-color:#10b981; color:#10b981;" onclick="window.rescanPhAuditAll(false)" title="ទាញទិន្នន័យចុងក្រោយ និងស្កេនឡើងវិញ">🔄 ស្កេនឡើងវិញ</button>
+                            <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px; border-color:#f59e0b; color:#f59e0b;" onclick="window.openRecalculateCogsModal && window.openRecalculateCogsModal()" title="អាប់ដេតថ្លៃដើមវិក្កយបត្រចាស់តាមស្តុកថ្មី">💹 កែថ្លៃដើមវិក្កយបត្រចាស់</button>
                             <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px; border-color:#0ea5e9; color:#0ea5e9;" onclick="window.startPhAuditInternetSpellScan(false)" title="ស្កេនឈ្មោះថ្នាំទាំងអស់ផ្ទៀងផ្ទាត់លើ Internet (RxNorm + Wikipedia)">🌐 ស្កេនលើ Internet</button>
                             <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="window.togglePhAuditRulesPanel()">⚙️ កំណត់ច្បាប់</button>
                             <button type="button" class="btn btn-outline" style="padding:5px 10px; font-size:12px;" onclick="window.exportPhAuditCsv()">📥 CSV</button>
@@ -1045,6 +1084,39 @@
         if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
 
         toast(`✨ បានកែឈ្មោះ "${oldName}" ➔ "${p.name}" ជោគជ័យ!`);
+        window.renderPhAuditModal();
+        syncAuditButton();
+    };
+
+    window.applyPhAuditKhrConvert = async function (prodId, field, convertedVal) {
+        const p = (window.inventory || []).find(x => x && String(x.id) === String(prodId));
+        if (!p) return;
+        const val = Number(parseFloat(convertedVal).toFixed(2));
+        if (isNaN(val) || val < 0) return;
+        const oldVal = field === 'price' ? (parseFloat(p.price) || 0) : (parseFloat(p.cost) || 0);
+        if (field === 'price') p.price = val;
+        else p.cost = val;
+
+        const br = getBranch();
+        const invKey = typeof window.getBranchKey === 'function' ? window.getBranchKey('inv_pro') : `ks2_${br}_inv_pro`;
+        if (window.SKM && typeof window.SKM.safeSetItem === 'function') window.SKM.safeSetItem(invKey, JSON.stringify(window.inventory));
+        else localStorage.setItem(invKey, JSON.stringify(window.inventory));
+
+        if (window.supabaseClient && navigator.onLine) {
+            try {
+                await window.supabaseClient.from('pos_products').update({
+                    cost: parseFloat(p.cost) || 0,
+                    price: parseFloat(p.price) || 0,
+                    updated_at: new Date().toISOString()
+                }).eq('id', String(p.id)).eq('branch_id', br);
+            } catch (err) { console.warn('KHR Convert sync error:', err); }
+        }
+        if (typeof window.touchCloudSync === 'function') await window.touchCloudSync();
+        if (typeof window.logAction === 'function') window.logAction('update', p.name, 0, `បម្លែងលុយរៀល→ដុល្លារ (${field}: ${oldVal} ➔ $${val})`, window.activeUser);
+        if (typeof window.renderInventory === 'function') window.renderInventory();
+        if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
+        if (typeof window.renderDashboard === 'function') window.renderDashboard();
+        toast(`💱 បម្លែង "${p.name}" ពី ${oldVal.toLocaleString()} ➔ ${fUsd(val)} ជោគជ័យ! (កុំភ្លេចចុច «💹 កែថ្លៃដើមវិក្កយបត្រចាស់» បើធ្លាប់លក់ចេញ)`);
         window.renderPhAuditModal();
         syncAuditButton();
     };
@@ -1322,7 +1394,9 @@
 
                 const sugFixBtnHtml = (isWebSpell && !isIgnoredView && it.suggestion)
                     ? `<button type="button" class="btn btn-warning" style="padding:5px 9px; font-size:11.5px;" onclick="window.applyPhAuditSpellSuggestion('${escJs(p.id)}','${escJs(it.searchTerm || it.primaryTerm || '')}','${escJs(it.suggestion)}')" title="កែឈ្មោះដោយស្វ័យប្រវត្តិ">✨ កែជា "${esc(it.suggestion)}"</button>`
-                    : '';
+                    : ((!isIgnoredView && it.khrFix)
+                        ? `<button type="button" class="btn btn-warning" style="padding:5px 9px; font-size:11.5px;" onclick="window.applyPhAuditKhrConvert('${escJs(p.id)}','${escJs(it.khrFix.field)}',${Number(it.khrFix.convertedVal)})" title="បម្លែងលុយរៀលមកជាដុល្លារអូតូ">💱 បម្លែង${it.khrFix.field === 'cost' ? 'ដើម' : 'លក់'}ជា ${fUsd(it.khrFix.convertedVal)}</button>`
+                        : '');
 
                 const googleBtnHtml = (isWebSpell && !isIgnoredView)
                     ? `<a href="${googleUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="padding:5px 8px; font-size:11.5px; text-decoration:none; border-color:#38bdf8; color:#38bdf8;" title="បើកឆែកមើលឈ្មោះនេះលើ Google">🔎 Google</a>`
@@ -1456,7 +1530,14 @@
         const mockP = { id, name, cost, price, riel, expiry };
         const warns = [];
 
-        if (cfg.rules.loss && price > 0 && cost > price) {
+        const khrSaveChk = detectKhrTypedAsUsd(cost, price);
+        if (khrSaveChk) {
+            const rKey = khrSaveChk.field === 'cost' ? 'loss' : 'margin_anomaly';
+            const fp = makeFingerprint(mockP, rKey);
+            if (!isIgnoredIssue(cfg, id, rKey, fp)) {
+                warns.push({ rule: rKey, fp, text: `🇰🇭 <b>${esc(khrSaveChk.msg)}</b>` });
+            }
+        } else if (cfg.rules.loss && price > 0 && cost > price) {
             const fp = makeFingerprint(mockP, 'loss');
             if (!isIgnoredIssue(cfg, id, 'loss', fp)) {
                 warns.push({ rule: 'loss', fp, text: `🔴 <b>តម្លៃលក់ (${fUsd(price)}) ទាបជាងតម្លៃដើម (${fUsd(cost)})</b> — ខាត ${fUsd(cost - price)}/ឯកតា!` });

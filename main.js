@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.46';
+window.SKM.version = '12.51';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -245,7 +245,7 @@ window.SKM.loadActiveProPlugins = function() {
         { id: 'skm-spicy-noodle-pro',  src: 'pos_spicy_noodle_pro.js?v=12.8',  on: Boolean(pf.spicyNoodlePro) },
         { id: 'skm-noodle-hotpot-dual', src: 'pos_noodle_hotpot_dual.js?v=12.46', on: Boolean(pf.noodleHotpotDual) },
         { id: 'skm-pharmacy-pro',      src: 'pos_pharmacy_pro.js',             on: Boolean(pf.pharmacyPro) },
-        { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.50', on: priceAuditOn },
+        { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.51', on: priceAuditOn },
         { id: 'skm-erp-suite-core',    src: 'erp_suite_core.js?v=12.32',       on: erpAnyOn },
         { id: 'skm-erp-control-guard', src: 'erp_control_guard.js?v=12.32',    on: erpPackA },
         { id: 'skm-erp-stock-brain',   src: 'erp_stock_brain.js?v=12.32',      on: erpPackB },
@@ -712,21 +712,32 @@ window.SKM.dailySummary = (function() {
 
         const oldestLive = getOldestLiveDateIso();
         const isTruncated = Boolean(window.SKM._liveOrdersTruncated || (window.invoices || []).length >= window.SKM.MAX_LOCAL_INVOICES);
-        const allDates = new Set([...Object.keys(invByDate), todayIso]);
+        const allDates = new Set([
+            ...Object.keys(invByDate),
+            ...(forceAllComplete ? Object.keys(window.dailySummaries || {}) : []),
+            todayIso
+        ]);
         const changedRows = [];
 
         allDates.forEach(d => {
             const existing = window.dailySummaries[d];
             if (existing && existing.is_archived) return; // Never overwrite an archived summary!
             if (isTruncated && oldestLive && d <= oldestLive && d !== todayIso) return; // Boundary day may be partial
+            const dayInvs = invByDate[d] || [];
+            const dayExps = expByDate[d] || [];
             if (!forceAllComplete && existing && d !== todayIso) {
                 // Only update older non-today dates if they actually differ (e.g. unpaid bill just got paid)
-                const fresh = computeDayRow(d, invByDate[d] || [], expByDate[d] || [], false);
+                const fresh = computeDayRow(d, dayInvs, dayExps, false);
                 if (rowDiffers(existing, fresh)) changedRows.push(fresh);
                 return;
             }
-            const fresh = computeDayRow(d, invByDate[d] || [], expByDate[d] || [], false);
-            if (fresh.inv_count > 0 || fresh.expenses > 0 || (existing && rowDiffers(existing, fresh))) {
+            const fresh = computeDayRow(d, dayInvs, dayExps, false);
+            if (forceAllComplete) {
+                // Force recompute & overwrite stale COGS/revenue on all non-archived live dates
+                if (dayInvs.length > 0 || dayExps.length > 0 || (existing && rowDiffers(existing, fresh))) {
+                    changedRows.push(fresh);
+                }
+            } else if (fresh.inv_count > 0 || fresh.expenses > 0 || (existing && rowDiffers(existing, fresh))) {
                 if (rowDiffers(existing, fresh)) changedRows.push(fresh);
             }
         });
@@ -2270,8 +2281,17 @@ window.changeAppLanguage = function(lang) {
             spans[0].innerText = d.lblDashDate || '📅 ជ្រើសរើសកាលបរិច្ឆេទបង្ហាញ៖ ';
             spans[1].innerText = d.lblDashTo || 'ដល់';
         }
-        const btnShowAll = dashToolbar.querySelector('button');
+        const btnShowAll = dashToolbar.querySelector('button[data-dash-preset="all"]');
         if (btnShowAll) btnShowAll.innerText = d.btnDashShowAll || 'បង្ហាញទាំងអស់';
+        const presetLabels = lang === 'en'
+            ? { today: 'Today', month: 'This Month', '3m': '3M', '6m': '6M', '1y': '1Y', '3y': '3Y' }
+            : (lang === 'zh'
+                ? { today: '今天', month: '本月', '3m': '3个月', '6m': '6个月', '1y': '1年', '3y': '3年' }
+                : { today: 'ថ្ងៃនេះ', month: 'ខែនេះ', '3m': '៣ ខែ', '6m': '៦ ខែ', '1y': '១ ឆ្នាំ', '3y': '៣ ឆ្នាំ' });
+        Object.keys(presetLabels).forEach(pk => {
+            const pb = dashToolbar.querySelector(`button[data-dash-preset="${pk}"]`);
+            if (pb) pb.innerText = presetLabels[pk];
+        });
     }
 
     const expiryH3 = document.querySelector('#expiryAlertSection h3');
@@ -3300,6 +3320,7 @@ window.applyPermissions = function() {
     setBlock('btnAddNewProduct', isAdmin || isManager);
     setFlex('inventoryExcelAction', isAdmin || isManager);
     setBlock('adminUserManagementBlock', isAdmin);
+    setFlex('btnDashRecalcCogs', isAdmin || isManager);
     setBlock('branchThemeSyncBox', isAdmin);
 
     setFlex('posDiscountContainer', window.sysSettings?.discount !== false);
@@ -4285,6 +4306,25 @@ window.renderDashboard = function() {
         if(netProfitEl) {
             netProfitEl.innerText = typeof window.fMoney==='function'?window.fMoney(netProfit):`$${netProfit}`;
             netProfitEl.style.color = netProfit >= 0 ? 'var(--success)' : 'var(--danger)';
+            const card = netProfitEl.closest('.stat-card');
+            if (card) {
+                let fixHint = document.getElementById('dashNetProfitFixHint');
+                const canFix = (window.currentRole === 'admin' || window.currentRole === 'manager');
+                if (canFix && netProfit < 0 && totalCOGS > totalSalesRevenue) {
+                    if (!fixHint) {
+                        fixHint = document.createElement('button');
+                        fixHint.id = 'dashNetProfitFixHint';
+                        fixHint.type = 'button';
+                        fixHint.style.cssText = 'margin-top:6px; padding:4px 9px; font-size:11px; font-weight:800; border-radius:999px; border:1px solid rgba(239,68,68,0.45); background:rgba(239,68,68,0.14); color:#f87171; cursor:pointer; display:inline-flex; align-items:center; gap:4px;';
+                        fixHint.onclick = () => window.openRecalculateCogsModal && window.openRecalculateCogsModal();
+                        card.appendChild(fixHint);
+                    }
+                    fixHint.style.display = 'inline-flex';
+                    fixHint.textContent = '🔧 កែថ្លៃដើមវិក្កយបត្រចាស់ (COGS: ' + (typeof window.fMoney==='function' ? window.fMoney(totalCOGS) : '$' + totalCOGS.toFixed(2)) + ')';
+                } else if (fixHint) {
+                    fixHint.style.display = 'none';
+                }
+            }
         }
         
         const lang = localStorage.getItem('app_lang') || 'km';
@@ -6187,5 +6227,359 @@ window.reprintInvoice = async function() {
 
     if (typeof window.executePrint === 'function') {
         window.executePrint(captureArea.innerHTML, `Receipt - ${invIdTxt}`, { skipPngRaster: true });
+    }
+};
+
+
+// ==========================================
+// 24. SMART OLD-INVOICE COST (COGS) & PROFIT RECALCULATION ENGINE (v12.51)
+// Fixes negative Net Profit caused by old bills retaining wrong cost (e.g. KHR typed as USD)
+// Syncs corrected Inventory costs -> Local invoices + Supabase pos_orders + pos_daily_summary!
+// ==========================================
+window._skmAnalyzeOldInvoiceCogs = function() {
+    const invArr = Array.isArray(window.inventory) ? window.inventory : [];
+    const ordArr = Array.isArray(window.invoices) ? window.invoices : [];
+    const rate = parseFloat(window.cartRate || window.sysSettings?.exchangeRate || document.getElementById('globalExchangeRate')?.value || 4000) || 4000;
+
+    const byId = new Map();
+    const byCustom = new Map();
+    const byName = new Map();
+    const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+    invArr.forEach(p => {
+        if (!p) return;
+        if (p.id !== undefined && p.id !== null) byId.set(String(p.id), p);
+        if (p.customId) byCustom.set(String(p.customId).trim().toLowerCase(), p);
+        if (p.name) {
+            const nk = norm(p.name);
+            if (!byName.has(nk)) byName.set(nk, p);
+        }
+    });
+
+    const findCurrentProd = (it) => {
+        if (!it) return null;
+        const baseId = String((it.isSpicyBowl && it.baseProdId) ? it.baseProdId : (it.id || '')).trim();
+        if (baseId && byId.has(baseId)) return byId.get(baseId);
+        if (it.customId && byCustom.has(String(it.customId).trim().toLowerCase())) return byCustom.get(String(it.customId).trim().toLowerCase());
+        if (it.name && byName.has(norm(it.name))) return byName.get(norm(it.name));
+        return null;
+    };
+
+    let totalRevenue = 0;
+    let totalExpenses = 0;
+    let oldTotalCogs = 0;
+    let newTotalCogsAll = 0;
+    let newTotalCogsAbnormal = 0;
+    const allChanges = [];
+    const abnormalChanges = [];
+    const affectedInvAll = new Set();
+    const affectedInvAbnormal = new Set();
+
+    (window.expenses || []).forEach(exp => {
+        if (!exp) return;
+        const amt = parseFloat(exp.amount) || 0;
+        if (amt > 0) totalExpenses += amt;
+    });
+
+    ordArr.forEach((inv, invIdx) => {
+        if (!inv) return;
+        const st = String(inv.status || 'unpaid').toLowerCase();
+        if (st === 'void' || st === 'cancelled' || st === 'refunded') return;
+        const totAmt = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0;
+        if (st === 'paid') totalRevenue += totAmt;
+        else totalRevenue += (parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || 0);
+
+        const invId = String(inv.id || inv.invoiceNo || `INV-${invIdx}`);
+        const items = Array.isArray(inv.items) ? inv.items : [];
+
+        items.forEach((it, itemIdx) => {
+            if (!it) return;
+            const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+            const unitPrice = parseFloat(it.price) > 0 ? parseFloat(it.price) : ((parseFloat(it.riel) || 0) / rate);
+            const origP = findCurrentProd(it);
+            const storedCost = parseFloat(it.cost) || 0;
+            const effectiveOldCost = storedCost > 0 ? storedCost : (origP ? (parseFloat(origP.cost) || 0) : 0);
+            oldTotalCogs += effectiveOldCost * qty;
+
+            let targetCost = effectiveOldCost;
+            let sourceNote = '';
+            let isKhrSuspect = false;
+
+            if (Array.isArray(it.doseItems) && it.doseItems.length > 0) {
+                let sumDoseCost = 0;
+                it.doseItems.forEach(comp => {
+                    const cp = byId.get(String(comp.id));
+                    sumDoseCost += (cp ? (parseFloat(cp.cost) || 0) : 0) * (parseFloat(comp.qty) || 1);
+                });
+                if (sumDoseCost > 0) {
+                    targetCost = Number(sumDoseCost.toFixed(4));
+                    sourceNote = 'កញ្ចប់ថ្នាំផ្សំ (Dose Pack)';
+                }
+            } else if (origP) {
+                const curInvCost = parseFloat(origP.cost) || 0;
+                // Guard: if inventory itself still has KHR typed as USD, warn clearly!
+                if (curInvCost >= 500 && unitPrice > 0 && curInvCost > unitPrice * 5 && (curInvCost / rate) <= unitPrice * 2.5) {
+                    isKhrSuspect = true;
+                    targetCost = Number((curInvCost / rate).toFixed(4));
+                    sourceNote = `⚠️ ស្តុកនៅជាប់លុយរៀល (${curInvCost.toLocaleString()} ៛ ÷ ${rate})`;
+                } else {
+                    targetCost = curInvCost;
+                    if (effectiveOldCost >= 500 && unitPrice > 0 && effectiveOldCost > unitPrice * 5) {
+                        isKhrSuspect = true;
+                        sourceNote = '🇰🇭 វិក្កយបត្រចាស់ច្រឡំលុយរៀល ➔ តម្លៃដើមថ្មីក្នុងស្តុក';
+                    } else {
+                        sourceNote = 'តាមតម្លៃដើមបច្ចុប្បន្នក្នុងស្តុក';
+                    }
+                }
+            } else if (effectiveOldCost >= 500 && unitPrice > 0 && effectiveOldCost > unitPrice * 5 && (effectiveOldCost / rate) <= unitPrice * 2.5) {
+                isKhrSuspect = true;
+                targetCost = Number((effectiveOldCost / rate).toFixed(4));
+                sourceNote = `🇰🇭 បម្លែងលុយរៀល (${effectiveOldCost.toLocaleString()} ៛ ÷ ${rate})`;
+            }
+
+            const diffPerUnit = effectiveOldCost - targetCost;
+            const totalDiff = diffPerUnit * qty; // Positive = lowers COGS = increases Net Profit!
+            const hasChange = Math.abs(diffPerUnit) > 0.001;
+            const isAbnormal = hasChange && (
+                isKhrSuspect ||
+                (unitPrice > 0 && effectiveOldCost > unitPrice && targetCost <= unitPrice) ||
+                (effectiveOldCost >= 100 && unitPrice > 0 && unitPrice < 50) ||
+                (effectiveOldCost === 0 && targetCost > 0)
+            );
+
+            newTotalCogsAll += (hasChange ? targetCost : effectiveOldCost) * qty;
+            newTotalCogsAbnormal += (isAbnormal ? targetCost : effectiveOldCost) * qty;
+
+            if (hasChange) {
+                const rec = {
+                    invIdx,
+                    itemIdx,
+                    invId,
+                    date: inv.date || '',
+                    customer: inv.customerName || inv.customer || 'អតិថិជនទូទៅ',
+                    itemName: it.name || it.title || 'ទំនិញ',
+                    qty,
+                    unitPrice,
+                    oldCost: effectiveOldCost,
+                    newCost: targetCost,
+                    profitImpact: totalDiff,
+                    isKhrSuspect,
+                    isAbnormal,
+                    sourceNote
+                };
+                allChanges.push(rec);
+                affectedInvAll.add(invId);
+                if (isAbnormal) {
+                    abnormalChanges.push(rec);
+                    affectedInvAbnormal.add(invId);
+                }
+            }
+        });
+    });
+
+    allChanges.sort((a, b) => Math.abs(b.profitImpact) - Math.abs(a.profitImpact));
+    abnormalChanges.sort((a, b) => Math.abs(b.profitImpact) - Math.abs(a.profitImpact));
+
+    return {
+        rate,
+        totalRevenue,
+        totalExpenses,
+        oldTotalCogs,
+        newTotalCogsAll,
+        newTotalCogsAbnormal,
+        oldNetProfit: totalRevenue - oldTotalCogs - totalExpenses,
+        newNetProfitAll: totalRevenue - newTotalCogsAll - totalExpenses,
+        newNetProfitAbnormal: totalRevenue - newTotalCogsAbnormal - totalExpenses,
+        allChanges,
+        abnormalChanges,
+        affectedInvAllCount: affectedInvAll.size,
+        affectedInvAbnormalCount: affectedInvAbnormal.size
+    };
+};
+
+window.openRecalculateCogsModal = function() {
+    const role = String(window.currentRole || window.activeUser?.role || '').toLowerCase();
+    if (role !== 'admin' && role !== 'manager') {
+        if (typeof window.showToast === 'function') window.showToast('⛔ មានតែ Admin ឬ Manager ប៉ុណ្ណោះអាចប្រើមុខងារនេះបាន!', true);
+        return;
+    }
+
+    let modal = document.getElementById('skmRecalcCogsModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'skmRecalcCogsModal';
+        modal.style.cssText = 'display:none; position:fixed; inset:0; z-index:100050; background:rgba(2,6,23,0.82); justify-content:center; align-items:center; padding:12px; font-family:"Kantumruy Pro","Battambang","Nunito",sans-serif;';
+        modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+        modal.innerHTML = `
+            <div style="background:var(--bg-card,#0f172a); color:var(--text-main,#f8fafc); width:100%; max-width:900px; max-height:92vh; border-radius:18px; border:1px solid var(--border,rgba(148,163,184,0.28)); box-shadow:0 24px 60px rgba(0,0,0,0.55); display:flex; flex-direction:column; overflow:hidden;">
+                <div style="padding:14px 18px; display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:1px solid var(--border); background:rgba(16,185,129,0.1);">
+                    <div>
+                        <strong style="font-size:16px; color:#10b981;">💹 គណនាចំណេញ &amp; កែថ្លៃដើមវិក្កយបត្រចាស់ (Sync COGS ពីស្តុក)</strong>
+                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">ជួសជុលប្រាក់ចំណេញដក (-) ពេលវិក្កយបត្រចាស់នៅជាប់តម្លៃដើមខុស ឬច្រឡំដាក់លុយរៀល (៛) ជាដុល្លារ ($)</div>
+                    </div>
+                    <button type="button" class="btn btn-outline" style="border:none; font-size:18px; padding:4px 10px;" onclick="document.getElementById('skmRecalcCogsModal').style.display='none'">✕</button>
+                </div>
+                <div id="skmRecalcCogsBody" style="padding:15px 18px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:12px;"></div>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+
+    window.renderRecalculateCogsModal();
+    modal.style.display = 'flex';
+};
+
+window.renderRecalculateCogsModal = function() {
+    const body = document.getElementById('skmRecalcCogsBody');
+    if (!body) return;
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    const fM = (n) => (Number(n) < 0 ? '-$' : '$') + Math.abs(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const a = window._skmAnalyzeOldInvoiceCogs();
+    const profitGainAll = a.newNetProfitAll - a.oldNetProfit;
+
+    const previewRows = a.allChanges.slice(0, 60).map((r, i) => `
+        <div style="padding:9px 12px; border-radius:10px; border:1px solid var(--border); border-left:4px solid ${r.isKhrSuspect ? '#ef4444' : (r.isAbnormal ? '#f59e0b' : '#10b981')}; background:rgba(15,23,42,0.05); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div style="flex:1; min-width:220px;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <span style="font-size:11px; font-weight:900; padding:1px 6px; border-radius:5px; background:rgba(148,163,184,0.2); font-family:monospace;">#${i + 1}</span>
+                    ${r.isKhrSuspect ? '<span style="font-size:11px; font-weight:900; padding:2px 7px; border-radius:999px; background:rgba(239,68,68,0.16); color:#ef4444; border:1px solid rgba(239,68,68,0.35);">🇰🇭 ច្រឡំលុយរៀល</span>' : ''}
+                    <strong style="font-size:13.5px;">${esc(r.itemName)}</strong>
+                    <span style="font-size:11px; color:var(--text-muted); font-family:monospace;">[${esc(r.invId)}]</span>
+                </div>
+                <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">
+                    ${esc(r.date)} • លក់ ${fM(r.unitPrice)} × ${r.qty} • ${esc(r.sourceNote)}
+                </div>
+            </div>
+            <div style="text-align:right; font-size:12.5px; font-weight:800; white-space:nowrap;">
+                <div>ដើម៖ <span style="color:#ef4444; text-decoration:line-through;">${fM(r.oldCost)}</span> ➔ <span style="color:#10b981;">${fM(r.newCost)}</span></div>
+                <div style="font-size:11.5px; color:${r.profitImpact >= 0 ? '#10b981' : '#f59e0b'};">ចំណេញ៖ ${r.profitImpact >= 0 ? '+' : ''}${fM(r.profitImpact)}</div>
+            </div>
+        </div>
+    `).join('');
+
+    body.innerHTML = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:9px;">
+            <div style="padding:11px 13px; border-radius:12px; border:1px solid var(--border); background:rgba(15,23,42,0.06);">
+                <div style="font-size:11px; color:var(--text-muted);">📉 ចំណេញសុទ្ធបច្ចុប្បន្ន (មុនកែ)</div>
+                <div style="font-size:20px; font-weight:900; color:${a.oldNetProfit < 0 ? '#ef4444' : '#10b981'};">${fM(a.oldNetProfit)}</div>
+                <div style="font-size:11px; color:var(--text-muted);">ថ្លៃដើមចាស់៖ ${fM(a.oldTotalCogs)}</div>
+            </div>
+            <div style="padding:11px 13px; border-radius:12px; border:1.5px solid #10b981; background:rgba(16,185,129,0.08);">
+                <div style="font-size:11px; color:#10b981; font-weight:800;">✨ ចំណេញសុទ្ធថ្មី (ក្រោយកែតាមស្តុក)</div>
+                <div style="font-size:20px; font-weight:900; color:${a.newNetProfitAll < 0 ? '#f59e0b' : '#10b981'};">${fM(a.newNetProfitAll)}</div>
+                <div style="font-size:11px; color:var(--text-muted);">ថ្លៃដើមថ្មី៖ ${fM(a.newTotalCogsAll)} (${profitGainAll >= 0 ? '+' : ''}${fM(profitGainAll)})</div>
+            </div>
+            <div style="padding:11px 13px; border-radius:12px; border:1px solid var(--border); background:rgba(15,23,42,0.06);">
+                <div style="font-size:11px; color:var(--text-muted);">🧾 វិក្កយបត្រជាប់ថ្លៃដើមខុស/ចាស់</div>
+                <div style="font-size:20px; font-weight:900; color:#38bdf8;">${a.affectedInvAllCount} វិក្កយបត្រ</div>
+                <div style="font-size:11px; color:var(--text-muted);">${a.allChanges.length} ធាតុ (ខុសធ្ងន់៖ ${a.abnormalChanges.length})</div>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; padding:10px 12px; border-radius:12px; border:1px dashed var(--primary,#10b981); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="skmBtnRecalcAll" class="btn btn-success" style="padding:8px 14px; font-size:12.5px; font-weight:800;" ${a.allChanges.length === 0 ? 'disabled' : ''} onclick="window.runRecalculateOldInvoicesCogs('all')">
+                    ✅ អាប់ដេតថ្លៃដើមទាំងអស់តាមស្តុក (${a.allChanges.length} ធាតុ) + Cloud
+                </button>
+                <button type="button" id="skmBtnRecalcAbn" class="btn btn-warning" style="padding:8px 13px; font-size:12.5px; font-weight:800;" ${a.abnormalChanges.length === 0 ? 'disabled' : ''} onclick="window.runRecalculateOldInvoicesCogs('abnormal')">
+                    🇰🇭 កែតែធាតុខុសធ្ងន់/លុយរៀល (${a.abnormalChanges.length})
+                </button>
+            </div>
+            <button type="button" id="skmBtnResyncSum" class="btn btn-outline" style="padding:8px 12px; font-size:12px; border-color:#38bdf8; color:#38bdf8;" onclick="window.runRecalculateOldInvoicesCogs('summary_only')">
+                ☁️ Sync ប្រវត្តិសង្ខេប Cloud ឡើងវិញ
+            </button>
+        </div>
+
+        <div style="font-size:12px; color:var(--text-muted);">
+            ${a.allChanges.length > 0
+                ? `📋 បញ្ជីទំនិញក្នុងវិក្កយបត្រចាស់ដែលខុសពីតម្លៃដើមថ្មីក្នុងស្តុក (តម្រៀបតាមធំបំផុតមុន — បង្ហាញ ${Math.min(60, a.allChanges.length)} / ${a.allChanges.length})៖`
+                : '✅ វិក្កយបត្រទាំងអស់មានថ្លៃដើមត្រូវគ្នានឹងស្តុកបច្ចុប្បន្នហើយ! បើ Dashboard នៅជាប់លេខចាស់ សូមចុច «☁️ Sync ប្រវត្តិសង្ខេប Cloud ឡើងវិញ»។'
+            }
+        </div>
+        <div style="display:flex; flex-direction:column; gap:7px;">
+            ${previewRows}
+        </div>
+    `;
+};
+
+window.runRecalculateOldInvoicesCogs = async function(mode = 'all') {
+    const role = String(window.currentRole || window.activeUser?.role || '').toLowerCase();
+    if (role !== 'admin' && role !== 'manager') return;
+
+    const btnAll = document.getElementById('skmBtnRecalcAll');
+    const btnAbn = document.getElementById('skmBtnRecalcAbn');
+    const btnSum = document.getElementById('skmBtnResyncSum');
+    [btnAll, btnAbn, btnSum].forEach(b => { if (b) b.disabled = true; });
+
+    try {
+        const analysis = window._skmAnalyzeOldInvoiceCogs();
+        const targetChanges = mode === 'abnormal'
+            ? analysis.abnormalChanges
+            : (mode === 'summary_only' ? [] : analysis.allChanges);
+
+        const touchedInvoices = new Map();
+        targetChanges.forEach(ch => {
+            const inv = window.invoices && window.invoices[ch.invIdx];
+            if (!inv || !Array.isArray(inv.items) || !inv.items[ch.itemIdx]) return;
+            inv.items[ch.itemIdx].cost = ch.newCost;
+            touchedInvoices.set(ch.invId, inv);
+        });
+
+        if (touchedInvoices.size > 0) {
+            if (typeof window.showToast === 'function') {
+                window.showToast(`⏳ កំពុងអាប់ដេតថ្លៃដើមលើវិក្កយបត្រ ${touchedInvoices.size} សន្លឹកឡើង Cloud...`);
+            }
+            window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.SKM.slimInvoicesForLocal(window.invoices)));
+
+            if (window.supabaseClient && navigator.onLine) {
+                const branchId = window.SKM.getBranchId();
+                const payload = Array.from(touchedInvoices.values()).map(inv => ({
+                    id: String(inv.id || inv.invoiceNo),
+                    branch_id: branchId,
+                    customer_name: inv.customerName || inv.customer || 'អតិថិជនទូទៅ',
+                    customer_phone: inv.customerPhone || inv.phone || '',
+                    total_amount: parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0,
+                    paid_amount: parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || 0,
+                    status: inv.status || 'unpaid',
+                    seller: inv.seller || inv.cashier || '',
+                    order_data: (inv.items || []).map(window.SKM.slimInvoiceItem),
+                    note: inv.note || '',
+                    timestamp: inv.timestamp || Date.now()
+                }));
+                for (let i = 0; i < payload.length; i += 40) {
+                    const { error } = await window.supabaseClient
+                        .from('pos_orders')
+                        .upsert(payload.slice(i, i + 40), { onConflict: 'id' });
+                    if (error) console.warn('[SKM RecalcCOGS] pos_orders upsert warning:', error);
+                }
+            }
+        }
+
+        // Always force-recompute & overwrite Cloud pos_daily_summary so Dashboard updates immediately!
+        if (window.SKM && window.SKM.dailySummary) {
+            await window.SKM.dailySummary.syncCompleteLiveDays(true);
+        }
+        if (typeof window.touchCloudSync === 'function') await window.touchCloudSync();
+        if (typeof window.logAction === 'function' && touchedInvoices.size > 0) {
+            window.logAction('update', 'ប្រាក់ចំណេញ & ថ្លៃដើម (COGS)', touchedInvoices.size, `អាប់ដេតថ្លៃដើមវិក្កយបត្រចាស់ (${targetChanges.length} ធាតុ)`, window.activeUser);
+        }
+        if (typeof window.renderDashboard === 'function') window.renderDashboard();
+        if (typeof window.renderUnpaid === 'function') window.renderUnpaid();
+        if (typeof window.renderRecalculateCogsModal === 'function') window.renderRecalculateCogsModal();
+
+        const fresh = window._skmAnalyzeOldInvoiceCogs();
+        const profitTxt = (fresh.oldNetProfit < 0 ? '-$' : '$') + Math.abs(fresh.oldNetProfit).toFixed(2);
+        if (typeof window.showToast === 'function') {
+            window.showToast(
+                mode === 'summary_only'
+                    ? `✅ បាន Sync ប្រវត្តិសង្ខេប Cloud ឡើងវិញ! ចំណេញសុទ្ធ៖ ${profitTxt}`
+                    : `✅ អាប់ដេតថ្លៃដើម ${touchedInvoices.size} វិក្កយបត្រ + Cloud ជោគជ័យ! ចំណេញសុទ្ធថ្មី៖ ${profitTxt}`
+            );
+        }
+    } catch (err) {
+        console.error('[SKM RecalcCOGS Error]', err);
+        if (typeof window.showToast === 'function') window.showToast('❌ មានបញ្ហាក្នុងការអាប់ដេត៖ ' + (err?.message || 'Error'), true);
+    } finally {
+        [btnAll, btnAbn, btnSum].forEach(b => { if (b) b.disabled = false; });
     }
 };
