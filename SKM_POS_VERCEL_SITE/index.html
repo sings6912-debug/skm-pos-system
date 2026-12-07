@@ -1111,13 +1111,12 @@
         updateMockupDateTime();
         setInterval(updateMockupDateTime, 1000);
 
-        // Secure Lead Submission (0 Exposed Bot Tokens in Public HTML!)
-        // Optional: Paste your Cloudflare Worker URL below after deploying telegram_proxy_worker.js
-        const TELEGRAM_RELAY_URL = ''; // e.g. 'https://skm-telegram-lead.sings6912.workers.dev'
+        // Secure Lead Submission via Cloudflare Worker
+        const TELEGRAM_RELAY_URL = 'https://skm-telegram-lead.sings6912.workers.dev';
 
         async function submitForm(e) {
             e.preventDefault();
-            const btn = e.target.querySelector('button');
+            const btn = e.target.querySelector('button[type="submit"]');
             const originalHTML = btn.innerHTML;
             btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> កំពុងបញ្ជូន...';
             btn.disabled = true;
@@ -1132,17 +1131,14 @@
 🏷 ប្រភេទអាជីវកម្ម: ${type}`;
 
             try {
-                if (TELEGRAM_RELAY_URL) {
-                    const resp = await fetch(TELEGRAM_RELAY_URL, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ shopName, phone, type })
-                    });
-                    if (!resp.ok) throw new Error('Relay HTTP ' + resp.status);
-                } else {
-                    // Zero-backend fallback: copy message & open direct Telegram chat to @Jheng6912
-                    try { await navigator.clipboard.writeText(plainMsg); } catch (_) {}
-                    window.open(`https://t.me/Jheng6912?text=${encodeURIComponent(plainMsg)}`, '_blank', 'noopener,noreferrer');
+                const resp = await fetch(TELEGRAM_RELAY_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ shopName, phone, type, message: plainMsg })
+                });
+
+                if (!resp.ok) {
+                    throw new Error('Relay HTTP ' + resp.status);
                 }
 
                 btn.innerHTML = originalHTML;
@@ -1151,16 +1147,18 @@
 
                 const toast = document.getElementById('toast');
                 toast.querySelector('.text-sm').innerText = 'ជោគជ័យ!';
-                toast.querySelector('.text-xs').innerText = TELEGRAM_RELAY_URL
-                    ? 'ព័ត៌មានត្រូវបានបញ្ជូនទៅក្រុមការងារ SKM POS រួចរាល់!'
-                    : 'បានបើក Telegram @Jheng6912 ភ្ជាប់ព័ត៌មានហាងបងរួចជាស្រេច!';
+                toast.querySelector('.text-xs').innerText = 'ព័ត៌មានត្រូវបានបញ្ជូនទៅ Telegram ដោយស្វ័យប្រវត្តិ!';
                 toast.classList.remove('translate-x-[150%]');
                 setTimeout(() => toast.classList.add('translate-x-[150%]'), 4200);
             } catch (error) {
                 btn.innerHTML = originalHTML;
                 btn.disabled = false;
-                // Fallback to direct Telegram chat even if relay network fails
-                window.open(`https://t.me/Jheng6912?text=${encodeURIComponent(plainMsg)}`, '_blank', 'noopener,noreferrer');
+
+                const errToast = document.getElementById('errorToast');
+                errToast.querySelector('.text-sm').innerText = 'បញ្ជូនមិនបាន!';
+                errToast.querySelector('.text-xs').innerText = 'សូមពិនិត្យ Cloudflare Worker ឬបណ្តាញ ហើយសាកម្តងទៀត។';
+                errToast.classList.remove('translate-x-[150%]');
+                setTimeout(() => errToast.classList.add('translate-x-[150%]'), 4000);
             }
         }
 
