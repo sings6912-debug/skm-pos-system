@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SKM Support Directory — AnyDesk Quick Access</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #0b1120;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #8b5cf6;
+      --accent-hover: #7c3aed;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --border: rgba(148, 163, 184, 0.18);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Kantumruy Pro", "Inter", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    .container {
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 20px 16px 60px;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand p {
+      margin: 4px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 8px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: 0.15s ease;
+    }
+
+    .btn:hover { border-color: rgba(139, 92, 246, 0.6); }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-ok {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #fca5a5;
+    }
+
+    .toolbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    @media (max-width: 640px) {
+      .toolbar { grid-template-columns: 1fr; }
+    }
+
+    .input {
+      width: 100%;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    .input:focus { border-color: var(--accent); }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .shop-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .shop-meta {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 4px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .badge-auto {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+
+    .badge-manual {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border: 1px solid rgba(245, 158, 11, 0.35);
+    }
+
+    .cred-box {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: grid;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .cred-line {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .cred-label { color: var(--muted); font-size: 12px; }
+    .cred-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; }
+
+    .note-text {
+      font-size: 12px;
+      color: #cbd5e1;
+      background: rgba(15, 23, 42, 0.45);
+      padding: 8px 10px;
+      border-radius: 10px;
+      border-left: 3px solid var(--accent);
+    }
+
+    .card-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: auto;
+    }
+
+    .card-actions .span-2 { grid-column: span 2; }
+
+    .card-foot {
+      display: flex;
+      justify-content: flex-end;
+      gap: 6px;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn-sm { padding: 6px 9px; font-size: 12px; border-radius: 8px; }
+
+    /* Modal / PIN Overlay */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .overlay.show { display: flex; }
+
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+    }
+
+    .modal h2 { margin: 0 0 6px; font-size: 18px; }
+    .modal p { margin: 0 0 14px; font-size: 13px; color: var(--muted); }
+
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--accent);
+      padding: 11px 15px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 600;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: 0.2s ease;
+      pointer-events: none;
+      z-index: 80;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div class="brand">
+        <h1>🛡️ SKM Support Directory (AnyDesk)</h1>
+        <p id="envHint">រក្សាទុកក្នុងឧបករណ៍ — ការពារ Password ដោយ PIN (ណែនាំប្រើលើ skm_pc_app)</p>
+      </div>
+      <div class="actions-row">
+        <button class="btn btn-primary" onclick="openShopModal()">+ បន្ថែមហាង</button>
+        <button class="btn" onclick="exportJson()">Export JSON</button>
+        <button class="btn" onclick="document.getElementById('importFile').click()">Import JSON</button>
+        <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJson(event)" />
+        <button class="btn" id="lockBtn" onclick="toggleLock()">🔓 ចាក់សោ PIN</button>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <input type="text" id="searchInput" class="input" placeholder="ស្វែងរកឈ្មោះហាង, សាខា, AnyDesk ID, ឬកំណត់ចំណាំ..." oninput="renderShops()" />
+      <select id="statusFilter" class="input" style="max-width: 210px;" onchange="renderShops()">
+        <option value="all">ស្ថានភាពទាំងអស់</option>
+        <option value="auto">Auto Ready (Unattended)</option>
+        <option value="manual">Need Accept</option>
+      </select>
+    </div>
+
+    <div id="shopsGrid" class="grid"></div>
+  </div>
+
+  <!-- PIN Modal -->
+  <div id="pinOverlay" class="overlay">
+    <div class="modal">
+      <h2 id="pinTitle">បញ្ចូល PIN ដើម្បីដោះសោ Password</h2>
+      <p id="pinDesc">PIN លំនាំដើមគឺ <b>1234</b> (អ្នកអាចប្តូរបានបន្ទាប់ពីដោះសោ)</p>
+      <div class="field">
+        <label for="pinInput">លេខ PIN</label>
+        <input type="password" id="pinInput" class="input" maxlength="12" placeholder="បញ្ចូល PIN..." onkeydown="if(event.key==='Enter') submitPin()" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closePinModal()">បោះបង់</button>
+        <button class="btn btn-primary" onclick="submitPin()">បញ្ជាក់</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Shop Modal -->
+  <div id="shopOverlay" class="overlay">
+    <div class="modal">
+      <h2 id="shopModalTitle">បន្ថែមហាងថ្មី</h2>
+      <p>បញ្ចូលព័ត៌មាន AnyDesk របស់ម៉ាស៊ីន POS ហាងអតិថិជន</p>
+      <input type="hidden" id="editShopId" />
+      <div class="field">
+        <label for="shopName">ឈ្មោះហាង *</label>
+        <input type="text" id="shopName" class="input" placeholder="ឧទាហរណ៍៖ SKM Café សាខាទួលគោក" />
+      </div>
+      <div class="field">
+        <label for="anydeskId">AnyDesk ID (Address) *</label>
+        <input type="text" id="anydeskId" class="input" placeholder="ឧទាហរណ៍៖ 1848742691" />
+      </div>
+      <div class="field">
+        <label for="anydeskPass">Unattended Password</label>
+        <input type="text" id="anydeskPass" class="input" placeholder="ពាក្យសម្ងាត់សម្រាប់ចូលស្វ័យប្រវត្តិ" />
+      </div>
+      <div class="field">
+        <label for="accessMode">ប្រភេទការចូល</label>
+        <select id="accessMode" class="input">
+          <option value="auto">Auto Ready (បើក Unattended រួច)</option>
+          <option value="manual">Need Accept (ត្រូវចុច Accept លើម៉ាស៊ីនហាង)</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="shopNote">កំណត់ចំណាំ (ម៉ាស៊ីន, ព្រីនធ័រ, លេខទំនាក់ទំនង)</label>
+        <textarea id="shopNote" class="input" rows="2" placeholder="ឧទាហរណ៍៖ ព្រីនធ័រ 80mm LAN, បងម្ចាស់ហាង 012..."></textarea>
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeShopModal()">បិទ</button>
+        <button class="btn btn-primary" onclick="saveShop()">រក្សាទុក</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'skm_support_shops_v1';
+    const PIN_KEY = 'skm_support_pin_v1';
+
+    let isUnlocked = false;
+    let pendingAction = null;
+
+    function getSavedPin() {
+      return localStorage.getItem(PIN_KEY) || '1234';
+    }
+
+    function loadShops() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (_) {}
+      const sample = [
+        {
+          id: 'shop-1',
+          name: 'ហាងគំរូ — SKM Café & Food',
+          anydeskId: '1848742691',
+          password: '••••••••',
+          mode: 'auto',
+          note: 'ម៉ាស៊ីន POS វិនដូ ១១ + ព្រីនធ័រ 80mm'
+        }
+      ];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(sample));
+      return sample;
+    }
+
+    function saveShopsToStorage(list) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function isMobileDevice() {
+      return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    }
+
+    function requirePin(actionCallback) {
+      if (isUnlocked) {
+        actionCallback();
+        return;
+      }
+      pendingAction = actionCallback;
+      document.getElementById('pinInput').value = '';
+      document.getElementById('pinOverlay').classList.add('show');
+      setTimeout(() => document.getElementById('pinInput').focus(), 50);
+    }
+
+    function closePinModal() {
+      pendingAction = null;
+      document.getElementById('pinOverlay').classList.remove('show');
+    }
+
+    function submitPin() {
+      const entered = document.getElementById('pinInput').value.trim();
+      if (entered === getSavedPin()) {
+        isUnlocked = true;
+        document.getElementById('lockBtn').textContent = '🔒 ចាក់សោវិញ';
+        const act = pendingAction;
+        closePinModal();
+        showToast('ដោះសោ PIN ជោគជ័យ');
+        if (typeof act === 'function') act();
+      } else {
+        showToast('PIN មិនត្រឹមត្រូវទេ');
+      }
+    }
+
+    function toggleLock() {
+      if (!isUnlocked) {
+        requirePin(() => {});
+      } else {
+        isUnlocked = false;
+        document.getElementById('lockBtn').textContent = '🔓 ដោះសោ PIN';
+        renderShops();
+        showToast('បានចាក់សោ Password វិញ');
+      }
+    }
+
+    function cleanId(id) {
+      return String(id || '').replace(/\s+/g, '');
+    }
+
+    async function copyText(val, label) {
+      if (!val) {
+        showToast('មិនមានទិន្នន័យសម្រាប់ Copy ទេ');
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(val);
+      } catch (_) {
+        const ta = document.createElement('textarea');
+        ta.value = val;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      showToast(`បាន Copy ${label}: ${val}`);
+    }
+
+    function triggerAnyDesk(rawId, pass) {
+      const id = cleanId(rawId);
+      if (!id) return;
+      copyText(id, 'AnyDesk ID');
+
+      if (isMobileDevice()) {
+        showToast('លើ Phone៖ បាន Copy ID — សូមបើក App AnyDesk ដើម្បីភ្ជាប់');
+        return;
+      }
+
+      // ព្យាយាមបើក AnyDesk តាម protocol anydesk:<id> លើ Desktop/PC
+      const link = document.createElement('a');
+      link.href = `anydesk:${id}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      if (pass && pass !== '••••••••') {
+        showToast(`កំពុងបើក AnyDesk ទៅ ${id} (Password: ${pass})`);
+      }
+    }
+
+    function openShopModal(editId = null) {
+      const shops = loadShops();
+      document.getElementById('editShopId').value = '';
+      document.getElementById('shopName').value = '';
+      document.getElementById('anydeskId').value = '';
+      document.getElementById('anydeskPass').value = '';
+      document.getElementById('accessMode').value = 'auto';
+      document.getElementById('shopNote').value = '';
+
+      if (editId) {
+        const found = shops.find(s => s.id === editId);
+        if (found) {
+          document.getElementById('shopModalTitle').textContent = 'កែសម្រួលព័ត៌មានហាង';
+          document.getElementById('editShopId').value = found.id;
+          document.getElementById('shopName').value = found.name;
+          document.getElementById('anydeskId').value = found.anydeskId;
+          document.getElementById('anydeskPass').value = found.password || '';
+          document.getElementById('accessMode').value = found.mode || 'auto';
+          document.getElementById('shopNote').value = found.note || '';
+        }
+      } else {
+        document.getElementById('shopModalTitle').textContent = 'បន្ថែមហាងថ្មី';
+      }
+      document.getElementById('shopOverlay').classList.add('show');
+    }
+
+    function closeShopModal() {
+      document.getElementById('shopOverlay').classList.remove('show');
+    }
+
+    function saveShop() {
+      const name = document.getElementById('shopName').value.trim();
+      const anydeskId = cleanId(document.getElementById('anydeskId').value);
+      const password = document.getElementById('anydeskPass').value.trim();
+      const mode = document.getElementById('accessMode').value;
+      const note = document.getElementById('shopNote').value.trim();
+      const editId = document.getElementById('editShopId').value;
+
+      if (!name || !anydeskId) {
+        showToast('សូមបំពេញឈ្មោះហាង និង AnyDesk ID');
+        return;
+      }
+
+      const shops = loadShops();
+      if (editId) {
+        const idx = shops.findIndex(s => s.id === editId);
+        if (idx > -1) {
+          shops[idx] = { ...shops[idx], name, anydeskId, password, mode, note };
+        }
+      } else {
+        shops.unshift({
+          id: 'shop-' + Date.now(),
+          name,
+          anydeskId,
+          password,
+          mode,
+          note
+        });
+      }
+
+      saveShopsToStorage(shops);
+      closeShopModal();
+      renderShops();
+      showToast('បានរក្សាទុកហាងរួចរាល់');
+    }
+
+    function deleteShop(id) {
+      requirePin(() => {
+        const next = loadShops().filter(s => s.id !== id);
+        saveShopsToStorage(next);
+        renderShops();
+        showToast('បានលុបហាងចេញពីបញ្ជី');
+      });
+    }
+
+    function exportJson() {
+      requirePin(() => {
+        const blob = new Blob([JSON.stringify(loadShops(), null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `skm-anydesk-shops-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('បាន Export ឯកសារ JSON');
+      });
+    }
+
+    function importJson(ev) {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!Array.isArray(parsed)) throw new Error('Invalid format');
+          saveShopsToStorage(parsed);
+          renderShops();
+          showToast(`Import បាន ${parsed.length} ហាង`);
+        } catch (_) {
+          showToast('ឯកសារ JSON មិនត្រឹមត្រូវទេ');
+        }
+      };
+      reader.readAsText(file);
+      ev.target.value = '';
+    }
+
+    function renderShops() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const status = document.getElementById('statusFilter').value;
+      const shops = loadShops().filter(s => {
+        const matchStatus = status === 'all' || s.mode === status;
+        const matchQ = !q ||
+          (s.name || '').toLowerCase().includes(q) ||
+          cleanId(s.anydeskId).toLowerCase().includes(q) ||
+          (s.note || '').toLowerCase().includes(q);
+        return matchStatus && matchQ;
+      });
+
+      const grid = document.getElementById('shopsGrid');
+      if (!shops.length) {
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:36px;color:#94a3b8;">មិនមានហាងក្នុងបញ្ជីទេ — ចុច «+ បន្ថែមហាង» ដើម្បីបន្ថែម</div>';
+        return;
+      }
+
+      grid.innerHTML = shops.map(s => {
+        const isAuto = s.mode === 'auto';
+        const shownPass = isUnlocked ? (s.password || '(គ្មាន)') : '••••••';
+        return `
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h3 class="shop-title">${escapeHtml(s.name)}</h3>
+                <div class="shop-meta">ID: ${escapeHtml(cleanId(s.anydeskId))}</div>
+              </div>
+              <span class="badge ${isAuto ? 'badge-auto' : 'badge-manual'}">
+                ${isAuto ? '⚡ Auto Ready' : '✋ Need Accept'}
+              </span>
+            </div>
+
+            <div class="cred-box">
+              <div class="cred-line">
+                <span class="cred-label">AnyDesk ID</span>
+                <span class="cred-val">${escapeHtml(cleanId(s.anydeskId))}</span>
+              </div>
+              <div class="cred-line">
+                <span class="cred-label">Password</span>
+                <span class="cred-val">${escapeHtml(shownPass)}</span>
+              </div>
+            </div>
+
+            ${s.note ? `<div class="note-text">${escapeHtml(s.note)}</div>` : ''}
+
+            <div class="card-actions">
+              <button class="btn btn-sm" onclick="copyText('${escapeJs(cleanId(s.anydeskId))}', 'ID')">📋 Copy ID</button>
+              <button class="btn btn-sm" onclick="requirePin(() => copyText('${escapeJs(s.password || '')}', 'Password'))">🔑 Copy Pass</button>
+              <button class="btn btn-sm btn-ok span-2" onclick="requirePin(() => triggerAnyDesk('${escapeJs(cleanId(s.anydeskId))}', '${escapeJs(s.password || '')}'))">
+                🚀 ចូល AnyDesk ហាងនេះ
+              </button>
+            </div>
+
+            <div class="card-foot">
+              <button class="btn btn-sm" onclick="requirePin(() => openShopModal('${escapeJs(s.id)}'))">✏️ កែ</button>
+              <button class="btn btn-sm btn-danger" onclick="deleteShop('${escapeJs(s.id)}')">🗑️ លុប</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function escapeJs(str) {
+      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    }
+
+    if (isMobileDevice()) {
+      document.getElementById('envHint').textContent =
+        'កំពុងបើកលើ Phone — អាចឆែក ID/Copy និងបើក App AnyDesk (សម្រាប់បញ្ជាពេញលេញ ណែនាំ skm_pc_app)';
+    }
+
+    renderShops();
+  </script>
+</body>
+</html>
