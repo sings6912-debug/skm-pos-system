@@ -1,0 +1,1221 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SKM INTEGRATE POS — 3D CGI Holographic Portal</title>
+
+  <!-- Google Fonts: Orbitron (Futuristic Sci-Fi) + Kantumruy Pro (Khmer) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@300;400;500;600;700&family=Orbitron:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    /* ==========================================================================
+       1. DYNAMIC THEME TOKENS & BASE STYLES
+       ========================================================================== */
+    :root {
+      --neon-1: #00f0ff;
+      --neon-2: #3b82f6;
+      --neon-3: #a855f7;
+      --neon-1-rgb: 0, 240, 255;
+      --neon-2-rgb: 59, 130, 246;
+      --neon-3-rgb: 168, 85, 247;
+      --bg-void: #030510;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: var(--bg-void);
+      color: #f8fafc;
+      font-family: 'Kantumruy Pro', sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .font-cyber {
+      font-family: 'Orbitron', 'Kantumruy Pro', sans-serif;
+    }
+
+    /* Fullscreen 3D WebGL Canvas */
+    #webgl-container {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Subtle CRT / Holographic Scanlines Overlay */
+    .holo-scanlines {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      pointer-events: none;
+      background: repeating-linear-gradient(
+        0deg,
+        rgba(255, 255, 255, 0.015) 0px,
+        rgba(255, 255, 255, 0.015) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+
+    /* ==========================================================================
+       2. HOLOGRAPHIC GLASS HUD & CYBER CORNER BRACKETS
+       ========================================================================== */
+    .hud-glass {
+      background: linear-gradient(145deg, rgba(8, 14, 34, 0.72), rgba(4, 8, 22, 0.86));
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(var(--neon-1-rgb), 0.28);
+      box-shadow:
+        0 0 40px -10px rgba(var(--neon-1-rgb), 0.25),
+        inset 0 0 24px rgba(var(--neon-2-rgb), 0.08);
+      position: relative;
+      transition: border-color 0.6s ease, box-shadow 0.6s ease, transform 0.2s ease-out;
+    }
+
+    /* Glowing Cyber Corner Brackets */
+    .cyber-corners::before,
+    .cyber-corners::after {
+      content: '';
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      pointer-events: none;
+      transition: border-color 0.6s ease, box-shadow 0.6s ease;
+    }
+    .cyber-corners::before {
+      top: -1px;
+      left: -1px;
+      border-top: 2px solid var(--neon-1);
+      border-left: 2px solid var(--neon-1);
+      box-shadow: -3px -3px 10px rgba(var(--neon-1-rgb), 0.5);
+    }
+    .cyber-corners::after {
+      bottom: -1px;
+      right: -1px;
+      border-bottom: 2px solid var(--neon-3);
+      border-right: 2px solid var(--neon-3);
+      box-shadow: 3px 3px 10px rgba(var(--neon-3-rgb), 0.5);
+    }
+
+    /* Laser Scanline Sweep Animation on HUD Reveal */
+    .hud-laser-sweep {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+    .hud-laser-sweep::after {
+      content: '';
+      position: absolute;
+      top: -20%;
+      left: 0;
+      width: 100%;
+      height: 12%;
+      background: linear-gradient(180deg, transparent, rgba(var(--neon-1-rgb), 0.35), transparent);
+      animation: hudSweep 4.5s ease-in-out infinite;
+    }
+    @keyframes hudSweep {
+      0%, 100% { top: -20%; opacity: 0; }
+      15% { opacity: 1; }
+      50% { top: 110%; opacity: 0; }
+    }
+
+    /* ==========================================================================
+       3. NEON INTERACTIVE CONTROLS (TILES, KEYPAD, FINGERPRINT)
+       ========================================================================== */
+    .biz-tile {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .biz-tile:hover {
+      background: rgba(var(--neon-1-rgb), 0.1);
+      border-color: rgba(var(--neon-1-rgb), 0.5);
+      transform: translateY(-2px);
+    }
+    .biz-tile.active {
+      background: linear-gradient(135deg, rgba(var(--neon-1-rgb), 0.22), rgba(var(--neon-2-rgb), 0.16));
+      border-color: var(--neon-1);
+      box-shadow: 0 0 18px -2px rgba(var(--neon-1-rgb), 0.55), inset 0 0 12px rgba(var(--neon-1-rgb), 0.18);
+    }
+
+    .pin-key {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(var(--neon-1-rgb), 0.2);
+      transition: all 0.15s ease;
+    }
+    .pin-key:hover {
+      background: rgba(var(--neon-1-rgb), 0.16);
+      border-color: var(--neon-1);
+      box-shadow: 0 0 14px rgba(var(--neon-1-rgb), 0.4);
+    }
+    .pin-key:active, .pin-key.pressed {
+      transform: scale(0.92);
+      background: rgba(var(--neon-1-rgb), 0.35);
+    }
+
+    .pin-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1.5px solid rgba(var(--neon-1-rgb), 0.45);
+      transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .pin-dot.filled {
+      background: var(--neon-1);
+      border-color: #ffffff;
+      transform: scale(1.25);
+      box-shadow: 0 0 14px var(--neon-1);
+    }
+    .pin-dot.error {
+      background: #ef4444 !important;
+      border-color: #fca5a5 !important;
+      box-shadow: 0 0 16px #ef4444 !important;
+    }
+
+    @keyframes shakeError {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-6px); }
+      80% { transform: translateX(6px); }
+    }
+    .animate-shake {
+      animation: shakeError 0.4s ease-in-out;
+    }
+
+    /* Fingerprint Scanner Laser Beam */
+    .fp-beam {
+      position: absolute;
+      left: 10%;
+      width: 80%;
+      height: 3px;
+      background: var(--neon-1);
+      box-shadow: 0 0 14px 3px var(--neon-1);
+      border-radius: 999px;
+      top: 15%;
+      opacity: 0.45;
+      transition: opacity 0.2s ease;
+    }
+    .fp-pad.scanning .fp-beam {
+      opacity: 1;
+      animation: fpScanMove 0.65s ease-in-out infinite alternate;
+    }
+    @keyframes fpScanMove {
+      0% { top: 14%; }
+      100% { top: 84%; }
+    }
+
+    /* Stage Visibility Transitions */
+    .stage-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .stage-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.96);
+    }
+
+    /* Custom Scrollbar for narrow screens */
+    ::-webkit-scrollbar { width: 5px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(var(--neon-1-rgb), 0.35); border-radius: 999px; }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== 3D WEBGL CGI CANVAS ==================== -->
+  <div id="webgl-container"></div>
+  <div class="holo-scanlines"></div>
+
+  <!-- ==================== TOP FLOATING CONTROLS ==================== -->
+  <div class="fixed top-4 right-4 z-40 flex items-center gap-2.5">
+    <!-- Sound FX Toggle -->
+    <button id="btn-sound" onclick="toggleSound()" class="hud-glass px-3 py-1.5 rounded-full text-xs font-cyber tracking-wider text-slate-300 hover:text-white flex items-center gap-1.5 cursor-pointer" title="Toggle Sci-Fi Sound FX">
+      <svg id="icon-sound-off" class="w-3.5 h-3.5 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+      <svg id="icon-sound-on" class="w-3.5 h-3.5 hidden" style="color: var(--neon-1)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      <span id="sound-label">SFX: OFF</span>
+    </button>
+
+    <!-- Skip Intro Button (Visible in Stage 1) -->
+    <button id="btn-skip" onclick="skipIntro()" class="hud-glass px-3.5 py-1.5 rounded-full text-xs font-semibold text-white hover:brightness-125 transition-all cursor-pointer flex items-center gap-1.5">
+      <span>រំលង / Skip</span>
+      <span class="font-cyber" style="color: var(--neon-1)">»</span>
+    </button>
+  </div>
+
+  <!-- ==================== STAGE 1: CGI BOOT PRELOADER ==================== -->
+  <section id="stage-boot" class="stage-layer flex flex-col items-center justify-between py-10 px-4 pointer-events-none">
+    <!-- Top Brand Header -->
+    <div class="text-center mt-2">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/5 border border-white/10 text-[11px] font-cyber tracking-widest uppercase mb-2" style="color: var(--neon-1)">
+        <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--neon-1); box-shadow: 0 0 8px var(--neon-1)"></span>
+        <span>NEURAL POS CORE v4.0</span>
+      </div>
+      <h1 class="font-cyber text-2xl sm:text-4xl font-extrabold tracking-widest text-white drop-shadow-[0_0_20px_rgba(0,240,255,0.45)]">
+        SKM INTEGRATE POS
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-300 mt-1 tracking-wide">ប្រព័ន្ធគ្រប់គ្រងលក់ទូទៅគ្រប់អាជីវកម្ម</p>
+    </div>
+
+    <!-- Bottom Curved SVG Arc Progress & Telemetry -->
+    <div class="w-full max-w-md flex flex-col items-center mb-2">
+      <div class="relative w-72 sm:w-80 h-20 flex items-end justify-center">
+        <svg viewBox="0 0 320 90" class="w-full h-full overflow-visible">
+          <defs>
+            <linearGradient id="arcGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" style="stop-color: var(--neon-2)" />
+              <stop offset="50%" style="stop-color: var(--neon-1)" />
+              <stop offset="100%" style="stop-color: var(--neon-3)" />
+            </linearGradient>
+            <filter id="arcGlow" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="3.5" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+          <!-- Background Track Arc -->
+          <path d="M 20 78 Q 160 10 300 78" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="5" stroke-linecap="round" />
+          <!-- Animated Glowing Progress Arc -->
+          <path id="boot-arc-fill" d="M 20 78 Q 160 10 300 78" fill="none" stroke="url(#arcGrad)" stroke-width="5" stroke-linecap="round" filter="url(#arcGlow)" stroke-dasharray="305" stroke-dashoffset="305" />
+        </svg>
+
+        <!-- Digital Percentage Counter -->
+        <div class="absolute bottom-1 text-center">
+          <div id="boot-percent" class="font-cyber text-2xl sm:text-3xl font-bold tracking-wider text-white">00.0%</div>
+        </div>
+      </div>
+
+      <!-- Cycling Telemetry Status -->
+      <div id="boot-telemetry" class="font-cyber text-[11px] sm:text-xs tracking-widest uppercase mt-2 text-center" style="color: var(--neon-1)">
+        INITIALIZING UNIVERSAL CORE...
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== STAGE 2: HOLOGRAPHIC 3D HUD LOGIN ==================== -->
+  <section id="stage-hud" class="stage-layer stage-hidden flex items-center justify-center lg:justify-end p-4 sm:p-8 lg:pr-14 overflow-y-auto">
+    <!-- Left Floating 3D Core Label (Desktop Only) -->
+    <div class="hidden lg:flex flex-col items-start fixed left-12 bottom-12 pointer-events-none">
+      <div class="text-[11px] font-cyber tracking-[0.25em] uppercase mb-1" style="color: var(--neon-1)">ACTIVE HOLOGRAM ENGINE</div>
+      <div id="hud-left-mode" class="text-xl font-bold text-white">Retail &amp; Mart • ម៉ាត និងលក់រាយ</div>
+      <div class="text-xs text-slate-400 font-cyber mt-0.5">60FPS WEBGL CGI • MULTI-BUSINESS READY</div>
+    </div>
+
+    <!-- Right-Side 3D Perspective Holographic Glass Panel -->
+    <div id="hud-panel" class="hud-glass cyber-corners rounded-2xl w-full max-w-[460px] p-5 sm:p-6 my-auto">
+      <div class="hud-laser-sweep"></div>
+
+      <!-- HUD Header -->
+      <div class="flex items-start justify-between gap-3 border-b border-white/10 pb-3.5 mb-4">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full animate-pulse" style="background: var(--neon-1); box-shadow: 0 0 10px var(--neon-1)"></span>
+            <h2 class="font-cyber text-lg sm:text-xl font-bold tracking-wider text-white">SKM INTEGRATE POS</h2>
+          </div>
+          <p class="text-xs text-slate-300 mt-0.5">ប្រព័ន្ធគ្រប់គ្រងលក់ទូទៅ • Holographic Access</p>
+        </div>
+        <div class="text-right">
+          <div id="hud-clock" class="font-cyber text-sm font-bold" style="color: var(--neon-1)">00:00:00</div>
+          <div class="text-[10px] font-cyber text-emerald-400 tracking-widest">ONLINE</div>
+        </div>
+      </div>
+
+      <!-- Business Mode Selector (Morphs 3D WebGL Colors Real-Time) -->
+      <div class="mb-4">
+        <div class="flex items-center justify-between text-[11px] text-slate-300 mb-2">
+          <span>ជ្រើសរើសប្រភេទអាជីវកម្ម / Business Mode</span>
+          <span class="font-cyber text-[10px] opacity-75" style="color: var(--neon-1)">LIVE 3D MORPH</span>
+        </div>
+        <div class="grid grid-cols-2 gap-2" id="biz-selector">
+          <button type="button" onclick="setBusinessMode('retail')" data-mode="retail" class="biz-tile active rounded-xl p-2.5 flex items-center gap-2.5 text-left cursor-pointer">
+            <span class="text-lg">🛒</span>
+            <div class="min-w-0">
+              <div class="font-cyber text-[11px] font-bold text-white truncate">Retail &amp; Mart</div>
+              <div class="text-[11px] text-slate-300 truncate">ម៉ាត និងលក់រាយ</div>
+            </div>
+          </button>
+          <button type="button" onclick="setBusinessMode('cafe')" data-mode="cafe" class="biz-tile rounded-xl p-2.5 flex items-center gap-2.5 text-left cursor-pointer">
+            <span class="text-lg">☕</span>
+            <div class="min-w-0">
+              <div class="font-cyber text-[11px] font-bold text-white truncate">Café &amp; Food</div>
+              <div class="text-[11px] text-slate-300 truncate">ហាងកាហ្វេ &amp; អាហារ</div>
+            </div>
+          </button>
+          <button type="button" onclick="setBusinessMode('fashion')" data-mode="fashion" class="biz-tile rounded-xl p-2.5 flex items-center gap-2.5 text-left cursor-pointer">
+            <span class="text-lg">👕</span>
+            <div class="min-w-0">
+              <div class="font-cyber text-[11px] font-bold text-white truncate">Fashion</div>
+              <div class="text-[11px] text-slate-300 truncate">សម្លៀកបំពាក់ &amp; ម៉ូដ</div>
+            </div>
+          </button>
+          <button type="button" onclick="setBusinessMode('service')" data-mode="service" class="biz-tile rounded-xl p-2.5 flex items-center gap-2.5 text-left cursor-pointer">
+            <span class="text-lg">✨</span>
+            <div class="min-w-0">
+              <div class="font-cyber text-[11px] font-bold text-white truncate">Services</div>
+              <div class="text-[11px] text-slate-300 truncate">សេវាកម្ម &amp; សាឡន</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Branch Dropdown & Staff Quick-Select -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mb-4">
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">សាខា / Branch</label>
+          <select id="branch-select" class="w-full bg-slate-900/80 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-400">
+            <option value="សាខាទី១ - Main Branch">សាខាទី១ - Main Branch</option>
+            <option value="សាខាទី២ - Downtown">សាខាទី២ - Downtown</option>
+            <option value="សាខាទី៣ - Airport Hub">សាខាទី៣ - Airport Hub</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-[11px] text-slate-400 mb-1">បុគ្គលិក / Staff</label>
+          <div class="flex gap-1.5" id="staff-chips">
+            <button type="button" onclick="selectStaff('Alex - Manager', this)" class="staff-chip flex-1 py-2 px-2 rounded-xl text-[11px] font-semibold bg-white/10 border border-cyan-400/70 text-white cursor-pointer truncate">Alex (Mgr)</button>
+            <button type="button" onclick="selectStaff('Sophea - Cashier', this)" class="staff-chip flex-1 py-2 px-2 rounded-xl text-[11px] font-semibold bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 cursor-pointer truncate">Sophea</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Dual Unlock Interface: Neon PIN Pad + Holographic Fingerprint Scanner -->
+      <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-3 border-t border-white/10">
+        <!-- Left: 3x4 Neon PIN Pad -->
+        <div class="sm:col-span-7">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] text-slate-300">កូដសម្ងាត់ PIN</span>
+            <span class="font-cyber text-[10px] px-2 py-0.5 rounded bg-white/10" style="color: var(--neon-1)">DEMO: 1234</span>
+          </div>
+
+          <!-- PIN Dots -->
+          <div id="pin-dots" class="flex items-center justify-center gap-3.5 py-2 mb-2 bg-black/30 rounded-xl border border-white/10">
+            <span class="pin-dot"></span>
+            <span class="pin-dot"></span>
+            <span class="pin-dot"></span>
+            <span class="pin-dot"></span>
+          </div>
+
+          <!-- 3x4 Keypad -->
+          <div class="grid grid-cols-3 gap-1.5" id="pin-keypad">
+            <button type="button" onclick="pressPin('1')" class="pin-key font-cyber py-2 rounded-lg text-sm font-bold text-white cursor-pointer">1</button>
+            <button type="button" onclick="pressPin('2')" class="pin-key font-cyber py-2 rounded-lg text-sm font-bold text-white cursor-pointer">2</button>
+            <button type="button" onclick="pressPin('3')" class="pin-key font-cyber py-2 rounded-lg text-sm font-bold text-white cursor-pointer">3</button>
+            <button type="button" onclick="pressPin('4')" class="pin-key font-cyber py-2 rounded-lg text-sm font-bold text-white cursor-pointer">4</button>
+            <button type="button" onclick="pressPin('5')" class="pin-key font-cyber py-2 rounded-lg text-sm font-bold text-white cursor-pointer">5</button>
+            <button type="button" onclick="pressPin('6')" class="pin-key font-cyber py-2 rounded-lg text-sm font-bold text-white cursor-pointer">6</button>
+            <button type="button" onclick="pressPin('7')" class="pin-key font-cyber py-2 rounded-lg text-sm font-bold text-white cursor-pointer">7</button>
+            <button type="button" onclick="pressPin('8')" class="pin-key font-cyber py-2 rounded-lg text-sm font-bold text-white cursor-pointer">8</button>
+            <button type="button" onclick="pressPin('9')" class="pin-key font-cyber py-2 rounded-lg text-sm font-bold text-white cursor-pointer">9</button>
+            <button type="button" onclick="clearPin()" class="pin-key py-2 rounded-lg text-xs font-semibold text-rose-300 cursor-pointer">⌫</button>
+            <button type="button" onclick="pressPin('0')" class="pin-key font-cyber py-2 rounded-lg text-sm font-bold text-white cursor-pointer">0</button>
+            <button type="button" onclick="verifyPin()" class="pin-key font-cyber py-2 rounded-lg text-xs font-bold cursor-pointer" style="color: var(--neon-1)">OK</button>
+          </div>
+        </div>
+
+        <!-- Right: Interactive Holographic Fingerprint Scanner -->
+        <div class="sm:col-span-5 flex flex-col">
+          <div class="text-[11px] text-slate-300 mb-2 text-center">ស្កេនមេដៃ / Biometric</div>
+          <button type="button" id="fp-pad" onclick="triggerBiometricScan()" class="fp-pad flex-1 min-h-[148px] rounded-xl bg-black/35 border border-white/15 hover:border-cyan-400/70 relative flex flex-col items-center justify-center p-3 cursor-pointer overflow-hidden transition-all group">
+            <div class="fp-beam"></div>
+            <!-- SVG Holographic Fingerprint Ridges -->
+            <svg class="w-16 h-16 transition-transform duration-300 group-hover:scale-105" style="color: var(--neon-1); filter: drop-shadow(0 0 8px rgba(var(--neon-1-rgb), 0.65));" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/>
+              <path d="M14 13.12c0 2.38 0 6.38-1 8.88"/>
+              <path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/>
+              <path d="M2 12a10 10 0 0 1 18-6"/>
+              <path d="M2 16h.01"/>
+              <path d="M21.8 16c.2-2 .131-5.354 0-6"/>
+              <path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/>
+              <path d="M8.65 22c.21-.66.45-1.32.57-2"/>
+              <path d="M9 6.8a6 6 0 0 1 9 5.2v2"/>
+            </svg>
+            <span id="fp-status" class="font-cyber text-[10px] tracking-wider mt-2.5 text-slate-300 uppercase">TAP TO SCAN</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Alert Message -->
+      <div id="hud-alert" class="text-center text-xs mt-3 min-h-[18px] text-slate-400"></div>
+    </div>
+  </section>
+
+  <!-- ==================== STAGE 3: LAUNCHED POS WORKSPACE SHELL ==================== -->
+  <section id="stage-dashboard" class="stage-layer stage-hidden flex items-center justify-center p-4 sm:p-8 overflow-y-auto">
+    <div class="hud-glass cyber-corners rounded-3xl w-full max-w-2xl p-6 sm:p-8 text-center">
+      <div class="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-xs font-cyber tracking-wider mb-4">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>WARP COMPLETE • SYSTEM UNLOCKED</span>
+      </div>
+
+      <h2 class="font-cyber text-2xl sm:text-3xl font-extrabold text-white tracking-wide">SKM INTEGRATE POS WORKSPACE</h2>
+      <p class="text-sm text-slate-300 mt-1">ប្រព័ន្ធលក់ទំនិញត្រូវបានបើកដំណើរការដោយជោគជ័យ</p>
+
+      <!-- Active Session Info Grid -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 my-6 text-left">
+        <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+          <div class="text-[11px] text-slate-400">ប្រភេទអាជីវកម្ម / Mode</div>
+          <div id="dash-mode" class="font-bold text-sm text-white mt-1">Retail &amp; Mart</div>
+        </div>
+        <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+          <div class="text-[11px] text-slate-400">សាខា / Branch</div>
+          <div id="dash-branch" class="font-bold text-sm text-white mt-1">សាខាទី១ - Main Branch</div>
+        </div>
+        <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+          <div class="text-[11px] text-slate-400">បុគ្គលិក / Staff</div>
+          <div id="dash-staff" class="font-bold text-sm text-white mt-1">Alex - Manager</div>
+        </div>
+      </div>
+
+      <!-- Live Mock KPI Stats -->
+      <div class="grid grid-cols-3 gap-3 mb-7">
+        <div class="bg-black/30 border border-white/10 rounded-xl p-3">
+          <div class="text-[10px] font-cyber text-slate-400 uppercase">Today Sales</div>
+          <div class="font-cyber text-lg sm:text-xl font-bold mt-1" style="color: var(--neon-1)">$1,482.50</div>
+        </div>
+        <div class="bg-black/30 border border-white/10 rounded-xl p-3">
+          <div class="text-[10px] font-cyber text-slate-400 uppercase">Orders</div>
+          <div class="font-cyber text-lg sm:text-xl font-bold text-white mt-1">64</div>
+        </div>
+        <div class="bg-black/30 border border-white/10 rounded-xl p-3">
+          <div class="text-[10px] font-cyber text-slate-400 uppercase">Cloud Sync</div>
+          <div class="font-cyber text-lg sm:text-xl font-bold text-emerald-400 mt-1">99.9%</div>
+        </div>
+      </div>
+
+      <!-- Action Buttons -->
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+        <button type="button" onclick="replayIntro()" class="w-full sm:w-auto px-6 py-3 rounded-xl font-semibold text-sm text-white flex items-center justify-center gap-2 cursor-pointer transition-all hover:brightness-110 active:scale-95" style="background: linear-gradient(135deg, var(--neon-2), var(--neon-3)); box-shadow: 0 0 24px -4px rgba(var(--neon-2-rgb), 0.7);">
+          <span>🔄 Replay CGI Intro / មើលចលនា CGI ម្តងទៀត</span>
+        </button>
+        <button type="button" onclick="lockToHud()" class="w-full sm:w-auto px-6 py-3 rounded-xl font-semibold text-sm text-white bg-white/10 hover:bg-white/15 border border-white/20 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95">
+          <span>🔒 Lock / ប្តូរអាជីវកម្ម</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== JAVASCRIPT: 3D WEBGL CGI + HUD LOGIC ==================== -->
+  <script>
+    /* ==========================================================================
+       1. BUSINESS THEMES & APP STATE
+       ========================================================================== */
+    const THEMES = {
+      retail: {
+        name: 'Retail & Mart • ម៉ាត និងលក់រាយ',
+        c1: '#00f0ff', c2: '#3b82f6', c3: '#a855f7',
+        rgb1: '0, 240, 255', rgb2: '59, 130, 246', rgb3: '168, 85, 247'
+      },
+      cafe: {
+        name: 'Café & Restaurant • ហាងកាហ្វេ & អាហារ',
+        c1: '#f59e0b', c2: '#fbbf24', c3: '#ec4899',
+        rgb1: '245, 158, 11', rgb2: '251, 191, 36', rgb3: '236, 72, 153'
+      },
+      fashion: {
+        name: 'Fashion & Apparel • សម្លៀកបំពាក់ & ម៉ូដ',
+        c1: '#f43f5e', c2: '#a855f7', c3: '#00f0ff',
+        rgb1: '244, 63, 94', rgb2: '168, 85, 247', rgb3: '0, 240, 255'
+      },
+      service: {
+        name: 'Services & Salon • សេវាកម្ម & សាឡន',
+        c1: '#10b981', c2: '#06b6d4', c3: '#3b82f6',
+        rgb1: '16, 185, 129', rgb2: '6, 182, 212', rgb3: '59, 130, 246'
+      }
+    };
+
+    let currentStage = 'boot'; // 'boot' | 'hud' | 'warp' | 'dashboard'
+    let activeMode = 'retail';
+    let selectedStaff = 'Alex - Manager';
+    let pinValue = '';
+    let isScanningFp = false;
+    let bootProgress = 0;
+    let bootStartTime = 0;
+    const BOOT_DURATION = 3400; // 3.4s CGI boot sequence
+
+    /* ==========================================================================
+       2. WEB AUDIO API SCI-FI SOUND SYNTHESIZER
+       ========================================================================== */
+    let soundEnabled = false;
+    let audioCtx = null;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) audioCtx = new AudioContext();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('icon-sound-on').classList.toggle('hidden', !soundEnabled);
+      document.getElementById('icon-sound-off').classList.toggle('hidden', soundEnabled);
+      document.getElementById('sound-label').textContent = soundEnabled ? 'SFX: ON' : 'SFX: OFF';
+      if (soundEnabled) {
+        initAudio();
+        playTone(880, 0.08, 'sine', 0.08);
+      }
+    }
+
+    function playTone(freq, duration, type = 'sine', vol = 0.08, slideTo = null) {
+      if (!soundEnabled || !audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    /* ==========================================================================
+       3. THREE.JS 3D WEBGL CGI SCENE SETUP
+       ========================================================================== */
+    let scene, camera, renderer;
+    let coreGroup, innerCrystal, wireCrystal, haloSprite, shockwaveRing;
+    let gyroRings = [];
+    let orbitNodes = [];
+    let vortexPoints, vortexGeo, vortexData = [];
+    let starPoints;
+    let pointLight1, pointLight2;
+
+    // Smooth color lerping targets
+    const curColor1 = new THREE.Color(THEMES.retail.c1);
+    const curColor2 = new THREE.Color(THEMES.retail.c2);
+    const curColor3 = new THREE.Color(THEMES.retail.c3);
+    const targetColor1 = new THREE.Color(THEMES.retail.c1);
+    const targetColor2 = new THREE.Color(THEMES.retail.c2);
+    const targetColor3 = new THREE.Color(THEMES.retail.c3);
+
+    // Mouse/Touch Parallax
+    const pointer = { x: 0, y: 0, smoothX: 0, smoothY: 0 };
+    let warpSpeed = 0;
+    let shockwaveScale = 0.1;
+
+    // Generate glowing radial plasma texture on offscreen canvas
+    function createGlowTexture(size = 128, coreAlpha = 1) {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      const ctx = c.getContext('2d');
+      const half = size / 2;
+      const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+      grad.addColorStop(0, `rgba(255, 255, 255, ${coreAlpha})`);
+      grad.addColorStop(0.25, 'rgba(255, 255, 255, 0.75)');
+      grad.addColorStop(0.55, 'rgba(255, 255, 255, 0.2)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      return new THREE.CanvasTexture(c);
+    }
+
+    function initThreeJS() {
+      const container = document.getElementById('webgl-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x030510);
+      scene.fog = new THREE.FogExp2(0x030510, 0.032);
+
+      camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 150);
+      camera.position.set(0, 0, 18); // Starts far back for CGI dolly-in
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      // Lighting
+      scene.add(new THREE.AmbientLight(0x1e293b, 0.8));
+      pointLight1 = new THREE.PointLight(curColor1, 3.2, 30);
+      pointLight1.position.set(4, 4, 6);
+      scene.add(pointLight1);
+
+      pointLight2 = new THREE.PointLight(curColor3, 2.8, 30);
+      pointLight2.position.set(-5, -3, 4);
+      scene.add(pointLight2);
+
+      // Central Holographic Core Group
+      coreGroup = new THREE.Group();
+      scene.add(coreGroup);
+
+      // 1. Inner Faceted Crystal Core
+      const crystalGeo = new THREE.IcosahedronGeometry(1.1, 1);
+      const crystalMat = new THREE.MeshPhongMaterial({
+        color: 0x091026,
+        emissive: curColor2,
+        emissiveIntensity: 0.45,
+        shininess: 120,
+        flatShading: true,
+        transparent: true,
+        opacity: 0.92
+      });
+      innerCrystal = new THREE.Mesh(crystalGeo, crystalMat);
+      coreGroup.add(innerCrystal);
+
+      // Emissive Neon Wireframe Shell
+      const wireGeo = new THREE.IcosahedronGeometry(1.18, 1);
+      const wireMat = new THREE.MeshBasicMaterial({
+        color: curColor1,
+        wireframe: true,
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending
+      });
+      wireCrystal = new THREE.Mesh(wireGeo, wireMat);
+      coreGroup.add(wireCrystal);
+
+      // Volumetric Lens-Flare / Halo Sprite
+      const haloTex = createGlowTexture(256, 0.95);
+      const haloMat = new THREE.SpriteMaterial({
+        map: haloTex,
+        color: curColor1,
+        transparent: true,
+        opacity: 0.75,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+      haloSprite = new THREE.Sprite(haloMat);
+      haloSprite.scale.set(5.2, 5.2, 1);
+      coreGroup.add(haloSprite);
+
+      // 2. Four Counter-Rotating 3D Cybernetic Gyro-Rings
+      const ringSpecs = [
+        { r: 1.85, tube: 0.025, arc: Math.PI * 2, rx: 0.4, ry: 0.2, sx: 0.012, sy: 0.018, sz: 0.006, useC: 1 },
+        { r: 2.35, tube: 0.036, arc: Math.PI * 1.45, rx: -0.7, ry: 0.5, sx: -0.016, sy: 0.01, sz: 0.014, useC: 2 },
+        { r: 2.85, tube: 0.018, arc: Math.PI * 2, rx: 1.1, ry: -0.4, sx: 0.008, sy: -0.02, sz: -0.008, useC: 3 },
+        { r: 3.35, tube: 0.024, arc: Math.PI * 1.65, rx: -0.3, ry: 1.0, sx: -0.01, sy: -0.012, sz: 0.016, useC: 1 }
+      ];
+
+      ringSpecs.forEach(spec => {
+        const g = new THREE.TorusGeometry(spec.r, spec.tube, 12, 96, spec.arc);
+        const m = new THREE.MeshBasicMaterial({
+          color: spec.useC === 1 ? curColor1 : (spec.useC === 2 ? curColor2 : curColor3),
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending
+        });
+        const mesh = new THREE.Mesh(g, m);
+        mesh.rotation.set(spec.rx, spec.ry, 0);
+        mesh.userData = spec;
+        coreGroup.add(mesh);
+        gyroRings.push(mesh);
+      });
+
+      // 3. Expanding Shockwave Ring (For Stage 3 Warp Jump)
+      const shockGeo = new THREE.TorusGeometry(1.4, 0.06, 12, 80);
+      const shockMat = new THREE.MeshBasicMaterial({
+        color: curColor1,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending
+      });
+      shockwaveRing = new THREE.Mesh(shockGeo, shockMat);
+      coreGroup.add(shockwaveRing);
+
+      // 4. Four Orbiting 3D Business Energy Nodes + Orbital Paths
+      const nodeColors = [0x00f0ff, 0xf59e0b, 0xf43f5e, 0x10b981];
+      nodeColors.forEach((col, i) => {
+        const orbitRadius = 3.9 + i * 0.32;
+        const orbitHolder = new THREE.Group();
+        orbitHolder.rotation.set((i - 1.5) * 0.35, i * 0.5, (i % 2 === 0 ? 1 : -1) * 0.25);
+
+        // Faint orbital ring path
+        const pathGeo = new THREE.TorusGeometry(orbitRadius, 0.006, 8, 96);
+        const pathMat = new THREE.MeshBasicMaterial({
+          color: col,
+          transparent: true,
+          opacity: 0.18,
+          blending: THREE.AdditiveBlending
+        });
+        orbitHolder.add(new THREE.Mesh(pathGeo, pathMat));
+
+        // Glowing Orb Node
+        const orbMesh = new THREE.Mesh(
+          new THREE.SphereGeometry(0.14, 16, 16),
+          new THREE.MeshBasicMaterial({ color: col })
+        );
+        const orbHalo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: haloTex,
+          color: col,
+          transparent: true,
+          opacity: 0.85,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        }));
+        orbHalo.scale.set(0.95, 0.95, 1);
+        orbMesh.add(orbHalo);
+
+        const angle = (i / 4) * Math.PI * 2;
+        orbMesh.position.set(Math.cos(angle) * orbitRadius, Math.sin(angle) * orbitRadius, 0);
+        orbitHolder.add(orbMesh);
+        coreGroup.add(orbitHolder);
+
+        orbitNodes.push({ holder: orbitHolder, orb: orbMesh, radius: orbitRadius, angle, speed: 0.007 + i * 0.002 });
+      });
+
+      // 5. 3,600 Swirling 3D Particle Vortex & Energy Trails
+      const PARTICLE_COUNT = 3600;
+      const positions = new Float32Array(PARTICLE_COUNT * 3);
+      const colors = new Float32Array(PARTICLE_COUNT * 3);
+      const pTex = createGlowTexture(64, 1);
+
+      for (let i = 0; i < PARTICLE_COUNT; i++) {
+        const radius = 1.6 + Math.pow(Math.random(), 1.6) * 11.5;
+        const angle = Math.random() * Math.PI * 2;
+        const z = (Math.random() - 0.5) * 16;
+        const speed = (0.0025 + Math.random() * 0.008) * (4 / Math.max(1.5, radius * 0.6));
+
+        positions[i * 3] = Math.cos(angle) * radius;
+        positions[i * 3 + 1] = Math.sin(angle) * radius;
+        positions[i * 3 + 2] = z;
+
+        const mix = Math.random();
+        const c = curColor1.clone().lerp(curColor3, mix);
+        colors[i * 3] = c.r;
+        colors[i * 3 + 1] = c.g;
+        colors[i * 3 + 2] = c.b;
+
+        vortexData.push({ radius, angle, z, speed, mix });
+      }
+
+      vortexGeo = new THREE.BufferGeometry();
+      vortexGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      vortexGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const vortexMat = new THREE.PointsMaterial({
+        size: 0.14,
+        map: pTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0.85,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      });
+
+      vortexPoints = new THREE.Points(vortexGeo, vortexMat);
+      coreGroup.add(vortexPoints);
+
+      // 6. Distant Shimmering Starfield
+      const STAR_COUNT = 1000;
+      const starPos = new Float32Array(STAR_COUNT * 3);
+      for (let i = 0; i < STAR_COUNT; i++) {
+        starPos[i * 3] = (Math.random() - 0.5) * 80;
+        starPos[i * 3 + 1] = (Math.random() - 0.5) * 80;
+        starPos[i * 3 + 2] = (Math.random() - 0.5) * 60 - 15;
+      }
+      const starGeo = new THREE.BufferGeometry();
+      starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+      starPoints = new THREE.Points(starGeo, new THREE.PointsMaterial({
+        size: 0.12,
+        map: pTex,
+        color: 0xcbd5e1,
+        transparent: true,
+        opacity: 0.55,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false
+      }));
+      scene.add(starPoints);
+
+      // Events
+      window.addEventListener('resize', onWindowResize);
+      window.addEventListener('mousemove', onPointerMove);
+      window.addEventListener('touchmove', onTouchMove, { passive: true });
+    }
+
+    function onWindowResize() {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    function onPointerMove(e) {
+      pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    }
+
+    function onTouchMove(e) {
+      if (e.touches && e.touches[0]) {
+        pointer.x = (e.touches[0].clientX / window.innerWidth) * 2 - 1;
+        pointer.y = -(e.touches[0].clientY / window.innerHeight) * 2 + 1;
+      }
+    }
+
+    /* ==========================================================================
+       4. MAIN 60FPS ANIMATION LOOP & CAMERA CHOREOGRAPHY
+       ========================================================================== */
+    function animate(now) {
+      requestAnimationFrame(animate);
+
+      // 1. Smoothly lerp 3D colors toward active Business Theme
+      curColor1.lerp(targetColor1, 0.05);
+      curColor2.lerp(targetColor2, 0.05);
+      curColor3.lerp(targetColor3, 0.05);
+
+      pointLight1.color.copy(curColor1);
+      pointLight2.color.copy(curColor3);
+      innerCrystal.material.emissive.copy(curColor2);
+      wireCrystal.material.color.copy(curColor1);
+      haloSprite.material.color.copy(curColor1);
+      shockwaveRing.material.color.copy(curColor1);
+
+      gyroRings.forEach(ring => {
+        const u = ring.userData.useC;
+        ring.material.color.copy(u === 1 ? curColor1 : (u === 2 ? curColor2 : curColor3));
+      });
+
+      // 2. Smooth Pointer Parallax
+      pointer.smoothX += (pointer.x - pointer.smoothX) * 0.05;
+      pointer.smoothY += (pointer.y - pointer.smoothY) * 0.05;
+
+      // Subtle 3D tilt on HUD panel
+      if (currentStage === 'hud' && window.innerWidth >= 1024) {
+        const hudPanel = document.getElementById('hud-panel');
+        hudPanel.style.transform = `perspective(1200px) rotateY(${pointer.smoothX * 4 - 3}deg) rotateX(${pointer.smoothY * 3}deg)`;
+      }
+
+      // 3. Stage-based Camera & Core Choreography
+      const isDesktop = window.innerWidth >= 1024;
+      let targetCamZ = 9.5;
+      let targetCoreX = 0;
+      let targetCoreY = 0;
+      let spinBoost = 1;
+
+      if (currentStage === 'boot') {
+        updateBootSequence(now);
+        targetCamZ = 16.5 - (bootProgress / 100) * 7.2; // Smooth dolly-in
+        spinBoost = 1 + (bootProgress / 100) * 1.6;
+        warpSpeed = 0;
+      } else if (currentStage === 'hud') {
+        targetCamZ = 9.2;
+        targetCoreX = isDesktop ? -3.1 : 0;
+        targetCoreY = isDesktop ? 0 : 1.7;
+        spinBoost = 1;
+        warpSpeed += (0 - warpSpeed) * 0.08;
+      } else if (currentStage === 'warp') {
+        targetCamZ = -5.0; // Fly straight through the 3D portal!
+        targetCoreX = 0;
+        targetCoreY = 0;
+        spinBoost = 4.5;
+        warpSpeed += (0.85 - warpSpeed) * 0.08;
+
+        // Expanding Shockwave Ring
+        shockwaveScale += 0.38;
+        shockwaveRing.scale.set(shockwaveScale, shockwaveScale, 1);
+        shockwaveRing.material.opacity = Math.max(0, 1 - shockwaveScale / 12);
+      } else if (currentStage === 'dashboard') {
+        targetCamZ = 11.5;
+        targetCoreX = 0;
+        targetCoreY = 0;
+        spinBoost = 0.6;
+        warpSpeed += (0 - warpSpeed) * 0.06;
+      }
+
+      camera.position.z += (targetCamZ - camera.position.z) * (currentStage === 'warp' ? 0.065 : 0.05);
+      camera.position.x += (pointer.smoothX * 0.65 - camera.position.x) * 0.05;
+      camera.position.y += (pointer.smoothY * 0.45 - camera.position.y) * 0.05;
+      camera.lookAt(0, 0, 0);
+
+      coreGroup.position.x += (targetCoreX - coreGroup.position.x) * 0.055;
+      coreGroup.position.y += (targetCoreY - coreGroup.position.y) * 0.055;
+
+      // 4. Rotate Core, Gyro Rings & Orbiting Nodes
+      innerCrystal.rotation.x += 0.007 * spinBoost;
+      innerCrystal.rotation.y += 0.011 * spinBoost;
+      wireCrystal.rotation.x -= 0.005 * spinBoost;
+      wireCrystal.rotation.y -= 0.009 * spinBoost;
+
+      const pulse = 5.0 + Math.sin(now * 0.003) * 0.45;
+      haloSprite.scale.set(pulse, pulse, 1);
+
+      gyroRings.forEach(ring => {
+        ring.rotation.x += ring.userData.sx * spinBoost;
+        ring.rotation.y += ring.userData.sy * spinBoost;
+        ring.rotation.z += ring.userData.sz * spinBoost;
+      });
+
+      orbitNodes.forEach(n => {
+        n.angle += n.speed * spinBoost;
+        n.orb.position.set(Math.cos(n.angle) * n.radius, Math.sin(n.angle) * n.radius, 0);
+      });
+
+      // 5. Update 3,600 Swirling Vortex Particles
+      const posAttr = vortexGeo.attributes.position;
+      const colAttr = vortexGeo.attributes.color;
+      for (let i = 0; i < vortexData.length; i++) {
+        const d = vortexData[i];
+        d.angle += d.speed * spinBoost;
+
+        if (warpSpeed > 0.01) {
+          d.z += warpSpeed * 1.4;
+          if (d.z > 12) d.z = -14;
+        }
+
+        posAttr.array[i * 3] = Math.cos(d.angle) * d.radius;
+        posAttr.array[i * 3 + 1] = Math.sin(d.angle) * d.radius;
+        posAttr.array[i * 3 + 2] = d.z;
+
+        // Smoothly tint particles to active theme
+        colAttr.array[i * 3] = curColor1.r + (curColor3.r - curColor1.r) * d.mix;
+        colAttr.array[i * 3 + 1] = curColor1.g + (curColor3.g - curColor1.g) * d.mix;
+        colAttr.array[i * 3 + 2] = curColor1.b + (curColor3.b - curColor1.b) * d.mix;
+      }
+      posAttr.needsUpdate = true;
+      colAttr.needsUpdate = true;
+
+      starPoints.rotation.z += 0.0004;
+
+      renderer.render(scene, camera);
+    }
+
+    /* ==========================================================================
+       5. STAGE 1: BOOT SEQUENCE CONTROLLER
+       ========================================================================== */
+    const telemetryMessages = [
+      'INITIALIZING UNIVERSAL CORE...',
+      'LOADING 3D HOLOGRAPHIC ENGINE...',
+      'SYNCING MULTI-BUSINESS MODULES...',
+      'SYSTEM ONLINE'
+    ];
+
+    function updateBootSequence(now) {
+      if (!bootStartTime) bootStartTime = now;
+      const elapsed = now - bootStartTime;
+      const t = Math.min(1, elapsed / BOOT_DURATION);
+      // Smooth ease-out curve
+      const eased = 1 - Math.pow(1 - t, 2.4);
+      bootProgress = eased * 100;
+
+      // Update Curved SVG Arc & Percentage
+      const arc = document.getElementById('boot-arc-fill');
+      arc.style.strokeDashoffset = 305 - (305 * eased);
+      document.getElementById('boot-percent').textContent = bootProgress.toFixed(1).padStart(4, '0') + '%';
+
+      const msgIdx = Math.min(3, Math.floor(eased * 3.8));
+      document.getElementById('boot-telemetry').textContent = telemetryMessages[msgIdx];
+
+      if (t >= 1) {
+        enterHudStage();
+      }
+    }
+
+    function skipIntro() {
+      initAudio();
+      playTone(620, 0.1, 'triangle', 0.07);
+      enterHudStage();
+    }
+
+    function enterHudStage() {
+      currentStage = 'hud';
+      document.getElementById('stage-boot').classList.add('stage-hidden');
+      document.getElementById('btn-skip').classList.add('hidden');
+      document.getElementById('stage-dashboard').classList.add('stage-hidden');
+      document.getElementById('stage-hud').classList.remove('stage-hidden');
+    }
+
+    /* ==========================================================================
+       6. STAGE 2: MULTI-BUSINESS MORPH, PIN PAD & FINGERPRINT SCANNER
+       ========================================================================== */
+    function setBusinessMode(modeKey) {
+      initAudio();
+      playTone(540, 0.09, 'sine', 0.06, 760);
+      activeMode = modeKey;
+      const th = THEMES[modeKey];
+
+      // Update CSS variables
+      const root = document.documentElement;
+      root.style.setProperty('--neon-1', th.c1);
+      root.style.setProperty('--neon-2', th.c2);
+      root.style.setProperty('--neon-3', th.c3);
+      root.style.setProperty('--neon-1-rgb', th.rgb1);
+      root.style.setProperty('--neon-2-rgb', th.rgb2);
+      root.style.setProperty('--neon-3-rgb', th.rgb3);
+
+      // Update 3D WebGL target colors (lerped smoothly in animate loop)
+      targetColor1.set(th.c1);
+      targetColor2.set(th.c2);
+      targetColor3.set(th.c3);
+
+      // Update UI active state
+      document.querySelectorAll('.biz-tile').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.mode === modeKey);
+      });
+      document.getElementById('hud-left-mode').textContent = th.name;
+    }
+
+    function selectStaff(name, btnEl) {
+      initAudio();
+      playTone(680, 0.06, 'sine', 0.05);
+      selectedStaff = name;
+      document.querySelectorAll('.staff-chip').forEach(el => {
+        el.classList.remove('bg-white/10', 'border-cyan-400/70', 'text-white');
+        el.classList.add('bg-white/5', 'border-white/10', 'text-slate-300');
+      });
+      btnEl.classList.remove('bg-white/5', 'border-white/10', 'text-slate-300');
+      btnEl.classList.add('bg-white/10', 'border-cyan-400/70', 'text-white');
+    }
+
+    function updatePinDots(isError = false) {
+      const dots = document.querySelectorAll('#pin-dots .pin-dot');
+      dots.forEach((dot, i) => {
+        dot.classList.toggle('filled', i < pinValue.length);
+        dot.classList.toggle('error', isError);
+      });
+    }
+
+    function pressPin(digit) {
+      if (currentStage !== 'hud' || pinValue.length >= 4) return;
+      initAudio();
+      playTone(720 + parseInt(digit) * 30, 0.05, 'sine', 0.05);
+      pinValue += digit;
+      document.getElementById('hud-alert').textContent = '';
+      updatePinDots(false);
+      if (pinValue.length === 4) {
+        setTimeout(verifyPin, 160);
+      }
+    }
+
+    function clearPin() {
+      initAudio();
+      playTone(320, 0.06, 'sine', 0.05);
+      pinValue = pinValue.slice(0, -1);
+      updatePinDots(false);
+    }
+
+    function verifyPin() {
+      if (currentStage !== 'hud') return;
+      if (pinValue === '1234') {
+        triggerWarpLaunch();
+      } else {
+        playTone(180, 0.25, 'sawtooth', 0.08, 120);
+        const dotsWrap = document.getElementById('pin-dots');
+        updatePinDots(true);
+        dotsWrap.classList.add('animate-shake');
+        document.getElementById('hud-alert').innerHTML = '<span class="text-rose-400">លេខកូដមិនត្រឹមត្រូវ! សូមប្រើ Demo PIN: 1234</span>';
+        setTimeout(() => {
+          dotsWrap.classList.remove('animate-shake');
+          pinValue = '';
+          updatePinDots(false);
+        }, 550);
+      }
+    }
+
+    function triggerBiometricScan() {
+      if (currentStage !== 'hud' || isScanningFp) return;
+      initAudio();
+      isScanningFp = true;
+      const pad = document.getElementById('fp-pad');
+      const status = document.getElementById('fp-status');
+      pad.classList.add('scanning');
+      status.textContent = 'SCANNING...';
+      status.style.color = 'var(--neon-1)';
+      playTone(440, 0.9, 'sine', 0.06, 880);
+
+      setTimeout(() => {
+        status.textContent = 'VERIFIED ✓';
+        status.style.color = '#34d399';
+        setTimeout(() => {
+          pad.classList.remove('scanning');
+          status.textContent = 'TAP TO SCAN';
+          status.style.color = '';
+          isScanningFp = false;
+          triggerWarpLaunch();
+        }, 280);
+      }, 950);
+    }
+
+    /* ==========================================================================
+       7. STAGE 3: CGI HYPERSPACE WARP JUMP & DASHBOARD SHELL
+       ========================================================================== */
+    function triggerWarpLaunch() {
+      currentStage = 'warp';
+      playTone(320, 0.85, 'triangle', 0.1, 1400);
+      shockwaveScale = 0.2;
+      shockwaveRing.material.opacity = 1;
+
+      // Hide HUD
+      document.getElementById('stage-hud').classList.add('stage-hidden');
+
+      // Populate Dashboard Info
+      document.getElementById('dash-mode').textContent = THEMES[activeMode].name;
+      document.getElementById('dash-branch').textContent = document.getElementById('branch-select').value;
+      document.getElementById('dash-staff').textContent = selectedStaff;
+
+      // Reveal Dashboard after CGI Warp Fly-Through
+      setTimeout(() => {
+        currentStage = 'dashboard';
+        pinValue = '';
+        updatePinDots(false);
+        document.getElementById('stage-dashboard').classList.remove('stage-hidden');
+      }, 1050);
+    }
+
+    function replayIntro() {
+      initAudio();
+      playTone(500, 0.12, 'sine', 0.06);
+      document.getElementById('stage-dashboard').classList.add('stage-hidden');
+      document.getElementById('stage-boot').classList.remove('stage-hidden');
+      document.getElementById('btn-skip').classList.remove('hidden');
+      bootProgress = 0;
+      bootStartTime = 0;
+      camera.position.z = 18;
+      currentStage = 'boot';
+    }
+
+    function lockToHud() {
+      initAudio();
+      playTone(420, 0.1, 'sine', 0.06);
+      document.getElementById('stage-dashboard').classList.add('stage-hidden');
+      document.getElementById('stage-hud').classList.remove('stage-hidden');
+      currentStage = 'hud';
+    }
+
+    // Physical Keyboard Support for PIN Pad
+    window.addEventListener('keydown', (e) => {
+      if (currentStage !== 'hud') return;
+      if (e.key >= '0' && e.key <= '9') pressPin(e.key);
+      else if (e.key === 'Backspace') clearPin();
+      else if (e.key === 'Enter') verifyPin();
+    });
+
+    // Live Clock
+    setInterval(() => {
+      const el = document.getElementById('hud-clock');
+      if (el) el.textContent = new Date().toLocaleTimeString([], { hour12: false });
+    }, 1000);
+
+    // Initialize Three.js & Start Loop on Window Load
+    window.onload = function () {
+      initThreeJS();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>

@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SKM INTEGRATE POS — 3D CGI Splash Intro</title>
+
+  <!-- Google Fonts: Outfit (Modern Cinema Latin) + Kantumruy Pro (Khmer) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Three.js v0.160.0 Import Map (jsDelivr CDN) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+
+  <style>
+    :root {
+      --mood-primary: #38bdf8;
+      --mood-secondary: #818cf8;
+      --mood-glow: rgba(56, 189, 248, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      background-color: #03050a;
+      color: #f8fafc;
+      font-family: 'Kantumruy Pro', 'Outfit', sans-serif;
+      overflow: hidden;
+    }
+
+    .font-cinema {
+      font-family: 'Outfit', 'Kantumruy Pro', sans-serif;
+    }
+
+    /* =========================================================================
+       STANDALONE CGI INTRO OVERLAY (#cgi-intro-overlay)
+       Drop this entire section + script into any POS website as a preloader.
+       ========================================================================= */
+    #cgi-intro-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background-color: #03050a;
+      overflow: hidden;
+      opacity: 1;
+      transition: opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #cgi-intro-overlay.is-fading {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    #cgi-intro-overlay.is-hidden {
+      display: none;
+      pointer-events: none;
+    }
+
+    #cgi-canvas-wrap {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Subtle Anamorphic Horizontal Lens Flare & Volumetric Radial Glow */
+    .anamorphic-flare {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 140vw;
+      height: 2px;
+      transform: translate(-50%, -50%);
+      background: linear-gradient(
+        90deg,
+        transparent 0%,
+        rgba(255, 255, 255, 0) 20%,
+        var(--mood-glow) 45%,
+        rgba(255, 255, 255, 0.75) 50%,
+        var(--mood-glow) 55%,
+        rgba(255, 255, 255, 0) 80%,
+        transparent 100%
+      );
+      filter: blur(1.5px);
+      opacity: 0.22;
+      pointer-events: none;
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+
+    .volumetric-backdrop {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 48%, var(--mood-glow) 0%, rgba(3, 5, 10, 0) 58%);
+      opacity: 0.18;
+      pointer-events: none;
+      transition: opacity 0.8s ease;
+    }
+
+    /* Luminous Warp Flash Layer */
+    #warp-flash {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 50% 50%, #ffffff 0%, var(--mood-primary) 45%, #03050a 100%);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 25;
+      transition: opacity 0.35s ease-in;
+    }
+
+    /* Minimalist Cinema Typography Reveal (Phase 5) */
+    #cinema-title-wrap {
+      position: absolute;
+      left: 50%;
+      bottom: 13%;
+      transform: translateX(-50%) translateY(16px);
+      text-align: center;
+      pointer-events: none;
+      z-index: 15;
+      opacity: 0;
+      width: 92%;
+      max-width: 680px;
+      transition: opacity 0.85s cubic-bezier(0.16, 1, 0.3, 1), transform 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #cinema-title-wrap.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .metallic-sweep-text {
+      background: linear-gradient(
+        110deg,
+        #94a3b8 0%,
+        #f8fafc 38%,
+        #ffffff 50%,
+        var(--mood-primary) 62%,
+        #94a3b8 100%
+      );
+      background-size: 240% 100%;
+      background-position: 120% 0;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 0 22px var(--mood-glow));
+    }
+
+    #cinema-title-wrap.is-visible .metallic-sweep-text {
+      animation: lightSweep 2.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes lightSweep {
+      0% { background-position: 120% 0; }
+      100% { background-position: -30% 0; }
+    }
+
+    /* Ultra-Thin 2px Bottom Progress Line */
+    #cgi-progress-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.08);
+      z-index: 20;
+    }
+
+    #cgi-progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--mood-secondary), var(--mood-primary), #ffffff);
+      box-shadow: 0 0 12px var(--mood-primary), 0 0 4px #ffffff;
+    }
+
+    /* Subtle Phase Indicator Text */
+    #cgi-phase-label {
+      position: absolute;
+      left: 50%;
+      bottom: 14px;
+      transform: translateX(-50%);
+      z-index: 20;
+      font-size: 10px;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: rgba(248, 250, 252, 0.45);
+      white-space: nowrap;
+      pointer-events: none;
+      transition: opacity 0.4s ease;
+    }
+
+    .phase-word {
+      transition: color 0.35s ease, text-shadow 0.35s ease;
+    }
+    .phase-word.active {
+      color: #ffffff;
+      text-shadow: 0 0 10px var(--mood-primary);
+    }
+
+    /* Unobtrusive Top-Right Controls during Playback */
+    .intro-mini-btn {
+      opacity: 0.35;
+      transition: opacity 0.25s ease, background-color 0.25s ease;
+    }
+    .intro-mini-btn:hover {
+      opacity: 0.95;
+      background-color: rgba(255, 255, 255, 0.12);
+    }
+
+    /* Mood Pill Active State */
+    .mood-pill.active {
+      border-color: var(--mood-primary);
+      background: rgba(255, 255, 255, 0.12);
+      box-shadow: 0 0 18px -4px var(--mood-glow);
+      color: #ffffff;
+    }
+
+    .speed-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================================
+       1. FULLSCREEN 3D CGI INTRO OVERLAY (ZERO CLUTTER, AUTO-PLAYS)
+       ========================================================================= -->
+  <div id="cgi-intro-overlay" aria-label="SKM INTEGRATE POS CGI Intro">
+    <div id="cgi-canvas-wrap"></div>
+    <div class="volumetric-backdrop" id="volumetric-backdrop"></div>
+    <div class="anamorphic-flare" id="anamorphic-flare"></div>
+    <div id="warp-flash"></div>
+
+    <!-- Unobtrusive Top-Right Skip & Sound Toggle -->
+    <div class="fixed top-4 right-4 z-30 flex items-center gap-2">
+      <button id="btn-intro-sound" type="button" class="intro-mini-btn px-2.5 py-1.5 rounded-full border border-white/15 bg-white/5 text-white text-[11px] font-cinema tracking-wider flex items-center gap-1.5 cursor-pointer" title="Toggle Sound">
+        <span id="intro-sound-icon">🔇</span>
+      </button>
+      <button id="btn-skip-intro" type="button" class="intro-mini-btn px-3.5 py-1.5 rounded-full border border-white/15 bg-white/5 text-white text-[11px] font-cinema tracking-widest uppercase cursor-pointer">
+        Skip
+      </button>
+    </div>
+
+    <!-- Phase 5 Cinema Typography Reveal -->
+    <div id="cinema-title-wrap">
+      <h1 class="font-cinema metallic-sweep-text text-3xl sm:text-5xl font-bold tracking-[0.28em] uppercase">
+        SKM INTEGRATE POS
+      </h1>
+      <p class="mt-2.5 text-sm sm:text-base text-slate-300/90 font-normal tracking-wide">
+        ប្រព័ន្ធគ្រប់គ្រងអាជីវកម្មគ្រប់ប្រភេទ
+      </p>
+    </div>
+
+    <!-- Tiny Phase Indicator + 2px Glowing Progress Line -->
+    <div id="cgi-phase-label" class="font-cinema">
+      <span class="phase-word" data-phase="1">F&amp;B</span> ·
+      <span class="phase-word" data-phase="2">RETAIL</span> ·
+      <span class="phase-word" data-phase="3">FASHION</span> ·
+      <span class="phase-word" data-phase="4">SERVICES</span> ·
+      <span class="phase-word" data-phase="5">READY</span>
+    </div>
+    <div id="cgi-progress-track">
+      <div id="cgi-progress-fill"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================================
+       2. SIMULATED POS SYSTEM UNDERNEATH + FLOATING CONTROL DOCK
+       ========================================================================= -->
+  <main id="pos-underneath" class="relative w-full h-full bg-slate-950 overflow-hidden flex items-center justify-center">
+    <!-- Blurred Minimalist POS Workspace Preview in Background -->
+    <div class="absolute inset-0 p-4 sm:p-6 flex gap-4 opacity-40 blur-[5px] scale-[1.02] pointer-events-none select-none">
+      <!-- Mock Sidebar -->
+      <div class="hidden md:flex flex-col w-20 bg-slate-900/90 border border-white/10 rounded-2xl p-3 gap-4 items-center">
+        <div class="w-10 h-10 rounded-xl bg-sky-500/30 border border-sky-400/40"></div>
+        <div class="w-9 h-9 rounded-lg bg-white/10"></div>
+        <div class="w-9 h-9 rounded-lg bg-white/5"></div>
+        <div class="w-9 h-9 rounded-lg bg-white/5"></div>
+        <div class="w-9 h-9 rounded-lg bg-white/5"></div>
+      </div>
+      <!-- Mock Product Grid -->
+      <div class="flex-1 bg-slate-900/80 border border-white/10 rounded-2xl p-5 flex flex-col gap-4">
+        <div class="flex justify-between items-center">
+          <div class="h-8 w-48 rounded-lg bg-white/10"></div>
+          <div class="h-8 w-32 rounded-lg bg-white/10"></div>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 flex-1">
+          <div class="rounded-xl bg-white/5 border border-white/10 p-3 flex flex-col justify-between"><div class="h-24 rounded-lg bg-amber-500/15"></div><div class="h-3 w-2/3 bg-white/15 rounded mt-2"></div></div>
+          <div class="rounded-xl bg-white/5 border border-white/10 p-3 flex flex-col justify-between"><div class="h-24 rounded-lg bg-sky-500/15"></div><div class="h-3 w-3/4 bg-white/15 rounded mt-2"></div></div>
+          <div class="rounded-xl bg-white/5 border border-white/10 p-3 flex flex-col justify-between"><div class="h-24 rounded-lg bg-violet-500/15"></div><div class="h-3 w-1/2 bg-white/15 rounded mt-2"></div></div>
+          <div class="rounded-xl bg-white/5 border border-white/10 p-3 flex flex-col justify-between"><div class="h-24 rounded-lg bg-emerald-500/15"></div><div class="h-3 w-2/3 bg-white/15 rounded mt-2"></div></div>
+          <div class="rounded-xl bg-white/5 border border-white/10 p-3 flex flex-col justify-between"><div class="h-24 rounded-lg bg-rose-500/15"></div><div class="h-3 w-3/5 bg-white/15 rounded mt-2"></div></div>
+          <div class="rounded-xl bg-white/5 border border-white/10 p-3 flex flex-col justify-between"><div class="h-24 rounded-lg bg-indigo-500/15"></div><div class="h-3 w-2/3 bg-white/15 rounded mt-2"></div></div>
+          <div class="hidden sm:flex rounded-xl bg-white/5 border border-white/10 p-3 flex-col justify-between"><div class="h-24 rounded-lg bg-cyan-500/15"></div><div class="h-3 w-1/2 bg-white/15 rounded mt-2"></div></div>
+          <div class="hidden lg:flex rounded-xl bg-white/5 border border-white/10 p-3 flex-col justify-between"><div class="h-24 rounded-lg bg-amber-500/15"></div><div class="h-3 w-3/4 bg-white/15 rounded mt-2"></div></div>
+        </div>
+      </div>
+      <!-- Mock Cart Panel -->
+      <div class="hidden lg:flex flex-col w-80 bg-slate-900/90 border border-white/10 rounded-2xl p-5 justify-between">
+        <div class="space-y-3">
+          <div class="h-6 w-36 bg-white/15 rounded"></div>
+          <div class="h-14 w-full bg-white/5 rounded-xl"></div>
+          <div class="h-14 w-full bg-white/5 rounded-xl"></div>
+          <div class="h-14 w-full bg-white/5 rounded-xl"></div>
+        </div>
+        <div class="space-y-3">
+          <div class="h-12 w-full bg-white/10 rounded-xl"></div>
+          <div class="h-12 w-full bg-emerald-500/30 rounded-xl"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Centered Floating Control Dock -->
+    <div class="relative z-10 w-[92%] max-w-lg rounded-3xl bg-slate-900/75 backdrop-blur-2xl border border-white/15 p-6 sm:p-7 shadow-[0_25px_70px_rgba(0,0,0,0.75)] text-center">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-[11px] font-cinema tracking-widest uppercase mb-3">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>POS SYSTEM READY</span>
+      </div>
+
+      <h2 class="text-xl sm:text-2xl font-bold text-white">ប្រព័ន្ធ POS រួចរាល់សម្រាប់ប្រើប្រាស់</h2>
+      <p class="text-xs sm:text-sm text-slate-400 mt-1">
+        ផ្ទាំង CGI Intro បានបញ្ចប់ដោយរលូន — សាកល្បងប្តូរពណ៌ ឬល្បឿន រួចចាក់ម្តងទៀត
+      </p>
+
+      <!-- Primary Replay CTA -->
+      <button id="btn-replay-sound" type="button" class="mt-5 w-full py-3.5 px-5 rounded-2xl font-semibold text-sm sm:text-base text-white flex items-center justify-center gap-2.5 cursor-pointer transition-all hover:brightness-110 active:scale-[0.98]" style="background: linear-gradient(135deg, var(--mood-secondary), var(--mood-primary)); box-shadow: 0 10px 30px -6px var(--mood-glow);">
+        <span>🎬</span>
+        <span>ចាក់ម្តងទៀត (Replay CGI + សំឡេង)</span>
+      </button>
+
+      <!-- Color Mood Selector Pills -->
+      <div class="mt-5 text-left">
+        <div class="text-[11px] text-slate-400 mb-2 font-medium">ពណ៌បរិយាកាស CGI / Color Mood</div>
+        <div class="grid grid-cols-2 gap-2" id="mood-selector">
+          <button type="button" data-mood="sapphire" class="mood-pill active px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-xs font-cinema font-medium text-slate-300 flex items-center gap-2 cursor-pointer transition-all">
+            <span class="w-3 h-3 rounded-full bg-sky-400 shadow-[0_0_8px_#38bdf8]"></span>
+            <span>Cyber Sapphire</span>
+          </button>
+          <button type="button" data-mood="gold" class="mood-pill px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-xs font-cinema font-medium text-slate-300 flex items-center gap-2 cursor-pointer transition-all">
+            <span class="w-3 h-3 rounded-full bg-amber-400 shadow-[0_0_8px_#fbbf24]"></span>
+            <span>Luxury Gold</span>
+          </button>
+          <button type="button" data-mood="emerald" class="mood-pill px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-xs font-cinema font-medium text-slate-300 flex items-center gap-2 cursor-pointer transition-all">
+            <span class="w-3 h-3 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+            <span>Emerald Pulse</span>
+          </button>
+          <button type="button" data-mood="bronze" class="mood-pill px-3 py-2 rounded-xl border border-white/10 bg-white/5 text-xs font-cinema font-medium text-slate-300 flex items-center gap-2 cursor-pointer transition-all">
+            <span class="w-3 h-3 rounded-full bg-orange-400 shadow-[0_0_8px_#fb923c]"></span>
+            <span>Espresso Bronze</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Speed Toggle -->
+      <div class="mt-4 text-left">
+        <div class="text-[11px] text-slate-400 mb-2 font-medium">ល្បឿនចាក់ / Playback Speed</div>
+        <div class="grid grid-cols-2 gap-2 p-1 rounded-xl bg-black/40 border border-white/10" id="speed-selector">
+          <button type="button" data-speed="3.5" class="speed-btn py-2 px-2 rounded-lg text-xs font-medium text-slate-400 border border-transparent cursor-pointer transition-all">
+            រហ័ស 3.5s (ប្រើប្រចាំថ្ងៃ)
+          </button>
+          <button type="button" data-speed="6.5" class="speed-btn active py-2 px-2 rounded-lg text-xs font-medium text-slate-300 border border-transparent cursor-pointer transition-all">
+            ភាពយន្ត 6.5s (បង្ហាញឡូយ)
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================================
+       3. MODULAR 3D WEBGL CGI ENGINE + WEB AUDIO SYNTHESIZER
+       ========================================================================= -->
+  <script type="module">
+    import * as THREE from 'three';
+    import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+    import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+    import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+
+    /* -------------------------------------------------------------------------
+       A. MOOD PALETTES & CONFIGURATION
+       ------------------------------------------------------------------------- */
+    const MOODS = {
+      sapphire: {
+        primary: '#38bdf8',
+        secondary: '#6366f1',
+        glow: 'rgba(56, 189, 248, 0.45)',
+        coreHex: 0x38bdf8,
+        ringHex: 0x818cf8
+      },
+      gold: {
+        primary: '#fbbf24',
+        secondary: '#f59e0b',
+        glow: 'rgba(251, 191, 36, 0.45)',
+        coreHex: 0xfbbf24,
+        ringHex: 0xfde68a
+      },
+      emerald: {
+        primary: '#34d399',
+        secondary: '#06b6d4',
+        glow: 'rgba(52, 211, 153, 0.45)',
+        coreHex: 0x34d399,
+        ringHex: 0x22d3ee
+      },
+      bronze: {
+        primary: '#fb923c',
+        secondary: '#d97706',
+        glow: 'rgba(251, 146, 60, 0.45)',
+        coreHex: 0xfb923c,
+        ringHex: 0xf59e0b
+      }
+    };
+
+    const PARTICLE_COUNT = 6500;
+    let activeMoodKey = 'sapphire';
+    let introDuration = 6.5; // seconds (6.5s cinema default)
+    let isPlaying = false;
+    let startTime = 0;
+    let lastSegment = -1;
+    let soundEnabled = false;
+    let triggeredLockChime = false;
+    let triggeredWarpWhoosh = false;
+
+    /* -------------------------------------------------------------------------
+       B. CINEMATIC WEB AUDIO SYNTHESIZER (NO EXTERNAL MP3s)
+       ------------------------------------------------------------------------- */
+    class CinematicAudio {
+      constructor() {
+        this.ctx = null;
+        this.humOsc = null;
+        this.humGain = null;
+      }
+
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+      }
+
+      startHum() {
+        if (!soundEnabled) return;
+        this.ensureContext();
+        if (!this.ctx) return;
+        this.stopHum();
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(52, now);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(140, now);
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.065, now + 0.6);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+
+        this.humOsc = osc;
+        this.humGain = gain;
+      }
+
+      stopHum() {
+        if (this.humOsc && this.humGain && this.ctx) {
+          try {
+            const now = this.ctx.currentTime;
+            this.humGain.gain.cancelScheduledValues(now);
+            this.humGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+            this.humOsc.stop(now + 0.28);
+          } catch (e) {}
+        }
+        this.humOsc = null;
+        this.humGain = null;
+      }
+
+      playMorphShimmer(baseFreq = 320) {
+        if (!soundEnabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        [1, 1.5, 2].forEach((mult, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(baseFreq * mult, now + idx * 0.04);
+          osc.frequency.exponentialRampToValueAtTime(baseFreq * mult * 1.18, now + 0.55);
+
+          gain.gain.setValueAtTime(0.0001, now + idx * 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.025 / (idx + 1), now + 0.12);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.65);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + idx * 0.04);
+          osc.stop(now + 0.7);
+        });
+      }
+
+      playLockChime() {
+        if (!soundEnabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.5]; // C5 major crystalline chord
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.03);
+          gain.gain.setValueAtTime(0.0001, now + i * 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.04 / (1 + i * 0.2), now + i * 0.03 + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.35);
+
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.03);
+          osc.stop(now + 1.4);
+        });
+      }
+
+      playWarpWhoosh() {
+        if (!soundEnabled || !this.ctx) return;
+        const now = this.ctx.currentTime;
+        const bufferSize = this.ctx.sampleRate * 0.9;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.value = 1.8;
+        filter.frequency.setValueAtTime(180, now);
+        filter.frequency.exponentialRampToValueAtTime(2200, now + 0.55);
+        filter.frequency.exponentialRampToValueAtTime(300, now + 0.85);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.14, now + 0.35);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.88);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start(now);
+        noise.stop(now + 0.9);
+      }
+    }
+
+    const audio = new CinematicAudio();
+
+    /* -------------------------------------------------------------------------
+       C. PROCEDURAL 3D POINT-CLOUD SHAPE GENERATORS (6,500 PARTICLES)
+       ------------------------------------------------------------------------- */
+    function generateShapes(count) {
+      const ignition = new Float32Array(count * 3);
+      const coffee = new Float32Array(count * 3);
+      const bag = new Float32Array(count * 3);
+      const diamond = new Float32Array(count * 3);
+      const core = new Float32Array(count * 3);
+
+      for (let i = 0; i < count; i++) {
+        const i3 = i * 3;
+        const r1 = Math.random();
+        const r2 = Math.random();
+        const r3 = Math.random();
+
+        // 1. ENERGY IGNITION: Swirling Singularity Burst
+        const igR = Math.pow(r1, 1.8) * 3.8;
+        const igTheta = r2 * Math.PI * 2;
+        const igPhi = Math.acos(2 * r3 - 1);
+        ignition[i3]     = igR * Math.sin(igPhi) * Math.cos(igTheta);
+        ignition[i3 + 1] = igR * Math.sin(igPhi) * Math.sin(igTheta);
+        ignition[i3 + 2] = igR * Math.cos(igPhi);
+
+        // 2. COFFEE CUP + HANDLE + RISING STEAM (Cafe & F&B)
+        if (i < count * 0.62) {
+          // Tapered cup body
+          const y = (r1 - 0.5) * 2.1 - 0.25;
+          const radius = 0.85 + (y + 1.3) * 0.18;
+          const angle = r2 * Math.PI * 2;
+          coffee[i3]     = Math.cos(angle) * radius;
+          coffee[i3 + 1] = y;
+          coffee[i3 + 2] = Math.sin(angle) * radius;
+        } else if (i < count * 0.78) {
+          // Cup handle arc on right side
+          const a = (r1 - 0.5) * Math.PI * 1.15;
+          const tubeA = r2 * Math.PI * 2;
+          const hR = 0.55;
+          const tR = 0.1;
+          coffee[i3]     = 1.05 + (hR + Math.cos(tubeA) * tR) * Math.cos(a);
+          coffee[i3 + 1] = -0.2 + (hR + Math.cos(tubeA) * tR) * Math.sin(a);
+          coffee[i3 + 2] = Math.sin(tubeA) * tR;
+        } else {
+          // Rising organic steam curls above cup
+          const strand = i % 3;
+          const t = r1;
+          const baseX = (strand - 1) * 0.45;
+          coffee[i3]     = baseX + Math.sin(t * 7.5 + strand * 2.1) * 0.22 + (r2 - 0.5) * 0.12;
+          coffee[i3 + 1] = 0.95 + t * 1.65;
+          coffee[i3 + 2] = Math.cos(t * 6.0 + strand) * 0.18 + (r3 - 0.5) * 0.12;
+        }
+
+        // 3. SHOPPING BAG / RETAIL PACKAGE (Retail & Mart)
+        if (i < count * 0.80) {
+          // Rectangular bag walls
+          const face = i % 5;
+          const w = 1.9, h = 2.1, d = 0.85;
+          if (face === 0) { // Front
+            bag[i3] = (r1 - 0.5) * w; bag[i3 + 1] = (r2 - 0.5) * h - 0.25; bag[i3 + 2] = d * 0.5;
+          } else if (face === 1) { // Back
+            bag[i3] = (r1 - 0.5) * w; bag[i3 + 1] = (r2 - 0.5) * h - 0.25; bag[i3 + 2] = -d * 0.5;
+          } else if (face === 2) { // Left
+            bag[i3] = -w * 0.5; bag[i3 + 1] = (r1 - 0.5) * h - 0.25; bag[i3 + 2] = (r2 - 0.5) * d;
+          } else if (face === 3) { // Right
+            bag[i3] = w * 0.5; bag[i3 + 1] = (r1 - 0.5) * h - 0.25; bag[i3 + 2] = (r2 - 0.5) * d;
+          } else { // Bottom
+            bag[i3] = (r1 - 0.5) * w; bag[i3 + 1] = -h * 0.5 - 0.25; bag[i3 + 2] = (r2 - 0.5) * d;
+          }
+        } else {
+          // Twin curved top handles
+          const side = i % 2 === 0 ? 0.22 : -0.22;
+          const a = r1 * Math.PI;
+          bag[i3]     = Math.cos(a) * 0.48;
+          bag[i3 + 1] = 0.80 + Math.sin(a) * 0.62;
+          bag[i3 + 2] = side + (r2 - 0.5) * 0.06;
+        }
+
+        // 4. BOUTIQUE DIAMOND / PRISM (Fashion & Services)
+        const dH = (r1 - 0.5) * 3.1; // height from -1.55 to 1.55
+        const dScale = dH > 0.35
+          ? Math.max(0.02, (1.55 - dH) / 1.2) * 1.45
+          : Math.max(0.02, (dH + 1.55) / 1.9) * 1.45;
+        const facet = Math.floor(r2 * 8);
+        const a0 = (facet / 8) * Math.PI * 2;
+        const a1 = ((facet + 1) / 8) * Math.PI * 2;
+        const edgeMix = r3;
+        diamond[i3]     = (Math.cos(a0) * (1 - edgeMix) + Math.cos(a1) * edgeMix) * dScale;
+        diamond[i3 + 1] = dH;
+        diamond[i3 + 2] = (Math.sin(a0) * (1 - edgeMix) + Math.sin(a1) * edgeMix) * dScale;
+
+        // 5. UNIFIED GEOMETRIC CUBE CORE EMBLEM
+        if (i < count * 0.58) {
+          // Crisp 12-edge glowing 3D Cube frame
+          const edge = i % 12;
+          const s = 1.05;
+          const t = (r1 - 0.5) * 2 * s;
+          const jitter = (r2 - 0.5) * 0.04;
+          const coords = [
+            [t, s, s], [t, -s, s], [t, s, -s], [t, -s, -s],
+            [s, t, s], [-s, t, s], [s, t, -s], [-s, t, -s],
+            [s, s, t], [-s, s, t], [s, -s, t], [-s, -s, t]
+          ][edge];
+          core[i3]     = coords[0] + jitter;
+          core[i3 + 1] = coords[1] + jitter;
+          core[i3 + 2] = coords[2] + jitter;
+        } else {
+          // Dense glowing energy core sphere inside cube
+          const cr = 0.55 * Math.cbrt(r1);
+          const ct = r2 * Math.PI * 2;
+          const cp = Math.acos(2 * r3 - 1);
+          core[i3]     = cr * Math.sin(cp) * Math.cos(ct);
+          core[i3 + 1] = cr * Math.sin(cp) * Math.sin(ct);
+          core[i3 + 2] = cr * Math.cos(cp);
+        }
+      }
+
+      return { ignition, coffee, bag, diamond, core };
+    }
+
+    /* -------------------------------------------------------------------------
+       D. THREE.JS SCENE, SHADER PARTICLES, GYRO RINGS & BLOOM COMPOSER
+       ------------------------------------------------------------------------- */
+    const container = document.getElementById('cgi-canvas-wrap');
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x03050a);
+
+    const camera = new THREE.PerspectiveCamera(
+      window.innerWidth < 640 ? 60 : 46,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      120
+    );
+    camera.position.set(0, 0, 10.5);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
+    container.appendChild(renderer.domElement);
+
+    // Post-processing with UnrealBloomPass (safe fallback to standard renderer)
+    let composer = null;
+    try {
+      composer = new EffectComposer(renderer);
+      composer.addPass(new RenderPass(scene, camera));
+      const bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(window.innerWidth, window.innerHeight),
+        0.95, // strength
+        0.55, // radius
+        0.18  // threshold
+      );
+      composer.addPass(bloomPass);
+    } catch (err) {
+      console.warn('EffectComposer fallback to standard WebGLRenderer:', err);
+      composer = null;
+    }
+
+    // Master Group for Core + Particles
+    const stageGroup = new THREE.Group();
+    scene.add(stageGroup);
+
+    // Generate 3D Morph Targets
+    const shapes = generateShapes(PARTICLE_COUNT);
+    const particleGeo = new THREE.BufferGeometry();
+    const startAttr = new THREE.BufferAttribute(new Float32Array(shapes.ignition), 3);
+    const endAttr = new THREE.BufferAttribute(new Float32Array(shapes.coffee), 3);
+    const seeds = new Float32Array(PARTICLE_COUNT);
+    for (let i = 0; i < PARTICLE_COUNT; i++) seeds[i] = Math.random();
+
+    particleGeo.setAttribute('position', startAttr);
+    particleGeo.setAttribute('aEndPos', endAttr);
+    particleGeo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+
+    // Custom GLSL ShaderMaterial: Soft Radial Glow + Organic Swirl Morph
+    const particleUniforms = {
+      uMorph: { value: 0 },
+      uTime: { value: 0 },
+      uColorA: { value: new THREE.Color(0x38bdf8) },
+      uColorB: { value: new THREE.Color(0xf59e0b) },
+      uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+      uSwirlStrength: { value: 1.0 }
+    };
+
+    const particleMat = new THREE.ShaderMaterial({
+      uniforms: particleUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: `
+        attribute vec3 aEndPos;
+        attribute float aSeed;
+        uniform float uMorph;
+        uniform float uTime;
+        uniform float uPixelRatio;
+        uniform float uSwirlStrength;
+        varying float vSeed;
+        varying float vAlpha;
+
+        void main() {
+          vSeed = aSeed;
+          float m = clamp(uMorph, 0.0, 1.0);
+          // Smooth cubic ease
+          float ease = m * m * (3.0 - 2.0 * m);
+          vec3 pos = mix(position, aEndPos, ease);
+
+          // Organic 3D vortex swirl peak at mid-transition
+          float swirlAmt = sin(ease * 3.14159265) * uSwirlStrength;
+          float angle = swirlAmt * (1.8 + aSeed * 1.6);
+          float cs = cos(angle);
+          float sn = sin(angle);
+          pos.xz = mat2(cs, -sn, sn, cs) * pos.xz;
+          pos.y += sin(uTime * 2.2 + aSeed * 12.0) * 0.045 + swirlAmt * (aSeed - 0.5) * 0.9;
+
+          vec4 mvPosition = modelViewMatrix * vec4(pos, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+
+          float size = (16.0 + aSeed * 18.0) * uPixelRatio / max(1.0, -mvPosition.z);
+          gl_PointSize = clamp(size, 1.5, 42.0);
+          vAlpha = 0.55 + 0.45 * sin(uTime * 3.0 + aSeed * 20.0);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColorA;
+        uniform vec3 uColorB;
+        uniform float uMorph;
+        varying float vSeed;
+        varying float vAlpha;
+
+        void main() {
+          float dist = length(gl_PointCoord - vec2(0.5));
+          if (dist > 0.5) discard;
+          // Soft cinema radial falloff
+          float glow = pow(1.0 - dist * 2.0, 2.2);
+          vec3 col = mix(uColorA, uColorB, clamp(uMorph, 0.0, 1.0));
+          // Slight hot white core
+          col = mix(col, vec3(1.0), glow * 0.35);
+          gl_FragColor = vec4(col, glow * vAlpha * 0.92);
+        }
+      `
+    });
+
+    const particleSystem = new THREE.Points(particleGeo, particleMat);
+    stageGroup.add(particleSystem);
+
+    // Counter-Rotating Precision Gyroscopic Rings (Reveal in Phase 4 & 5)
+    const gyroGroup = new THREE.Group();
+    gyroGroup.scale.setScalar(0.001);
+    stageGroup.add(gyroGroup);
+
+    const ringSpecs = [
+      { r: 2.05, tube: 0.018, arc: Math.PI * 2, rx: 0.5, ry: 0.2, sx: 0.012, sy: 0.018 },
+      { r: 2.45, tube: 0.024, arc: Math.PI * 1.55, rx: -0.6, ry: 0.8, sx: -0.015, sy: 0.011 },
+      { r: 2.85, tube: 0.012, arc: Math.PI * 2, rx: 1.1, ry: -0.4, sx: 0.008, sy: -0.016 }
+    ];
+    const gyroRings = ringSpecs.map((spec) => {
+      const geo = new THREE.TorusGeometry(spec.r, spec.tube, 12, 96, spec.arc);
+      const mat = new THREE.MeshBasicMaterial({
+        color: MOODS[activeMoodKey].ringHex,
+        transparent: true,
+        opacity: 0.78,
+        blending: THREE.AdditiveBlending
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.rotation.set(spec.rx, spec.ry, 0);
+      mesh.userData = spec;
+      gyroGroup.add(mesh);
+      return mesh;
+    });
+
+    // Expanding Shockwave Ring on Emblem Lock-up
+    const shockGeo = new THREE.TorusGeometry(1.5, 0.035, 12, 96);
+    const shockMat = new THREE.MeshBasicMaterial({
+      color: MOODS[activeMoodKey].coreHex,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending
+    });
+    const shockRing = new THREE.Mesh(shockGeo, shockMat);
+    stageGroup.add(shockRing);
+
+    // Distant Slow-Drifting Starfield
+    const starCount = 900;
+    const starPositions = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      starPositions[i * 3]     = (Math.random() - 0.5) * 70;
+      starPositions[i * 3 + 1] = (Math.random() - 0.5) * 70;
+      starPositions[i * 3 + 2] = (Math.random() - 0.5) * 50 - 10;
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const starField = new THREE.Points(
+      starGeo,
+      new THREE.PointsMaterial({ color: 0x94a3b8, size: 0.08, transparent: true, opacity: 0.45 })
+    );
+    scene.add(starField);
+
+    /* -------------------------------------------------------------------------
+       E. CHOREOGRAPHY & TIMELINE CONTROLLER (5 PHASES)
+       ------------------------------------------------------------------------- */
+    const overlayEl = document.getElementById('cgi-intro-overlay');
+    const titleWrapEl = document.getElementById('cinema-title-wrap');
+    const progressFillEl = document.getElementById('cgi-progress-fill');
+    const warpFlashEl = document.getElementById('warp-flash');
+    const flareEl = document.getElementById('anamorphic-flare');
+    const phaseWords = document.querySelectorAll('#cgi-phase-label .phase-word');
+
+    function setMorphSegment(segIndex, fromArr, toArr, hexA, hexB, swirl = 1.0) {
+      if (lastSegment === segIndex) return;
+      lastSegment = segIndex;
+      startAttr.array.set(fromArr);
+      startAttr.needsUpdate = true;
+      endAttr.array.set(toArr);
+      endAttr.needsUpdate = true;
+      particleUniforms.uColorA.value.setHex(hexA);
+      particleUniforms.uColorB.value.setHex(hexB);
+      particleUniforms.uSwirlStrength.value = swirl;
+
+      if (segIndex === 1) audio.playMorphShimmer(290);
+      if (segIndex === 2) audio.playMorphShimmer(360);
+      if (segIndex === 3) audio.playMorphShimmer(440);
+    }
+
+    function setActivePhaseWord(phaseNum) {
+      phaseWords.forEach((el) => {
+        el.classList.toggle('active', Number(el.dataset.phase) === phaseNum);
+      });
+    }
+
+    function applyMood(moodKey) {
+      activeMoodKey = moodKey;
+      const m = MOODS[moodKey];
+      const root = document.documentElement;
+      root.style.setProperty('--mood-primary', m.primary);
+      root.style.setProperty('--mood-secondary', m.secondary);
+      root.style.setProperty('--mood-glow', m.glow);
+
+      gyroRings.forEach((r) => r.material.color.setHex(m.ringHex));
+      shockRing.material.color.setHex(m.coreHex);
+
+      document.querySelectorAll('.mood-pill').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.mood === moodKey);
+      });
+    }
+
+    function startIntro(withAudio = false) {
+      if (withAudio) {
+        soundEnabled = true;
+        updateSoundIcon();
+      }
+      isPlaying = true;
+      startTime = performance.now();
+      lastSegment = -1;
+      triggeredLockChime = false;
+      triggeredWarpWhoosh = false;
+
+      // Reset DOM states
+      overlayEl.classList.remove('is-hidden', 'is-fading');
+      titleWrapEl.classList.remove('is-visible');
+      warpFlashEl.style.opacity = '0';
+      progressFillEl.style.width = '0%';
+      flareEl.style.opacity = '0.22';
+      flareEl.style.transform = 'translate(-50%, -50%) scaleX(1)';
+
+      // Reset 3D states
+      camera.position.set(0, 0, 11.2);
+      stageGroup.rotation.set(0, 0, 0);
+      gyroGroup.scale.setScalar(0.001);
+      shockRing.scale.setScalar(0.1);
+      shockRing.material.opacity = 0;
+
+      if (soundEnabled) audio.startHum();
+    }
+
+    function finishIntro() {
+      if (!isPlaying) return;
+      isPlaying = false;
+      audio.stopHum();
+      overlayEl.classList.add('is-fading');
+      setTimeout(() => {
+        if (!isPlaying) overlayEl.classList.add('is-hidden');
+      }, 860);
+    }
+
+    /* -------------------------------------------------------------------------
+       F. 60FPS ANIMATION LOOP
+       ------------------------------------------------------------------------- */
+    function animate(now) {
+      requestAnimationFrame(animate);
+      if (!isPlaying) return;
+
+      const elapsedSec = (now - startTime) / 1000;
+      const t = Math.min(1, elapsedSec / introDuration);
+      const mood = MOODS[activeMoodKey];
+
+      particleUniforms.uTime.value = elapsedSec;
+      progressFillEl.style.width = `${(t * 100).toFixed(2)}%`;
+
+      // Slow ambient starfield & stage rotation
+      starField.rotation.z += 0.0005;
+      stageGroup.rotation.y = elapsedSec * 0.28;
+
+      if (t < 0.22) {
+        // PHASE 1: Energy Ignition (0% - 22%)
+        const p = t / 0.22;
+        setMorphSegment(0, shapes.ignition, shapes.coffee, mood.coreHex, 0xf59e0b, 0.85);
+        particleUniforms.uMorph.value = p * 0.35;
+        camera.position.z = 11.2 - p * 3.4;
+        setActivePhaseWord(1);
+      } else if (t < 0.42) {
+        // PHASE 2: Coffee Cup + Steam (22% - 42%)
+        const p = (t - 0.22) / 0.20;
+        setMorphSegment(1, shapes.ignition, shapes.coffee, mood.coreHex, 0xf59e0b, 0.9);
+        particleUniforms.uMorph.value = 0.35 + p * 0.65;
+        camera.position.z = 7.8 - p * 0.6;
+        setActivePhaseWord(1);
+      } else if (t < 0.62) {
+        // PHASE 3: Morph -> Shopping Bag (42% - 62%, Electric Cyan)
+        const p = (t - 0.42) / 0.20;
+        setMorphSegment(2, shapes.coffee, shapes.bag, 0xf59e0b, 0x06b6d4, 1.15);
+        particleUniforms.uMorph.value = p;
+        camera.position.z = 7.2 - p * 0.3;
+        setActivePhaseWord(2);
+      } else if (t < 0.80) {
+        // PHASE 4: Morph -> Diamond Prism (62% - 71%) then Converge -> Unified Core (71% - 80%)
+        if (t < 0.71) {
+          const p = (t - 0.62) / 0.09;
+          setMorphSegment(3, shapes.bag, shapes.diamond, 0x06b6d4, 0xa855f7, 1.2);
+          particleUniforms.uMorph.value = p;
+          setActivePhaseWord(3);
+        } else {
+          const p = (t - 0.71) / 0.09;
+          setMorphSegment(4, shapes.diamond, shapes.core, 0xa855f7, mood.coreHex, 0.95);
+          particleUniforms.uMorph.value = p;
+          gyroGroup.scale.setScalar(Math.max(0.001, p));
+          setActivePhaseWord(4);
+        }
+      } else {
+        // PHASE 5: Emblem Lock-up, Typography Reveal & Portal Warp (80% - 100%)
+        const p = (t - 0.80) / 0.20;
+        setMorphSegment(4, shapes.diamond, shapes.core, 0xa855f7, mood.coreHex, 0.95);
+        particleUniforms.uMorph.value = 1.0;
+        gyroGroup.scale.setScalar(1.0);
+        setActivePhaseWord(5);
+
+        if (!triggeredLockChime) {
+          triggeredLockChime = true;
+          titleWrapEl.classList.add('is-visible');
+          audio.playLockChime();
+        }
+
+        // Expanding Shockwave Ring
+        const shockP = Math.min(1, p * 2.2);
+        shockRing.scale.setScalar(0.5 + shockP * 5.2);
+        shockRing.material.opacity = Math.max(0, (1 - shockP) * 0.85);
+
+        // Portal Warp Acceleration in final 40% of Phase 5
+        if (p > 0.58) {
+          const wp = (p - 0.58) / 0.42;
+          if (!triggeredWarpWhoosh) {
+            triggeredWarpWhoosh = true;
+            audio.playWarpWhoosh();
+          }
+          camera.position.z = 6.9 - Math.pow(wp, 2.3) * 10.5;
+          flareEl.style.opacity = String(0.22 + wp * 0.78);
+          flareEl.style.transform = `translate(-50%, -50%) scaleX(${1 + wp * 1.4})`;
+          warpFlashEl.style.opacity = String(Math.pow(wp, 2.2) * 0.95);
+        }
+      }
+
+      // Spin Precision Gyro Rings
+      gyroRings.forEach((ring) => {
+        ring.rotation.x += ring.userData.sx;
+        ring.rotation.y += ring.userData.sy;
+      });
+
+      // Render via Bloom Composer or Safe Fallback
+      if (composer) {
+        composer.render();
+      } else {
+        renderer.render(scene, camera);
+      }
+
+      if (t >= 1) {
+        finishIntro();
+      }
+    }
+
+    /* -------------------------------------------------------------------------
+       G. UI EVENT HANDLERS & RESPONSIVE RESIZE
+       ------------------------------------------------------------------------- */
+    function updateSoundIcon() {
+      document.getElementById('intro-sound-icon').textContent = soundEnabled ? '🔊' : '🔇';
+    }
+
+    document.getElementById('btn-intro-sound').addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      updateSoundIcon();
+      if (soundEnabled && isPlaying) audio.startHum();
+      else audio.stopHum();
+    });
+
+    document.getElementById('btn-skip-intro').addEventListener('click', finishIntro);
+
+    document.getElementById('btn-replay-sound').addEventListener('click', () => {
+      startIntro(true);
+    });
+
+    document.getElementById('mood-selector').addEventListener('click', (e) => {
+      const btn = e.target.closest('.mood-pill');
+      if (btn) applyMood(btn.dataset.mood);
+    });
+
+    document.getElementById('speed-selector').addEventListener('click', (e) => {
+      const btn = e.target.closest('.speed-btn');
+      if (!btn) return;
+      introDuration = parseFloat(btn.dataset.speed);
+      document.querySelectorAll('.speed-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+
+    window.addEventListener('resize', () => {
+      camera.fov = window.innerWidth < 640 ? 60 : 46;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      if (composer) composer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // Auto-start CGI Intro on Page Load
+    applyMood('sapphire');
+    startIntro(false);
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>
