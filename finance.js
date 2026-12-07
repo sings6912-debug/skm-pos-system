@@ -513,6 +513,288 @@ window.processDebtPayment = async function() {
 window.currentEditingInvoice = null;
 window.originalEditingInvoiceItems = [];
 
+// =========================================================================
+// ✏️ SMART SEARCHABLE PRODUCT PICKER FOR EDIT INVOICE MODAL (v12.49)
+// =========================================================================
+window._editInvSearchHighlightIdx = -1;
+window._editInvFilteredMatches = [];
+
+function _escEditInvHtml(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+}
+
+function _ensureEditInvSearchStyles() {
+    if (document.getElementById('skm-edit-inv-search-style')) return;
+    const st = document.createElement('style');
+    st.id = 'skm-edit-inv-search-style';
+    st.innerHTML = `
+        .skm-edit-inv-search-wrap { position: relative; flex: 1; min-width: 0; }
+        .skm-edit-inv-search-clear {
+            position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+            background: rgba(148,163,184,0.22); color: var(--text-muted, #94a3b8);
+            border: none; width: 24px; height: 24px; border-radius: 50%;
+            cursor: pointer; font-size: 12px; font-weight: 800;
+            display: none; align-items: center; justify-content: center; padding: 0;
+        }
+        .skm-edit-inv-search-clear:hover { background: var(--danger, #ef4444); color: #fff; }
+        .skm-edit-inv-dropdown {
+            display: none; position: absolute; top: calc(100% + 5px); left: 0; right: 0;
+            max-height: 270px; overflow-y: auto; z-index: 2500;
+            background: var(--bg-card, #1e293b); color: var(--text-main, #f8fafc);
+            border: 1.5px solid var(--primary, #10b981); border-radius: 10px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
+        }
+        .skm-edit-inv-opt {
+            padding: 9px 12px; cursor: pointer; display: flex; justify-content: space-between;
+            align-items: center; gap: 10px; border-bottom: 1px solid var(--border, rgba(148,163,184,0.18));
+            transition: background 0.12s ease;
+        }
+        .skm-edit-inv-opt:last-child { border-bottom: none; }
+        .skm-edit-inv-opt:hover, .skm-edit-inv-opt.is-active {
+            background: rgba(16, 185, 129, 0.16);
+        }
+        .skm-edit-inv-opt-name {
+            font-weight: 800; font-size: 13.5px; color: var(--text-main, #f8fafc);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .skm-edit-inv-opt-sub {
+            font-size: 11px; color: var(--text-muted, #94a3b8); margin-top: 2px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .skm-edit-inv-opt-meta {
+            text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
+        }
+        .skm-edit-inv-opt-price { font-weight: 900; font-size: 13.5px; color: var(--success, #10b981); }
+        .skm-edit-inv-opt-stock { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
+        .skm-edit-inv-dd-footer {
+            padding: 7px 12px; font-size: 11px; text-align: center;
+            color: var(--text-muted, #94a3b8); background: rgba(0,0,0,0.08);
+        }
+    `;
+    document.head.appendChild(st);
+}
+
+function _ensureEditInvSearchBoxMounted() {
+    _ensureEditInvSearchStyles();
+    const existingInp = document.getElementById('editInvProductSearch');
+    if (existingInp) return existingInp;
+
+    // Fallback auto-upgrade in case an older cached index.html still has plain <select id="editInvAddItemSelect">
+    const sel = document.getElementById('editInvAddItemSelect');
+    if (!sel || !sel.parentElement) return null;
+    const host = sel.parentElement;
+    host.classList.add('skm-edit-inv-search-wrap');
+    sel.style.display = 'none';
+
+    const inp = document.createElement('input');
+    inp.type = 'text';
+    inp.id = 'editInvProductSearch';
+    inp.className = 'form-control';
+    inp.autocomplete = 'off';
+    inp.placeholder = '🔍 វាយឈ្មោះទំនិញ ឬស្កេនបាកូដដើម្បីស្វែងរក...';
+    inp.style.cssText = 'width:100%; padding-right:36px;';
+    inp.setAttribute('oninput', 'window.filterEditInvProducts(this.value)');
+    inp.setAttribute('onfocus', 'window.filterEditInvProducts(this.value)');
+    inp.setAttribute('onkeydown', 'window.handleEditInvSearchKey(event)');
+
+    const clr = document.createElement('button');
+    clr.type = 'button';
+    clr.id = 'editInvSearchClearBtn';
+    clr.className = 'skm-edit-inv-search-clear';
+    clr.title = 'សម្អាត';
+    clr.textContent = '✕';
+    clr.setAttribute('onclick', 'window.clearEditInvProductSearch()');
+
+    const dd = document.createElement('div');
+    dd.id = 'editInvSearchResults';
+    dd.className = 'skm-edit-inv-dropdown';
+
+    host.insertBefore(inp, sel);
+    host.insertBefore(clr, sel);
+    host.insertBefore(dd, sel);
+    return inp;
+}
+
+window.clearEditInvProductSearch = function() {
+    const inp = document.getElementById('editInvProductSearch');
+    const clr = document.getElementById('editInvSearchClearBtn');
+    const sel = document.getElementById('editInvAddItemSelect');
+    if (inp) { inp.value = ''; inp.focus(); }
+    if (clr) clr.style.display = 'none';
+    if (sel) sel.value = '';
+    window._editInvSearchHighlightIdx = -1;
+    window.filterEditInvProducts('');
+};
+
+window.hideEditInvSearchDropdown = function() {
+    const dd = document.getElementById('editInvSearchResults');
+    if (dd) dd.style.display = 'none';
+};
+
+window.filterEditInvProducts = function(rawQuery) {
+    const dd = document.getElementById('editInvSearchResults');
+    const clr = document.getElementById('editInvSearchClearBtn');
+    const sel = document.getElementById('editInvAddItemSelect');
+    if (!dd) return;
+
+    const q = String(rawQuery || '').trim().toLowerCase();
+    if (clr) clr.style.display = q ? 'inline-flex' : 'none';
+    if (!q && sel) sel.value = '';
+
+    const products = window.inventory || JSON.parse(localStorage.getItem(window.getBranchKey('inv_pro'))) || [];
+    const allowZero = Boolean(
+        (window.sysSettings && window.sysSettings.preorder) ||
+        (window.currentEditingInvoice && String(window.currentEditingInvoice.status || '').toLowerCase() === 'preorder')
+    );
+
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const matched = [];
+    for (let i = 0; i < products.length; i++) {
+        const p = products[i];
+        if (!p) continue;
+        const pQty = parseFloat(p.qty) || 0;
+        if (!allowZero && pQty <= 0) continue;
+
+        if (tokens.length > 0) {
+            const hay = `${p.name || ''} ${p.customId || ''} ${p.id || ''} ${p.category || ''}`.toLowerCase();
+            let ok = true;
+            for (let t = 0; t < tokens.length; t++) {
+                if (!hay.includes(tokens[t])) { ok = false; break; }
+            }
+            if (!ok) continue;
+        }
+        matched.push(p);
+    }
+
+    // Prioritize exact barcode/prefix matches when searching
+    if (q) {
+        matched.sort((a, b) => {
+            const aCode = String(a.customId || a.id || '').toLowerCase();
+            const bCode = String(b.customId || b.id || '').toLowerCase();
+            if (aCode === q && bCode !== q) return -1;
+            if (bCode === q && aCode !== q) return 1;
+            const aStarts = String(a.name || '').toLowerCase().startsWith(q) ? 0 : 1;
+            const bStarts = String(b.name || '').toLowerCase().startsWith(q) ? 0 : 1;
+            return aStarts - bStarts;
+        });
+    }
+
+    const MAX_SHOW = 40;
+    const sliced = matched.slice(0, MAX_SHOW);
+    window._editInvFilteredMatches = sliced;
+    window._editInvSearchHighlightIdx = sliced.length > 0 ? 0 : -1;
+
+    if (sliced.length === 0) {
+        dd.innerHTML = `<div style="padding:14px; text-align:center; color:var(--text-muted,#94a3b8); font-size:13px;">❌ រកមិនឃើញទំនិញ "${_escEditInvHtml(rawQuery)}" ទេ</div>`;
+        dd.style.display = 'block';
+        return;
+    }
+
+    const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || (window.currentEditingInvoice && window.currentEditingInvoice.rate) || window.cartRate || 4000;
+    let html = sliced.map((p, idx) => {
+        const unitUsd = parseFloat(p.price) > 0 ? parseFloat(p.price) : ((parseFloat(p.riel) || 0) / rate);
+        const qtyVal = parseFloat(p.qty) || 0;
+        const stockStyle = qtyVal <= 0
+            ? 'background:rgba(239,68,68,0.16); color:#ef4444;'
+            : (qtyVal <= 5 ? 'background:rgba(245,158,11,0.18); color:#f59e0b;' : 'background:rgba(16,185,129,0.15); color:#10b981;');
+        const subMeta = [p.customId ? `កូដ: ${p.customId}` : '', p.category || ''].filter(Boolean).join(' • ');
+        return `<div class="skm-edit-inv-opt${idx === 0 && q ? ' is-active' : ''}" data-idx="${idx}" onmousedown="event.preventDefault(); window.pickEditInvProduct('${_escEditInvHtml(p.id)}')">
+            <div style="min-width:0; flex:1;">
+                <div class="skm-edit-inv-opt-name">${_escEditInvHtml(p.name || 'ទំនិញ')}</div>
+                ${subMeta ? `<div class="skm-edit-inv-opt-sub">${_escEditInvHtml(subMeta)}</div>` : ''}
+            </div>
+            <div class="skm-edit-inv-opt-meta">
+                <span class="skm-edit-inv-opt-price">$${unitUsd.toFixed(2)}</span>
+                <span class="skm-edit-inv-opt-stock" style="${stockStyle}">ស្តុក: ${qtyVal}</span>
+            </div>
+        </div>`;
+    }).join('');
+
+    if (matched.length > MAX_SHOW) {
+        html += `<div class="skm-edit-inv-dd-footer">បង្ហាញ ${MAX_SHOW} / ${matched.length} មុខ — សូមវាយអក្សរបន្ថែមដើម្បីស្វែងរកកាន់តែច្បាស់</div>`;
+    }
+    dd.innerHTML = html;
+    dd.style.display = 'block';
+};
+
+window.handleEditInvSearchKey = function(e) {
+    const dd = document.getElementById('editInvSearchResults');
+    const list = window._editInvFilteredMatches || [];
+    if (e.key === 'Escape') {
+        window.hideEditInvSearchDropdown();
+        return;
+    }
+    if (e.key === 'ArrowDown') {
+        if (!list.length) return;
+        e.preventDefault();
+        window._editInvSearchHighlightIdx = (window._editInvSearchHighlightIdx + 1) % list.length;
+        _refreshEditInvDropdownHighlight();
+        return;
+    }
+    if (e.key === 'ArrowUp') {
+        if (!list.length) return;
+        e.preventDefault();
+        window._editInvSearchHighlightIdx = (window._editInvSearchHighlightIdx - 1 + list.length) % list.length;
+        _refreshEditInvDropdownHighlight();
+        return;
+    }
+    if (e.key === 'Enter') {
+        e.preventDefault();
+        const inp = document.getElementById('editInvProductSearch');
+        const q = (inp ? inp.value : '').trim().toLowerCase();
+        if (!q && (!dd || dd.style.display === 'none')) return;
+
+        // 1. Exact barcode/SKU match (for USB/Bluetooth barcode scanners)
+        if (q) {
+            const products = window.inventory || JSON.parse(localStorage.getItem(window.getBranchKey('inv_pro'))) || [];
+            const exact = products.find(p => p && (
+                String(p.customId || '').trim().toLowerCase() === q ||
+                String(p.id || '').trim().toLowerCase() === q
+            ));
+            if (exact) {
+                window.pickEditInvProduct(exact.id);
+                return;
+            }
+        }
+        // 2. Highlighted or top search match
+        const pickIdx = window._editInvSearchHighlightIdx >= 0 ? window._editInvSearchHighlightIdx : 0;
+        if (list[pickIdx]) {
+            window.pickEditInvProduct(list[pickIdx].id);
+        }
+    }
+};
+
+function _refreshEditInvDropdownHighlight() {
+    const dd = document.getElementById('editInvSearchResults');
+    if (!dd) return;
+    const opts = dd.querySelectorAll('.skm-edit-inv-opt');
+    opts.forEach((el, i) => {
+        const active = i === window._editInvSearchHighlightIdx;
+        el.classList.toggle('is-active', active);
+        if (active) el.scrollIntoView({ block: 'nearest' });
+    });
+}
+
+window.pickEditInvProduct = function(productId) {
+    if (!productId) return;
+    const sel = document.getElementById('editInvAddItemSelect');
+    if (sel) sel.value = String(productId);
+    window.addItemToEditingInvoice(productId);
+};
+
+if (!window._skmEditInvOutsideClickBound) {
+    window._skmEditInvOutsideClickBound = true;
+    document.addEventListener('click', function(e) {
+        const dd = document.getElementById('editInvSearchResults');
+        const inp = document.getElementById('editInvProductSearch');
+        const clr = document.getElementById('editInvSearchClearBtn');
+        if (!dd || dd.style.display === 'none') return;
+        if (e.target !== inp && e.target !== clr && !dd.contains(e.target)) {
+            dd.style.display = 'none';
+        }
+    });
+}
+
 window.openInvoiceEditModal = function(invId) {
     let invoices = window.invoices || JSON.parse(localStorage.getItem(window.getBranchKey('invoices_pro'))) || [];
     const targetId = String(invId).trim().toLowerCase();
@@ -534,6 +816,14 @@ window.openInvoiceEditModal = function(invId) {
     document.getElementById('editInvName').value = inv.customer || inv.customerName || '';
     document.getElementById('editInvPhone').value = inv.phone || inv.customerPhone || '';
 
+    const searchInp = _ensureEditInvSearchBoxMounted();
+    if (searchInp) searchInp.value = '';
+    const clrBtn = document.getElementById('editInvSearchClearBtn');
+    if (clrBtn) clrBtn.style.display = 'none';
+    window.hideEditInvSearchDropdown();
+    window._editInvFilteredMatches = [];
+    window._editInvSearchHighlightIdx = -1;
+
     const addSelect = document.getElementById('editInvAddItemSelect');
     if (addSelect) {
         let products = window.inventory || JSON.parse(localStorage.getItem(window.getBranchKey('inv_pro'))) || [];
@@ -542,13 +832,14 @@ window.openInvoiceEditModal = function(invId) {
         products.forEach(p => {
             if (p && (parseFloat(p.qty) > 0 || (window.sysSettings && window.sysSettings.preorder))) {
                 const unitUsd = parseFloat(p.price) > 0 ? parseFloat(p.price) : ((parseFloat(p.riel) || 0) / rate);
-                addSelect.innerHTML += `<option value="${p.id}">${p.name} ($${unitUsd.toFixed(2)} | ស្តុក: ${p.qty})</option>`;
+                addSelect.innerHTML += `<option value="${_escEditInvHtml(p.id)}">${_escEditInvHtml(p.name)} ($${unitUsd.toFixed(2)} | ស្តុក: ${p.qty})</option>`;
             }
         });
     }
 
     window.renderEditingInvoiceItems();
     modal.style.display = 'flex';
+    if (searchInp) setTimeout(() => searchInp.focus(), 80);
 };
 
 window.renderEditingInvoiceItems = function() {
@@ -575,7 +866,7 @@ window.renderEditingInvoiceItems = function() {
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
-            <td><b>${it.name || it.title}</b><br><small style="color:#888;">$${price.toFixed(2)}</small></td>
+            <td><b>${_escEditInvHtml(it.name || it.title)}</b><br><small style="color:#888;">$${price.toFixed(2)}</small></td>
             <td style="text-align: center;">
                 <input type="number" min="1" value="${qty}" class="form-control" style="width: 70px; text-align: center; margin: auto;" onchange="window.updateEditInvoiceItemQty(${idx}, this.value)">
             </td>
@@ -623,12 +914,28 @@ window.removeEditInvoiceItem = function(idx) {
     window.renderEditingInvoiceItems();
 };
 
-window.addItemToEditingInvoice = function() {
+window.addItemToEditingInvoice = function(explicitProdId) {
     const select = document.getElementById('editInvAddItemSelect');
-    if (!select || !select.value) return;
+    const searchInp = document.getElementById('editInvProductSearch');
+    let targetProdId = explicitProdId ? String(explicitProdId) : (select && select.value ? String(select.value) : '');
+
+    if (!targetProdId) {
+        const list = window._editInvFilteredMatches || [];
+        const pickIdx = window._editInvSearchHighlightIdx >= 0 ? window._editInvSearchHighlightIdx : 0;
+        if (searchInp && searchInp.value.trim() && list[pickIdx]) {
+            targetProdId = String(list[pickIdx].id);
+        }
+    }
+    if (!targetProdId) {
+        if (searchInp) {
+            searchInp.focus();
+            window.filterEditInvProducts(searchInp.value || '');
+        }
+        return;
+    }
 
     let products = window.inventory || JSON.parse(localStorage.getItem(window.getBranchKey('inv_pro'))) || [];
-    const p = products.find(prod => prod && String(prod.id) === String(select.value));
+    const p = products.find(prod => prod && String(prod.id) === targetProdId);
     if (!p) return;
 
     const isPreorderInv = String(window.currentEditingInvoice.status || '').toLowerCase() === 'preorder';
@@ -656,13 +963,26 @@ window.addItemToEditingInvoice = function() {
         window.currentEditingInvoice.items.push({ ...cleanP, price: unitUsd, cartQty: 1, qty: 1 });
     }
 
-    select.value = '';
+    if (select) select.value = '';
+    if (searchInp) {
+        searchInp.value = '';
+        searchInp.focus();
+    }
+    const clrBtn = document.getElementById('editInvSearchClearBtn');
+    if (clrBtn) clrBtn.style.display = 'none';
+    window.hideEditInvSearchDropdown();
+    window._editInvFilteredMatches = [];
+    window._editInvSearchHighlightIdx = -1;
+
+    if (typeof window.playBeep === 'function') window.playBeep();
+    if (typeof window.showToast === 'function') window.showToast(`✅ បានបន្ថែម "${p.name}" ចូលវិក្កយបត្រ!`);
     window.renderEditingInvoiceItems();
 };
 
 window.closeInvoiceEditModal = function() {
     const modal = document.getElementById('invoiceEditModal');
     if (modal) modal.style.display = 'none';
+    window.hideEditInvSearchDropdown();
     window.currentEditingInvoice = null;
     window.originalEditingInvoiceItems = [];
 };

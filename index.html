@@ -1390,7 +1390,7 @@
                 <div class="form-row"><div><label>ឈ្មោះអតិថិជន *</label><input type="text" id="editInvName" class="form-control" list="customerDatalist" onchange="window.autoFillCustomerPhone('edit')" style="width: 100%;"></div><div><label>លេខទូរស័ព្ទ</label><input type="text" id="editInvPhone" class="form-control" style="width: 100%;"></div></div>
                 <hr style="border: none; border-top: 1px dashed var(--border); margin: 20px 0;">
                 <h3 style="margin-bottom: 10px; font-size: var(--fs-16);">ទំនិញក្នុងវិក្កយបត្រ</h3>
-                <div style="display: flex; gap: 10px; margin-bottom: 15px; align-items: flex-end;"><div style="flex: 1;"><select id="editInvAddItemSelect" class="form-control" style="width: 100%;"><option value="">-- ជ្រើសរើសទំនិញបន្ថែម --</option></select></div><button class="btn btn-primary" onclick="window.addItemToEditingInvoice()">➕ បន្ថែម</button></div>
+                <div style="display: flex; gap: 10px; margin-bottom: 15px; align-items: center;"><div class="skm-edit-inv-search-wrap" style="flex: 1; position: relative;"><input type="text" id="editInvProductSearch" class="form-control" autocomplete="off" placeholder="🔍 វាយឈ្មោះទំនិញ ឬស្កេនបាកូដដើម្បីស្វែងរក..." style="width: 100%; padding-right: 36px;" oninput="window.filterEditInvProducts(this.value)" onfocus="window.filterEditInvProducts(this.value)" onkeydown="window.handleEditInvSearchKey(event)"><button type="button" id="editInvSearchClearBtn" class="skm-edit-inv-search-clear" title="សម្អាត" onclick="window.clearEditInvProductSearch()">✕</button><div id="editInvSearchResults" class="skm-edit-inv-dropdown"></div><select id="editInvAddItemSelect" class="form-control" style="display: none;"><option value="">-- ជ្រើសរើសទំនិញបន្ថែម --</option></select></div><button type="button" class="btn btn-primary" onclick="window.addItemToEditingInvoice()">➕ បន្ថែម</button></div>
                 <div class="table-responsive"><table style="font-size: var(--fs-13);"><thead><tr><th>ទំនិញ</th><th style="width: 100px; text-align: center;">ចំនួន</th><th style="width: 100px; text-align: right;">តម្លៃលក់</th><th style="width: 100px; text-align: right;">សរុប</th><th style="width: 50px; text-align: center;">លុប</th></tr></thead><tbody id="editInvItemsList"></tbody></table></div>
                 <div style="text-align: right; margin-top: 15px; font-size: var(--fs-18);">សរុបទឹកប្រាក់ថ្មី: <strong id="editInvTotalPreview" style="color: var(--success);">$0.00</strong></div>
             </div>
@@ -1449,7 +1449,7 @@
     <script src="auth.js"></script>
     <script src="inventory.js?v=12.30"></script>
     <script src="pos.js?v=12.41"></script>
-    <script src="finance.js"></script>
+    <script src="finance.js?v=12.49"></script>
     <script src="customer.js"></script>
     <script src="main.js?v=12.48"></script>
 
