@@ -1,0 +1,1174 @@
+<!DOCTYPE html>
+<html lang="km" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SKM INTEGRATE POS - ប្រព័ន្ធគ្រប់គ្រងការលក់គ្រប់វិស័យ (ERP & POS)</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Kantumruy+Pro:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Icons (FontAwesome) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Kantumruy Pro', 'Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            navy: '#0B1120',      
+                            dark: '#111827',
+                            gray: '#F3F4F6'
+                        },
+                        skm: {
+                            purple: '#8b5cf6',      
+                            purpleDark: '#7c3aed',
+                            purpleLight: '#f3e8ff',
+                            orange: '#f97316'       
+                        }
+                    },
+                    boxShadow: {
+                        'soft': '0 10px 40px -10px rgba(0,0,0,0.08)',
+                        'glow': '0 0 20px rgba(139, 92, 246, 0.3)',
+                        'ipad': '0 25px 50px -12px rgba(0, 0, 0, 0.25), 0 0 0 12px #111827, 0 0 0 14px #374151',
+                    },
+                    animation: {
+                        'blob': 'blob 7s infinite',
+                        'slide-up': 'slideUp 0.8s ease-out forwards',
+                    },
+                    keyframes: {
+                        blob: {
+                            '0%': { transform: 'translate(0px, 0px) scale(1)' },
+                            '33%': { transform: 'translate(30px, -50px) scale(1.1)' },
+                            '66%': { transform: 'translate(-20px, 20px) scale(0.9)' },
+                            '100%': { transform: 'translate(0px, 0px) scale(1)' },
+                        },
+                        slideUp: {
+                            '0%': { opacity: '0', transform: 'translateY(30px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #FAFAFA;
+            color: #1F2937;
+            overflow-x: hidden;
+            background-image: radial-gradient(#E5E7EB 1px, transparent 1px);
+            background-size: 24px 24px;
+        }
+        
+        .glass-header {
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.5);
+        }
+
+        .gradient-text {
+            background: linear-gradient(135deg, #8b5cf6, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* Custom Scrollbar */
+        .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #E5E7EB; border-radius: 10px; }
+        .custom-scrollbar:hover::-webkit-scrollbar-thumb { background: #8b5cf6; }
+
+        /* Hide logic for Language Toggle */
+        html[lang="en"] .lang-km { display: none !important; }
+        html[lang="km"] .lang-en { display: none !important; }
+
+        /* Scroll Reveal Utility */
+        .reveal { opacity: 0; transform: translateY(30px); transition: all 0.8s ease-out; }
+        .reveal.active { opacity: 1; transform: translateY(0); }
+        .delay-100 { transition-delay: 100ms; }
+        .delay-200 { transition-delay: 200ms; }
+        .delay-300 { transition-delay: 300ms; }
+        
+        /* Receipt Zigzag Edge */
+        .receipt-edge {
+            background: linear-gradient(-45deg, transparent 16px, #fff 0), linear-gradient(45deg, transparent 16px, #fff 0);
+            background-repeat: repeat-x;
+            background-position: left bottom;
+            background-size: 22px 32px;
+            content: "";
+            display: block;
+            width: 100%;
+            height: 32px;
+            position: absolute;
+            bottom: -32px;
+            left: 0;
+        }
+        
+        /* FAQ Accordion hide marker */
+        details > summary { list-style: none; }
+        details > summary::-webkit-details-marker { display: none; }
+    </style>
+</head>
+<body class="antialiased selection:bg-skm-purple selection:text-white relative">
+
+    <!-- Animated Ambient Background -->
+    <div class="fixed top-0 left-0 w-full h-full overflow-hidden -z-10 pointer-events-none">
+        <div class="absolute top-[-10%] left-[-10%] w-[500px] h-[500px] bg-purple-300 rounded-full mix-blend-multiply filter blur-[100px] opacity-30 animate-blob"></div>
+        <div class="absolute top-[20%] right-[-10%] w-[400px] h-[400px] bg-pink-300 rounded-full mix-blend-multiply filter blur-[100px] opacity-30 animate-blob" style="animation-delay: 2s;"></div>
+        <div class="absolute bottom-[-20%] left-[20%] w-[600px] h-[600px] bg-blue-200 rounded-full mix-blend-multiply filter blur-[100px] opacity-30 animate-blob" style="animation-delay: 4s;"></div>
+    </div>
+
+    <nav class="fixed w-full z-50 glass-header transition-all duration-300" id="navbar">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-20">
+                <div class="flex items-center gap-3 cursor-pointer group">
+                    <div class="w-10 h-10 bg-gradient-to-br from-skm-purple to-purple-400 rounded-xl flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-purple-200 group-hover:scale-105 transition-transform">
+                        S
+                    </div>
+                    <span class="font-bold text-2xl tracking-wider text-brand-navy">SKM<span class="text-skm-purple">POS</span></span>
+                </div>
+                <div class="hidden md:flex items-center space-x-8">
+                    <a href="#features" class="text-gray-600 hover:text-skm-purple transition-colors text-sm font-bold uppercase tracking-wide">
+                        <span class="lang-km">មុខងារពិសេស</span><span class="lang-en">Features</span>
+                    </a>
+                    <a href="#testimonials" class="text-gray-600 hover:text-skm-purple transition-colors text-sm font-bold uppercase tracking-wide">
+                        <span class="lang-km">មតិអតិថិជន</span><span class="lang-en">Reviews</span>
+                    </a>
+                    <a href="#pricing" class="text-gray-600 hover:text-skm-purple transition-colors text-sm font-bold uppercase tracking-wide">
+                        <span class="lang-km">កញ្ចប់តម្លៃ</span><span class="lang-en">Pricing</span>
+                    </a>
+                    <a href="#faq" class="text-gray-600 hover:text-skm-purple transition-colors text-sm font-bold uppercase tracking-wide">
+                        <span class="lang-km">សំណួរ-ចម្លើយ</span><span class="lang-en">FAQ</span>
+                    </a>
+                    <a href="skm_public_demo.html" target="_blank" class="text-skm-purple hover:text-skm-purpleDark transition-colors text-sm font-extrabold uppercase tracking-wide flex items-center gap-1.5">
+                        <i class="fas fa-rocket text-xs"></i> <span class="lang-km">សាកល្បង Demo</span><span class="lang-en">Live Demo</span>
+                    </a>
+                </div>
+                <div class="flex items-center gap-4">
+                    <button onclick="toggleLanguage()" class="flex items-center gap-1.5 text-sm font-bold text-gray-600 hover:text-skm-purple bg-white border border-gray-200 px-3 py-1.5 rounded-full transition-all hover:shadow-sm">
+                        <i class="fas fa-language text-lg"></i>
+                        <span id="current-lang">EN</span>
+                    </button>
+                    <a href="tel:010233911" class="hidden md:flex items-center gap-2 bg-brand-navy text-white px-6 py-2.5 rounded-full font-semibold hover:bg-gray-800 transition-all shadow-md hover:shadow-lg hover:-translate-y-0.5">
+                        <i class="fas fa-phone-alt text-sm text-skm-purple"></i> 010 233 911
+                    </a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="pt-32 pb-20 relative z-10">
+        <div class="max-w-[98%] xl:max-w-7xl mx-auto px-2 sm:px-6">
+            
+            <div class="text-center max-w-4xl mx-auto mb-12 animate-slide-up">
+                <div class="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-skm-purpleLight text-skm-purple text-xs font-extrabold tracking-widest uppercase mb-6 border border-purple-100">
+                    <span class="w-2 h-2 rounded-full bg-skm-purple animate-pulse"></span> SKM INTEGRATE POS — ERP គ្រប់វិស័យ
+                </div>
+                <h1 class="text-4xl sm:text-5xl md:text-6xl font-extrabold text-brand-navy tracking-tight mb-6 leading-tight">
+                    <span class="lang-km">ដាច់ Wi-Fi <span class="gradient-text">គិតលុយលែងកើតមែនទេ?</span></span>
+                    <span class="lang-en">Wi-Fi Down? <span class="gradient-text">No Problem!</span></span>
+                </h1>
+                <p class="text-lg text-gray-500 mb-8 max-w-2xl mx-auto font-light">
+                    <span class="lang-km">សាកល្បងចុចលេងប្រព័ន្ធពិតខាងក្រោម! រចនាឡើងពិសេសសម្រាប់ហាងបង ដំណើរការលឿន ងាយស្រួលប្រើ និង Sync ទិន្នន័យឡើង Cloud ។</span>
+                    <span class="lang-en">Experience the real system below! Lightning fast, easy to use, and auto-syncs to the cloud seamlessly.</span>
+                </p>
+                <div class="flex flex-wrap items-center justify-center gap-3.5">
+                    <a href="skm_public_demo.html" target="_blank" class="inline-flex items-center gap-2 bg-gradient-to-r from-skm-purple to-purple-600 hover:from-skm-purpleDark hover:to-purple-700 text-white px-7 py-3.5 rounded-full font-bold text-sm sm:text-base shadow-lg shadow-purple-300/60 hover:-translate-y-0.5 transition-all">
+                        <i class="fas fa-rocket"></i>
+                        <span class="lang-km">សាកល្បង Demo ពេញលេញ (៥ វិស័យ)</span>
+                        <span class="lang-en">Try 5-Industry Live Demo</span>
+                    </a>
+                    <a href="#contact" class="inline-flex items-center gap-2 bg-white hover:bg-gray-50 text-brand-navy border border-gray-200 px-7 py-3.5 rounded-full font-bold text-sm sm:text-base shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all">
+                        <i class="fas fa-gift text-skm-purple"></i>
+                        <span class="lang-km">សាកប្រើ Free ៧ ថ្ងៃ</span>
+                        <span class="lang-en">Claim 7-Day Free Trial</span>
+                    </a>
+                </div>
+            </div>
+
+            <!-- The Ultra-Realistic iPad POS Mockup (Synced 6-Industry SKM Brand + Zero Broken Images) -->
+            <div class="relative max-w-[1140px] mx-auto animate-slide-up" style="animation-delay: 0.2s;">
+                <!-- Mode Switcher Pill Bar Above iPad -->
+                <div class="flex flex-wrap items-center justify-center gap-2 mb-4" id="mockupModeBar">
+                    <button type="button" onclick="switchMockupMode('cafe')" data-mmode="cafe" class="mmode-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-skm-purple text-white shadow-md shadow-purple-200 transition cursor-pointer">☕ កាហ្វេ/អាហារ</button>
+                    <button type="button" onclick="switchMockupMode('retail')" data-mmode="retail" class="mmode-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-gray-600 border border-gray-200 hover:border-purple-300 transition cursor-pointer">🛒 ម៉ាត/លក់រាយ</button>
+                    <button type="button" onclick="switchMockupMode('pharmacy')" data-mmode="pharmacy" class="mmode-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-gray-600 border border-gray-200 hover:border-purple-300 transition cursor-pointer">💊 ឱសថស្ថាន</button>
+                    <button type="button" onclick="switchMockupMode('fashion')" data-mmode="fashion" class="mmode-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-gray-600 border border-gray-200 hover:border-purple-300 transition cursor-pointer">👕 សម្លៀកបំពាក់</button>
+                    <button type="button" onclick="switchMockupMode('anime')" data-mmode="anime" class="mmode-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-gray-600 border border-gray-200 hover:border-purple-300 transition cursor-pointer">🎎 Anime/Figure</button>
+                    <button type="button" onclick="switchMockupMode('service')" data-mmode="service" class="mmode-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-gray-600 border border-gray-200 hover:border-purple-300 transition cursor-pointer">✨ សេវាកម្ម</button>
+                </div>
+
+                <div class="shadow-ipad rounded-[2.5rem] bg-brand-dark p-3 relative transform perspective-1000">
+                    <div class="bg-white rounded-[1.8rem] overflow-hidden flex flex-col md:flex-row md:h-[650px] relative">
+                        
+                        <!-- 1. Left Sidebar (Authentic SKM POS Layout) -->
+                        <div class="w-56 bg-white border-r border-gray-200 flex flex-col justify-between hidden md:flex shrink-0">
+                            <div>
+                                <!-- Store Profile -->
+                                <div class="p-5 flex flex-col items-center text-center border-b border-gray-100 relative">
+                                    <div id="mockupShopBadge" class="w-20 h-20 rounded-full mb-2.5 flex items-center justify-center text-4xl bg-gradient-to-br from-purple-100 to-indigo-100 border-2 border-purple-200 shadow-sm">
+                                        ☕
+                                    </div>
+                                    <h3 id="mockupShopName" class="font-bold text-skm-purple text-base tracking-wide leading-tight">SKM Café &amp; Food</h3>
+                                    <span class="text-[10px] text-gray-400 uppercase tracking-wider mt-1">ប្រព័ន្ធគ្រប់គ្រង ERP &amp; POS</span>
+                                </div>
+                                
+                                <!-- Admin Badge -->
+                                <div class="mx-4 mt-3 mb-2 bg-gray-50 border border-gray-100 rounded-xl py-2 flex flex-col items-center justify-center">
+                                    <span class="text-[10px] text-gray-400 font-medium">គណនីបច្ចុប្បន្ន</span>
+                                    <span class="text-xs font-bold text-skm-orange flex items-center gap-1"><i class="fas fa-crown"></i> Admin</span>
+                                </div>
+
+                                <!-- Menu Items -->
+                                <div class="px-3 space-y-1 mt-2">
+                                    <a href="skm_public_demo.html" target="_blank" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 transition-colors font-semibold text-xs">
+                                        <i class="fas fa-chart-bar w-4 text-center text-blue-500"></i> ផ្ទាំងធំ (Dashboard)
+                                    </a>
+                                    <a href="skm_public_demo.html" target="_blank" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 transition-colors font-semibold text-xs">
+                                        <i class="fas fa-box w-4 text-center text-orange-500"></i> គ្រប់គ្រងស្តុក
+                                    </a>
+                                    <div class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-skm-purpleLight text-skm-purple border-l-4 border-skm-purple font-bold text-xs">
+                                        <i class="fas fa-shopping-cart w-4 text-center"></i> ប្រព័ន្ធលក់ (POS)
+                                    </div>
+                                    <a href="skm_public_demo.html" target="_blank" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 transition-colors font-semibold text-xs">
+                                        <i class="fas fa-file-invoice w-4 text-center text-emerald-500"></i> ប្រវត្តិវិក្កយបត្រ
+                                    </a>
+                                    <a href="skm_public_demo.html" target="_blank" class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-gray-600 hover:bg-gray-50 transition-colors font-semibold text-xs">
+                                        <i class="fas fa-chart-line w-4 text-center text-pink-500"></i> របាយការណ៍លក់
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="p-3 border-t border-gray-100">
+                                <a href="skm_public_demo.html" target="_blank" class="w-full flex items-center justify-center gap-1.5 bg-purple-50 hover:bg-purple-100 text-skm-purple py-2 rounded-xl text-xs font-bold transition">
+                                    <i class="fas fa-expand"></i> បើក Demo ពេញអេក្រង់
+                                </a>
+                            </div>
+                        </div>
+
+                        <!-- 2. Main POS Area -->
+                        <div class="flex-1 flex flex-col bg-white relative min-w-0">
+                            <!-- Clean Uncluttered Top Purple Header -->
+                            <div class="bg-gradient-to-r from-skm-purple to-purple-600 text-white px-4 py-2.5 flex justify-between items-center z-20 shadow-sm gap-2">
+                                <div class="flex items-center gap-2.5 min-w-0">
+                                    <i class="fas fa-cash-register text-lg opacity-90 shrink-0"></i>
+                                    <span class="font-bold text-sm sm:text-base tracking-wide truncate">ប្រព័ន្ធលក់ (POS)</span>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <div class="hidden sm:flex bg-black/15 px-2.5 py-1 rounded-lg text-[11px] font-semibold items-center gap-1.5">
+                                        <span id="pos-clock">10:22 AM</span>
+                                        <span class="opacity-60">•</span>
+                                        <span id="pos-date">07/12/2026</span>
+                                    </div>
+                                    <!-- Interactive Offline/Online Toggle -->
+                                    <button type="button" onclick="toggleWifi()" class="bg-emerald-500 hover:bg-emerald-600 text-white px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer" id="sync-btn" title="ចុចសាកល្បងបិទអ៊ីនធឺណិត (Offline Mode)">
+                                        <span class="w-1.5 h-1.5 bg-white rounded-full animate-pulse" id="sync-dot"></span>
+                                        <span id="sync-text">Synced</span>
+                                    </button>
+                                    <a href="skm_public_demo.html" target="_blank" class="bg-white/20 hover:bg-white/30 text-white px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition" title="បើក Demo ពេញលេញ">
+                                        <i class="fas fa-up-right-from-square text-[10px]"></i> <span class="hidden sm:inline">ពេញអេក្រង់</span>
+                                    </a>
+                                </div>
+                            </div>
+
+                            <!-- Content Grid -->
+                            <div class="flex flex-col lg:flex-row flex-1 overflow-hidden">
+                                <!-- Products Section -->
+                                <div class="flex-1 flex flex-col bg-gray-50 min-w-0">
+                                    <div class="bg-white p-3.5 pb-2 z-10 flex flex-col gap-2.5 shadow-xs border-b border-gray-100">
+                                        <div class="flex gap-2">
+                                            <div class="relative flex-1">
+                                                <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-skm-purple text-xs"></i>
+                                                <input type="text" id="mockupSearchInput" oninput="renderProducts()" placeholder="ស្វែងរកឈ្មោះទំនិញ ឬ បាកូដ..." class="w-full bg-gray-50 border border-gray-200 rounded-xl pl-9 pr-3 py-2 text-xs font-medium focus:bg-white focus:outline-none focus:border-skm-purple transition">
+                                            </div>
+                                            <span class="hidden sm:inline-flex items-center gap-1.5 bg-purple-50 text-skm-purple border border-purple-100 px-3 py-1.5 rounded-xl text-xs font-bold shrink-0">
+                                                1$ = 4,100៛
+                                            </span>
+                                        </div>
+                                        <!-- Dynamic Categories -->
+                                        <div class="flex gap-1.5 overflow-x-auto custom-scrollbar pb-1" id="mockupCategoryBar"></div>
+                                    </div>
+                                    
+                                    <!-- Clean Zero-Broken-Image Product Grid -->
+                                    <div class="flex-1 overflow-y-auto custom-scrollbar p-3.5" id="product-list-view">
+                                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3" id="product-grid-container"></div>
+                                    </div>
+                                </div>
+
+                                <!-- Cart Section -->
+                                <div class="w-full lg:w-[320px] bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col z-10 shrink-0">
+                                    <div class="px-4 py-3 border-b border-gray-100 flex justify-between items-center bg-gray-50/70">
+                                        <h2 class="font-bold text-gray-800 text-sm flex items-center gap-2">
+                                            <i class="fas fa-shopping-cart text-skm-purple"></i> កន្ត្រកទំនិញ
+                                        </h2>
+                                        <button type="button" onclick="clearCart()" class="text-[11px] text-rose-500 hover:bg-rose-50 font-semibold transition flex items-center gap-1 px-2 py-1 rounded-lg cursor-pointer">
+                                            <i class="fas fa-trash-alt"></i> សម្អាត
+                                        </button>
+                                    </div>
+                                    
+                                    <div class="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-2 bg-white min-h-[140px]" id="cart-list"></div>
+
+                                    <div class="p-3.5 bg-gray-50 border-t border-gray-200 space-y-2.5">
+                                        <div class="space-y-1.5 text-xs text-gray-500">
+                                            <div class="flex justify-between items-center">
+                                                <span>សរុបចំនួន (Qty):</span>
+                                                <span class="font-bold text-gray-800" id="sum-qty">0</span>
+                                            </div>
+                                            <div class="flex justify-between items-center">
+                                                <span>បញ្ចុះតម្លៃ (%):</span>
+                                                <div class="flex items-center gap-1.5">
+                                                    <input type="number" id="mockupDiscountInput" min="0" max="100" value="0" oninput="updateCart()" class="w-12 text-center border border-gray-200 rounded-md py-0.5 text-xs bg-white font-bold text-gray-700 outline-none focus:border-skm-purple">
+                                                    <span class="text-rose-500 font-semibold" id="sum-disc">-$0.00</span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div class="bg-brand-navy text-white rounded-xl p-3 flex items-center justify-between">
+                                            <div>
+                                                <div class="text-[10px] text-gray-400">សរុបត្រូវបង់</div>
+                                                <div class="text-xs font-bold text-emerald-400" id="sum-khr">0 ៛</div>
+                                            </div>
+                                            <div class="font-black text-xl text-white" id="sum-total">$0.00</div>
+                                        </div>
+
+                                        <button type="button" onclick="processCheckout()" class="w-full bg-gradient-to-r from-skm-purple to-purple-600 hover:from-skm-purpleDark hover:to-purple-700 text-white rounded-xl py-3 px-4 transition-all shadow-md active:scale-[0.98] flex items-center justify-center gap-2 font-bold text-sm cursor-pointer">
+                                            <i class="fas fa-receipt"></i>
+                                            <span>ទូទាត់ &amp; ព្រីនវិក្កយបត្រ (<span id="btn-qty">0</span>)</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Receipt Modal -->
+                            <div id="receipt-modal" class="absolute inset-0 bg-brand-navy/60 backdrop-blur-sm z-50 flex items-center justify-center opacity-0 pointer-events-none transition-opacity duration-300 p-3">
+                                <div class="bg-gray-100 w-full max-w-[360px] rounded-2xl shadow-2xl flex flex-col overflow-hidden transform scale-95 transition-transform duration-300 max-h-full" id="receipt-content">
+                                    <div class="bg-white px-4 py-3 flex justify-between items-center border-b border-gray-200">
+                                        <div class="flex items-center gap-2 font-bold text-gray-800 text-sm">
+                                            <i class="fas fa-receipt text-skm-purple"></i> វិក្កយបត្រ (80mm)
+                                        </div>
+                                        <button type="button" onclick="closeReceipt()" class="text-gray-400 hover:text-gray-700 transition cursor-pointer"><i class="fas fa-times text-lg"></i></button>
+                                    </div>
+                                    
+                                    <div class="p-4 flex-1 overflow-y-auto">
+                                        <div class="bg-white p-5 rounded shadow-sm relative pb-9">
+                                            <div id="receipt-icon" class="w-14 h-14 mx-auto mb-2 rounded-full bg-purple-50 border border-purple-100 flex items-center justify-center text-3xl">☕</div>
+                                            <h2 id="receipt-shop-name" class="text-center font-black text-base text-gray-900 mb-0.5">SKM Café &amp; Food</h2>
+                                            <div class="text-center text-[10px] text-gray-500 leading-tight mb-3">
+                                                Tel: 010 233 911 • ភ្នំពេញ, កម្ពុជា
+                                            </div>
+                                            
+                                            <h3 class="text-center font-bold text-xs mb-1">វិក្កយបត្រ / Invoice</h3>
+                                            <div class="text-center text-[10px] text-gray-500 mb-3" id="receipt-meta"></div>
+
+                                            <table class="w-full text-[11px] mb-3">
+                                                <thead>
+                                                    <tr class="border-b border-dashed border-gray-300">
+                                                        <th class="text-left pb-1 font-bold text-gray-800">ទំនិញ</th>
+                                                        <th class="text-center pb-1 font-bold text-gray-800">ចំនួន</th>
+                                                        <th class="text-right pb-1 font-bold text-gray-800">សរុប</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="receipt-tbody" class="text-gray-600"></tbody>
+                                            </table>
+
+                                            <div class="border-t border-dashed border-gray-300 pt-2.5 flex flex-col items-end">
+                                                <div class="font-black text-sm text-gray-900">សរុបប្រាក់: <span id="receipt-usd">$0.00</span></div>
+                                                <div class="font-bold text-xs text-emerald-600" id="receipt-khr">0 ៛</div>
+                                            </div>
+
+                                            <div class="mt-4 text-center text-[10px] text-gray-400">
+                                                សូមអរគុណ! អញ្ជើញមកម្តងទៀត • 1$ = 4,100 ៛
+                                            </div>
+                                            <div class="receipt-edge"></div>
+                                        </div>
+                                    </div>
+
+                                    <div class="bg-white p-3.5 border-t border-gray-200 flex justify-between items-center gap-2">
+                                        <a href="skm_public_demo.html" target="_blank" class="flex-1 bg-purple-50 text-skm-purple border border-purple-200 py-2 rounded-lg font-bold text-xs hover:bg-purple-100 transition flex items-center justify-center gap-1.5">
+                                            <i class="fas fa-rocket"></i> Demo ពេញ
+                                        </a>
+                                        <button type="button" onclick="window.print()" class="flex-1 bg-white border border-gray-200 text-gray-700 py-2 rounded-lg font-bold text-xs hover:bg-gray-50 transition flex items-center justify-center gap-1.5 cursor-pointer">
+                                            <i class="fas fa-print text-skm-purple"></i> បោះពុម្ព
+                                        </button>
+                                        <button type="button" onclick="closeReceipt()" class="bg-skm-purple text-white px-5 py-2 rounded-lg font-bold text-xs hover:bg-skm-purpleDark transition shadow-sm cursor-pointer">
+                                            បិទ
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <section id="features" class="py-20 relative bg-white z-10 border-t border-gray-100">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center mb-16 reveal">
+                <h2 class="text-3xl md:text-4xl font-extrabold text-brand-navy mb-4">
+                    <span class="lang-km">មុខងារប្រណីតសម្រាប់ <span class="gradient-text">គ្រប់អាជីវកម្ម</span></span>
+                    <span class="lang-en">Premium Features for <span class="gradient-text">Every Business</span></span>
+                </h2>
+                <p class="text-gray-500 max-w-2xl mx-auto text-lg">
+                    <span class="lang-km">បំពាក់ដោយបច្ចេកវិទ្យាចុងក្រោយ ស័ក្តិសមបំផុតសម្រាប់អាជីវកម្មដែលត្រូវការភាពឥតខ្ចោះ។</span>
+                    <span class="lang-en">Powered by cutting-edge technology, perfect for businesses that demand excellence.</span>
+                </p>
+            </div>
+            
+            <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-8">
+                <div class="bg-gray-50 p-8 rounded-[2rem] border border-gray-100 hover:border-purple-200 hover:shadow-soft transition-all duration-300 group reveal delay-100">
+                    <div class="w-14 h-14 bg-white border border-gray-200 text-skm-purple rounded-2xl flex items-center justify-center mb-6 group-hover:-translate-y-2 group-hover:shadow-glow transition-all"><i class="fas fa-wifi text-2xl"></i></div>
+                    <h3 class="text-lg font-bold text-brand-navy mb-3">Offline-First 100%</h3>
+                    <p class="text-gray-500 text-sm leading-relaxed">
+                        <span class="lang-km">គិតលុយ និងព្រីនវិក្កយបត្របានធម្មតាទោះគ្មានអ៊ីនធឺណិត និង Sync ស្វ័យប្រវត្តិ។</span>
+                        <span class="lang-en">Process sales and print receipts without internet. Auto-syncs to cloud when online.</span>
+                    </p>
+                </div>
+                
+                <div class="bg-gray-50 p-8 rounded-[2rem] border border-gray-100 hover:border-purple-200 hover:shadow-soft transition-all duration-300 group reveal delay-200">
+                    <div class="w-14 h-14 bg-white border border-gray-200 text-skm-purple rounded-2xl flex items-center justify-center mb-6 group-hover:-translate-y-2 group-hover:shadow-glow transition-all"><i class="fas fa-qrcode text-2xl"></i></div>
+                    <h3 class="text-lg font-bold text-brand-navy mb-3">QR Menu & Telegram</h3>
+                    <p class="text-gray-500 text-sm leading-relaxed">
+                        <span class="lang-km">ស្កេនកុម្ម៉ង់លើតុ ហើយទទួលការជូនដំណឹងភ្លាមៗតាម Telegram។</span>
+                        <span class="lang-en">Table QR ordering with instant notifications directly to your Telegram.</span>
+                    </p>
+                </div>
+
+                <div class="bg-gray-50 p-8 rounded-[2rem] border border-gray-100 hover:border-red-200 hover:shadow-soft transition-all duration-300 group reveal delay-300">
+                    <div class="w-14 h-14 bg-white border border-gray-200 text-red-500 rounded-2xl flex items-center justify-center mb-6 group-hover:-translate-y-2 transition-all"><i class="fas fa-bell text-2xl"></i></div>
+                    <h3 class="text-lg font-bold text-brand-navy mb-3">Expiry Date Alert</h3>
+                    <p class="text-gray-500 text-sm leading-relaxed">
+                        <span class="lang-km">ប្រព័ន្ធលោតប្រកាសអាសន្ននៅពេលផលិតផលជិតដល់ថ្ងៃផុតកំណត់។</span>
+                        <span class="lang-en">Automatic alerts for expiring products, ensuring safety for pharmacies.</span>
+                    </p>
+                </div>
+
+                <div class="bg-gray-50 p-8 rounded-[2rem] border border-gray-100 hover:border-purple-200 hover:shadow-soft transition-all duration-300 group reveal delay-400">
+                    <div class="w-14 h-14 bg-white border border-gray-200 text-skm-purple rounded-2xl flex items-center justify-center mb-6 group-hover:-translate-y-2 group-hover:shadow-glow transition-all"><i class="fas fa-chart-pie text-2xl"></i></div>
+                    <h3 class="text-lg font-bold text-brand-navy mb-3">Cloud Analytics</h3>
+                    <p class="text-gray-500 text-sm leading-relaxed">
+                        <span class="lang-km">តាមដានចំណូល ចំណាយ និងប្រាក់ចំណេញសុទ្ធបានគ្រប់ទីកន្លែង។</span>
+                        <span class="lang-en">Track revenue, expenses, and net profit from anywhere, at any time.</span>
+                    </p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="analytics" class="py-20 relative bg-gray-50 border-t border-gray-200 z-10 overflow-hidden">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="lg:grid lg:grid-cols-2 gap-16 items-center">
+                <div class="mb-12 lg:mb-0 reveal">
+                    <h2 class="text-3xl md:text-4xl font-extrabold text-brand-navy mb-6">
+                        <span class="lang-km">របាយការណ៍ឆ្លាតវៃ <br><span class="gradient-text">នៅលើដៃអ្នក</span></span>
+                        <span class="lang-en">Smart Analytics <br><span class="gradient-text">in Your Hands</span></span>
+                    </h2>
+                    <p class="text-gray-600 mb-8 text-lg leading-relaxed font-light">
+                        <span class="lang-km">គ្រប់គ្រងអាជីវកម្មដោយទំនុកចិត្ត។ ប្រព័ន្ធអនុញ្ញាតឱ្យអ្នកមើលឃើញពីប្រាក់ចំណេញ និន្នាការលក់ និងទំនិញដាច់ជាងគេបានយ៉ាងច្បាស់លាស់។</span>
+                        <span class="lang-en">Manage with confidence. Visualize net profit, sales trends, and top-selling items with crystal clarity.</span>
+                    </p>
+                    <ul class="space-y-4">
+                        <li class="flex items-center gap-3 text-gray-800 font-bold"><div class="w-6 h-6 rounded-full bg-purple-100 text-skm-purple flex items-center justify-center text-xs"><i class="fas fa-check"></i></div> <span class="lang-km">របាយការណ៍ចំណេញខាតប្រចាំថ្ងៃ</span><span class="lang-en">Daily P&L Reports</span></li>
+                        <li class="flex items-center gap-3 text-gray-800 font-bold"><div class="w-6 h-6 rounded-full bg-purple-100 text-skm-purple flex items-center justify-center text-xs"><i class="fas fa-check"></i></div> <span class="lang-km">ត្រួតពិនិត្យស្តុកទំនិញគ្រប់សាខា</span><span class="lang-en">Multi-branch Inventory Check</span></li>
+                        <li class="flex items-center gap-3 text-gray-800 font-bold"><div class="w-6 h-6 rounded-full bg-purple-100 text-skm-purple flex items-center justify-center text-xs"><i class="fas fa-check"></i></div> <span class="lang-km">នាំចេញទិន្នន័យជា Excel/PDF</span><span class="lang-en">Export to Excel/PDF</span></li>
+                    </ul>
+                </div>
+                
+                <div class="reveal delay-200 relative">
+                    <div class="absolute inset-0 bg-gradient-to-tr from-skm-purple to-purple-300 rounded-[2rem] transform rotate-3 scale-105 opacity-20 blur-xl"></div>
+                    <div class="bg-white p-8 rounded-[2rem] shadow-xl border border-gray-100 relative">
+                        <div class="flex justify-between items-center mb-8">
+                            <h3 class="font-extrabold text-brand-navy text-lg"><span class="lang-km">សេចក្តីសង្ខេបរបាយការណ៍</span><span class="lang-en">Report Summary</span></h3>
+                            <span class="bg-gray-100 text-gray-600 text-xs font-bold px-3 py-1 rounded-full">This Week</span>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4 mb-6">
+                            <div class="bg-gray-50 p-5 rounded-2xl border border-gray-100">
+                                <div class="text-xs text-gray-500 font-bold mb-2 uppercase"><span class="lang-km">ចំណូលសរុប</span><span class="lang-en">Total Revenue</span></div>
+                                <div class="text-2xl font-black text-brand-navy">$4,250.00</div>
+                                <div class="text-[11px] text-green-500 font-bold mt-2 flex items-center gap-1"><i class="fas fa-arrow-up"></i> +15.3%</div>
+                            </div>
+                            <div class="bg-gradient-to-br from-skm-purple to-purple-600 p-5 rounded-2xl shadow-lg shadow-purple-200 text-white relative overflow-hidden">
+                                <i class="fas fa-chart-line absolute -right-2 -bottom-2 text-6xl opacity-20"></i>
+                                <div class="text-xs text-purple-100 font-bold mb-2 uppercase relative z-10"><span class="lang-km">ចំណេញសុទ្ធ</span><span class="lang-en">Net Profit</span></div>
+                                <div class="text-2xl font-black relative z-10">$1,120.50</div>
+                                <div class="text-[11px] text-green-300 font-bold mt-2 flex items-center gap-1 relative z-10"><i class="fas fa-arrow-up"></i> +8.4%</div>
+                            </div>
+                        </div>
+                        
+                        <div>
+                            <div class="text-xs font-bold text-gray-500 mb-4 uppercase"><span class="lang-km">ទំនិញលក់ដាច់ជាងគេ</span><span class="lang-en">Top Selling</span></div>
+                            <div class="space-y-4">
+                                <div>
+                                    <div class="flex justify-between text-xs mb-1.5 font-bold">
+                                        <span class="text-gray-700">Genkai Toppa</span><span class="text-skm-purple">342 qty</span>
+                                    </div>
+                                    <div class="w-full bg-gray-100 rounded-full h-2"><div class="bg-skm-purple h-2 rounded-full" style="width: 85%"></div></div>
+                                </div>
+                                <div>
+                                    <div class="flex justify-between text-xs mb-1.5 font-bold">
+                                        <span class="text-gray-700">Milim Nava</span><span class="text-gray-500">124 qty</span>
+                                    </div>
+                                    <div class="w-full bg-gray-100 rounded-full h-2"><div class="bg-purple-300 h-2 rounded-full" style="width: 45%"></div></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="testimonials" class="py-20 bg-white border-t border-gray-200 relative z-10">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center mb-16 reveal">
+                <h2 class="text-3xl md:text-4xl font-extrabold text-brand-navy mb-4">
+                    <span class="lang-km">មតិពី <span class="gradient-text">អតិថិជនរបស់យើង</span></span>
+                    <span class="lang-en">What Our <span class="gradient-text">Customers Say</span></span>
+                </h2>
+                <p class="text-gray-500 max-w-xl mx-auto text-lg">ហេតុអ្វីបានជាម្ចាស់អាជីវកម្មជាច្រើនជ្រើសរើសប្រើប្រាស់ SKM POS?</p>
+            </div>
+            
+            <div class="grid md:grid-cols-3 gap-8">
+                <!-- Review 1 -->
+                <div class="bg-gray-50 p-8 rounded-[2rem] border border-gray-100 reveal delay-100 hover:shadow-soft transition-all duration-300">
+                    <div class="flex text-yellow-400 text-sm mb-4"><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i></div>
+                    <p class="text-gray-600 mb-6 font-medium leading-relaxed">"តាំងពីប្តូរមកប្រើ SKM POS ការងារលក់នៅហាងកាហ្វេខ្ញុំដើរលឿនជាងមុនឆ្ងាយ។ ដាច់សេវាក៏លែងខ្វល់ ព្រោះប្រព័ន្ធនៅតែគិតលុយចេញវិក្កយបត្របានធម្មតា។"</p>
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 bg-purple-100 rounded-full flex items-center justify-center text-skm-purple font-bold border border-purple-200">ក</div>
+                        <div><h4 class="font-bold text-gray-900">ម្ចាស់ហាងកាហ្វេ</h4><span class="text-xs text-gray-500">ភ្នំពេញ</span></div>
+                    </div>
+                </div>
+                <!-- Review 2 (Fixed Thai Error) -->
+                <div class="bg-gray-50 p-8 rounded-[2rem] border border-gray-100 reveal delay-200 hover:shadow-soft transition-all duration-300">
+                    <div class="flex text-yellow-400 text-sm mb-4"><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i></div>
+                    <p class="text-gray-600 mb-6 font-medium leading-relaxed">"មុខងារជូនដំណឹងថ្ងៃផុតកំណត់ថ្នាំ (Expiry Alert) ពិតជាមានប្រយោជន៍ខ្លាំងណាស់សម្រាប់ឱសថស្ថានរបស់ខ្ញុំ ការពារកុំឱ្យលក់ថ្នាំខុសថ្ងៃកំណត់។"</p>
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 bg-blue-100 rounded-full flex items-center justify-center text-blue-500 font-bold border border-blue-200">ឱ</div>
+                        <div><h4 class="font-bold text-gray-900">ម្ចាស់ឱសថស្ថាន</h4><span class="text-xs text-gray-500">សៀមរាប</span></div>
+                    </div>
+                </div>
+                <!-- Review 3 -->
+                <div class="bg-gray-50 p-8 rounded-[2rem] border border-gray-100 reveal delay-300 hover:shadow-soft transition-all duration-300">
+                    <div class="flex text-yellow-400 text-sm mb-4"><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i><i class="fas fa-star"></i></div>
+                    <p class="text-gray-600 mb-6 font-medium leading-relaxed">"ខ្ញុំចូលចិត្តរបាយការណ៍លើ Cloud បំផុត ខ្ញុំអាចទៅលេងស្រុកក្រៅ ហើយនៅតែអាចឆែកមើលចំណេញខាតហាងបានយ៉ាងច្បាស់លាស់តាមទូរស័ព្ទ។"</p>
+                    <div class="flex items-center gap-4">
+                        <div class="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center text-green-500 font-bold border border-green-200">ម</div>
+                        <div><h4 class="font-bold text-gray-900">ម្ចាស់ហាងម៉ាត</h4><span class="text-xs text-gray-500">បាត់ដំបង</span></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="pricing" class="py-20 relative bg-gray-50 z-10 border-t border-gray-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center mb-16 reveal">
+                <h2 class="text-3xl md:text-4xl font-extrabold text-brand-navy mb-4">
+                    <span class="lang-km">កញ្ចប់តម្លៃ <span class="gradient-text">សមរម្យ</span></span>
+                    <span class="lang-en">Affordable <span class="gradient-text">Pricing Plans</span></span>
+                </h2>
+                <p class="text-gray-500 max-w-xl mx-auto text-lg">
+                    <span class="lang-km">ជ្រើសរើសកញ្ចប់ដែលស័ក្តិសមបំផុតសម្រាប់ទំហំអាជីវកម្មរបស់អ្នក។</span>
+                    <span class="lang-en">Choose the perfect plan that fits your business needs.</span>
+                </p>
+            </div>
+            
+            <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6 max-w-7xl mx-auto items-stretch">
+                <!-- 1. Monthly Plan ($16/mo) -->
+                <div class="bg-white p-7 rounded-[2rem] border border-gray-200 reveal delay-100 shadow-sm hover:shadow-soft transition-all flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-lg font-black text-brand-navy mb-1"><span class="lang-km">កញ្ចប់បង់ខែ</span><span class="lang-en">Monthly</span></h3>
+                        <p class="text-gray-500 text-xs mb-5"><span class="lang-km">ប្រើលើទូរស័ព្ទ/កុំព្យូទ័រមានស្រាប់</span><span class="lang-en">Use on existing devices</span></p>
+                        <div class="mb-6 flex items-baseline gap-1"><span class="text-4xl font-black text-brand-navy">$16</span><span class="text-gray-500 font-medium text-sm">/ខែ</span></div>
+                        <ul class="space-y-3 mb-7 text-xs sm:text-sm text-gray-600 font-medium">
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> Offline POS + Cloud Sync</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> ម៉ឺនុយ QR & Telegram Bot</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> របាយការណ៍ចំណេញ-ខាត</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> សាកល្បង Free ៧ ថ្ងៃ</li>
+                        </ul>
+                    </div>
+                    <a href="#contact" class="block w-full text-center bg-gray-50 border border-gray-300 text-gray-700 font-bold py-3 rounded-xl hover:bg-gray-100 transition text-sm">ជ្រើសរើសបង់ខែ</a>
+                </div>
+
+                <!-- 2. Yearly Plan ($150/yr - Highlighted) -->
+                <div class="bg-brand-navy p-7 rounded-[2rem] border border-gray-800 shadow-2xl relative transform lg:scale-[1.03] reveal delay-200 z-10 flex flex-col justify-between">
+                    <div class="absolute -top-3.5 left-1/2 transform -translate-x-1/2 bg-gradient-to-r from-skm-purple to-purple-400 text-white px-4 py-1 rounded-full text-[11px] font-black uppercase tracking-wider shadow-lg shadow-purple-500/30 whitespace-nowrap">ពេញនិយម • ចំណេញ $42</div>
+                    <div>
+                        <h3 class="text-lg font-black text-white mb-1"><span class="lang-km">កញ្ចប់ប្រចាំឆ្នាំ</span><span class="lang-en">Yearly Plan</span></h3>
+                        <p class="text-gray-400 text-xs mb-5"><span class="lang-km">ថែមជូន ២ ខែ Free + Cloud ពេញ ១ ឆ្នាំ</span><span class="lang-en">2 months free + full cloud</span></p>
+                        <div class="mb-6 flex items-baseline gap-1"><span class="text-4xl font-black text-white">$150</span><span class="text-gray-400 font-medium text-sm">/ឆ្នាំ</span></div>
+                        <ul class="space-y-3 mb-7 text-xs sm:text-sm text-gray-300 font-medium">
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-skm-purple"></i> គ្រប់មុខងារ Offline POS & ERP</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-skm-purple"></i> QR Menu លើតុ + Telegram Alert</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-skm-purple"></i> Expiry Alert & ព្រីនបាកូដ</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-skm-purple"></i> ថែទាំ និងអាប់ដេត Free ១ ឆ្នាំ</li>
+                        </ul>
+                    </div>
+                    <a href="#contact" class="block w-full text-center bg-skm-purple text-white font-bold py-3.5 rounded-xl hover:bg-skm-purpleDark transition shadow-glow text-sm">ជ្រើសរើសប្រចាំឆ្នាំ</a>
+                </div>
+
+                <!-- 3. Lifetime Plan ($280) -->
+                <div class="bg-white p-7 rounded-[2rem] border border-purple-200 reveal delay-300 shadow-sm hover:shadow-soft transition-all flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-lg font-black text-brand-navy mb-1"><span class="lang-km">ទិញដាច់ (Lifetime)</span><span class="lang-en">Lifetime</span></h3>
+                        <p class="text-gray-500 text-xs mb-5"><span class="lang-km">បង់តែម្តងប្រើបានរហូត គ្មានថ្លៃខែ</span><span class="lang-en">One-time payment forever</span></p>
+                        <div class="mb-6 flex items-baseline gap-1"><span class="text-4xl font-black text-skm-purple">$280</span><span class="text-gray-500 font-medium text-xs">/បង់ម្តង</span></div>
+                        <ul class="space-y-3 mb-7 text-xs sm:text-sm text-gray-600 font-medium">
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> កម្មសិទ្ធិប្រើប្រាស់ពេញលេញ</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> គ្មានថ្លៃសេវាប្រចាំខែឡើយ</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> ជួយបញ្ចូលទំនិញដំបូង Free</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> ធានាថែទាំបច្ចេកទេស ១ ឆ្នាំ</li>
+                        </ul>
+                    </div>
+                    <a href="#contact" class="block w-full text-center bg-purple-50 border border-purple-200 text-skm-purple font-bold py-3 rounded-xl hover:bg-purple-100 transition text-sm">ជ្រើសរើសទិញដាច់</a>
+                </div>
+
+                <!-- 4. Full Hardware Bundle ($760) -->
+                <div class="bg-white p-7 rounded-[2rem] border border-gray-200 reveal delay-300 shadow-sm hover:shadow-soft transition-all flex flex-col justify-between">
+                    <div>
+                        <h3 class="text-lg font-black text-brand-navy mb-1"><span class="lang-km">ឈុតឧបករណ៍ពេញ</span><span class="lang-en">Full Hardware Kit</span></h3>
+                        <p class="text-gray-500 text-xs mb-5"><span class="lang-km">ដំឡើងជូនដល់ហាង បើកលក់បានភ្លាម</span><span class="lang-en">Turnkey setup at your shop</span></p>
+                        <div class="mb-6 flex items-baseline gap-1"><span class="text-4xl font-black text-brand-navy">$760</span><span class="text-gray-500 font-medium text-xs">/ឈុតពេញ</span></div>
+                        <ul class="space-y-3 mb-7 text-xs sm:text-sm text-gray-600 font-medium">
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> ប្រព័ន្ធ SKM POS ទិញដាច់</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> ម៉ាស៊ីន/Tablet + ម៉ាស៊ីនព្រីន 80mm</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> កាតុងលុយ + កាត QR ដាក់លើតុ</li>
+                            <li class="flex items-center gap-2.5"><i class="fas fa-check text-green-500"></i> ចុះដំឡើង & បង្រៀនបុគ្គលិក Free</li>
+                        </ul>
+                    </div>
+                    <a href="#contact" class="block w-full text-center bg-brand-navy text-white font-bold py-3 rounded-xl hover:bg-gray-800 transition text-sm">ទាក់ទងកម្ម៉ង់ឈុត</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section id="faq" class="py-20 bg-white border-t border-gray-200 relative z-10">
+        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="text-center mb-12 reveal">
+                <h2 class="text-3xl font-extrabold text-brand-navy mb-4">សំណួរដែលសួរញឹកញាប់ (FAQ)</h2>
+                <p class="text-gray-500 text-lg">ចម្ងល់ទូទៅអំពីការប្រើប្រាស់ SKM POS</p>
+            </div>
+            
+            <div class="space-y-4 reveal delay-100">
+                <!-- FAQ 1 -->
+                <details class="group bg-gray-50 rounded-2xl border border-gray-200 p-6 shadow-sm cursor-pointer [&_summary::-webkit-details-marker]:hidden hover:border-purple-200 transition">
+                    <summary class="flex justify-between items-center font-bold text-gray-900 text-lg outline-none">
+                        <span>១. តើប្រព័ន្ធនេះពិតជាអាចប្រើពេលដាច់អ៊ីនធឺណិតបានមែនទេ?</span>
+                        <span class="transition-transform group-open:rotate-180 text-skm-purple"><i class="fas fa-chevron-down"></i></span>
+                    </summary>
+                    <p class="mt-4 text-gray-600 leading-relaxed border-t border-gray-200 pt-4">
+                        ពិតប្រាកដណាស់! ប្រព័ន្ធ Offline-First របស់យើងអនុញ្ញាតឱ្យបងបន្តការលក់ កាត់ស្តុក និងព្រីនវិក្កយបត្របានធម្មតា ទោះបីជាដាច់ Wi-Fi ក៏ដោយ។ រាល់ទិន្នន័យនឹងត្រូវបានរក្សាទុកក្នុងម៉ាស៊ីន ហើយវានឹងបាញ់ឡើង Cloud វិញដោយស្វ័យប្រវត្តិពេលមានអ៊ីនធឺណិតវិញ។
+                    </p>
+                </details>
+                <!-- FAQ 2 -->
+                <details class="group bg-gray-50 rounded-2xl border border-gray-200 p-6 shadow-sm cursor-pointer [&_summary::-webkit-details-marker]:hidden hover:border-purple-200 transition">
+                    <summary class="flex justify-between items-center font-bold text-gray-900 text-lg outline-none">
+                        <span>២. តើការប្រើប្រាស់គិតថ្លៃសេវាប្រចាំខែ ឬទិញផ្តាច់?</span>
+                        <span class="transition-transform group-open:rotate-180 text-skm-purple"><i class="fas fa-chevron-down"></i></span>
+                    </summary>
+                    <p class="mt-4 text-gray-600 leading-relaxed border-t border-gray-200 pt-4">
+                        យើងមានកញ្ចប់ជាវប្រចាំខែ និងប្រចាំឆ្នាំក្នុងតម្លៃសមរម្យបំផុត (បង់ខែ $16/ខែ, បង់ឆ្នាំ $150/ឆ្នាំ ចំណេញ ២ ខែ Free, ទិញដាច់ $280 ឬឈុតឧបករណ៍ពេញ $760) ដែលរាប់បញ្ចូលទាំងទំហំផ្ទុកទិន្នន័យ Cloud គ្មានដែនកំណត់ ការថែទាំប្រព័ន្ធ និងការធ្វើបច្ចុប្បន្នភាពមុខងារថ្មីៗដោយឥតគិតថ្លៃរហូត។
+                    </p>
+                </details>
+                <!-- FAQ 3 -->
+                <details class="group bg-gray-50 rounded-2xl border border-gray-200 p-6 shadow-sm cursor-pointer [&_summary::-webkit-details-marker]:hidden hover:border-purple-200 transition">
+                    <summary class="flex justify-between items-center font-bold text-gray-900 text-lg outline-none">
+                        <span>៣. ចុះបើសិនជាកុំព្យូទ័រខូច តើបាត់បង់ទិន្នន័យលក់ទេ?</span>
+                        <span class="transition-transform group-open:rotate-180 text-skm-purple"><i class="fas fa-chevron-down"></i></span>
+                    </summary>
+                    <p class="mt-4 text-gray-600 leading-relaxed border-t border-gray-200 pt-4">
+                        មិនបាត់បង់ទេ! ទិន្នន័យរាល់ការលក់ និងស្តុកទាំងអស់ត្រូវបានរក្សាទុកនៅលើ Cloud យ៉ាងសុវត្ថិភាពបំផុត។ ទោះបីជាកុំព្យូទ័រ ឬ iPad បងខូច ក៏បងគ្រាន់តែ Log in ចូលគណនីលើឧបករណ៍ថ្មី នោះទិន្នន័យនឹងត្រលប់មកវិញ ១០០%។
+                    </p>
+                </details>
+            </div>
+        </div>
+    </section>
+
+    <section id="contact" class="py-20 relative bg-brand-navy overflow-hidden z-10">
+        <div class="absolute inset-0 opacity-10" style="background-image: radial-gradient(#ffffff 1px, transparent 1px); background-size: 30px 30px;"></div>
+        <div class="absolute -right-40 -top-40 w-[500px] h-[500px] bg-skm-purple rounded-full filter blur-[150px] opacity-20"></div>
+        
+        <div class="max-w-5xl mx-auto px-4 relative z-10 reveal">
+            <div class="bg-white/10 backdrop-blur-xl border border-white/10 p-8 md:p-14 rounded-[2.5rem] shadow-2xl flex flex-col md:flex-row gap-12 items-center">
+                <div class="flex-1 text-center md:text-left">
+                    <h2 class="text-4xl font-black text-white mb-4 leading-tight">
+                        <span class="lang-km">ចុះឈ្មោះសាកល្បង <br><span class="text-skm-purple">FREE ៧ ថ្ងៃ</span></span>
+                        <span class="lang-en">Claim Your <br><span class="text-skm-purple">7-DAY TRIAL</span></span>
+                    </h2>
+                    <p class="text-gray-300 font-light mb-8 text-lg">
+                        <span class="lang-km">បំពេញព័ត៌មានខាងក្រោម ក្រុមការងារយើងនឹងទាក់ទងទៅរៀបចំប្រព័ន្ធជូនអ្នកភ្លាមៗ!</span>
+                        <span class="lang-en">Fill out the form below and our team will set up your system immediately!</span>
+                    </p>
+                    <div class="flex items-center gap-4 justify-center md:justify-start text-white bg-white/5 inline-flex px-6 py-3 rounded-2xl border border-white/10">
+                        <i class="fas fa-headset text-2xl text-skm-purple"></i>
+                        <div class="text-left leading-tight">
+                            <div class="text-[10px] text-gray-400 uppercase tracking-widest font-bold">Hotline</div>
+                            <div class="font-black text-xl">010 233 911</div>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="flex-1 w-full">
+                    <form id="leadForm" onsubmit="submitForm(event)" class="bg-white p-8 rounded-3xl shadow-2xl space-y-5">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-2"><span class="lang-km">ឈ្មោះហាង</span><span class="lang-en">Shop Name</span></label>
+                            <input type="text" id="shopName" required class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 focus:outline-none focus:border-skm-purple focus:ring-2 focus:ring-purple-100 transition-all font-medium">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-2"><span class="lang-km">លេខទូរស័ព្ទ</span><span class="lang-en">Phone Number</span></label>
+                            <input type="tel" id="phoneNumber" required class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 focus:outline-none focus:border-skm-purple focus:ring-2 focus:ring-purple-100 transition-all font-medium">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 uppercase tracking-wide mb-2"><span class="lang-km">ប្រភេទអាជីវកម្ម</span><span class="lang-en">Business Type</span></label>
+                            <div class="relative">
+                                <select id="businessType" class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3.5 focus:outline-none focus:border-skm-purple focus:ring-2 focus:ring-purple-100 transition-all font-medium text-gray-700 appearance-none">
+                                    <option value="ភោជនីយដ្ឋាន / កាហ្វេ">ភោជនីយដ្ឋាន / កាហ្វេ (F&B)</option>
+                                    <option value="ឱសថស្ថាន / គ្លីនិក">ឱសថស្ថាន / គ្លីនិក (Pharmacy)</option>
+                                    <option value="ហាងលក់រាយ / ម៉ាត">ហាងលក់រាយ / ម៉ាត (Retail)</option>
+                                    <option value="ផ្សេងៗ">ផ្សេងៗ (Other)</option>
+                                </select>
+                                <i class="fas fa-chevron-down absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none text-sm"></i>
+                            </div>
+                        </div>
+                        <button type="submit" class="w-full bg-brand-navy text-white font-black py-4 rounded-xl hover:bg-gray-800 transition-all shadow-lg flex justify-center items-center gap-2 mt-2">
+                            <span class="lang-km">បញ្ជូនសំណើ</span><span class="lang-en">Submit Request</span>
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <footer class="bg-brand-dark py-8 text-center text-gray-500 text-sm relative z-10 border-t border-gray-800">
+        <p>&copy; 2026 SKM POS Premium. <span class="lang-km">រក្សាសិទ្ធិគ្រប់យ៉ាង.</span><span class="lang-en">All rights reserved.</span></p>
+    </footer>
+
+    <!-- Custom Notification Toasts -->
+    <div id="toast" class="fixed top-24 right-4 bg-green-500 text-white px-6 py-4 rounded-xl shadow-2xl font-bold flex items-center gap-3 transform translate-x-[150%] transition-transform duration-500 z-[100]">
+        <i class="fas fa-check-circle text-2xl"></i>
+        <div>
+            <div class="text-sm">ជោគជ័យ!</div>
+            <div class="text-xs font-normal opacity-90">ទិន្នន័យបានបញ្ជូនទៅ Telegram រួចរាល់។</div>
+        </div>
+    </div>
+
+    <!-- Error Toast for Empty Cart -->
+    <div id="errorToast" class="fixed top-24 right-4 bg-red-500 text-white px-6 py-4 rounded-xl shadow-2xl font-bold flex items-center gap-3 transform translate-x-[150%] transition-transform duration-500 z-[100]">
+        <i class="fas fa-exclamation-circle text-2xl"></i>
+        <div>
+            <div class="text-sm">មិនមានទំនិញទេ!</div>
+            <div class="text-xs font-normal opacity-90">សូមជ្រើសរើសទំនិញចូលកន្ត្រកសិន។</div>
+        </div>
+    </div>
+
+    <!-- Floating Telegram Chat Button (Linked to @Jheng6912) -->
+    <a href="https://t.me/Jheng6912" target="_blank" class="fixed bottom-6 right-6 bg-[#229ED9] text-white w-14 h-14 rounded-full flex items-center justify-center text-2xl shadow-lg hover:shadow-xl hover:-translate-y-1 transition-all z-[100] group">
+        <i class="fab fa-telegram-plane"></i>
+        <div class="absolute right-16 bg-white text-gray-800 text-xs font-bold py-2 px-3 rounded-lg shadow-lg opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none whitespace-nowrap border border-gray-100">
+            ឆាតជាមួយយើងផ្ទាល់
+        </div>
+    </a>
+
+    <script>
+        // --- Unified 6-Industry Catalog (Zero Broken Images, 100% Offline Ready) ---
+        const MOCKUP_MODES = {
+            cafe: {
+                shopName: 'SKM Café & Food', icon: '☕',
+                items: [
+                    { id: 'c1', cat: 'កាហ្វេ', name: 'កាហ្វេទឹកដោះគោទឹកកក', sku: 'CF-001', price: 2.50, stock: 95, icon: '🧋', bg: 'from-amber-50 to-orange-100' },
+                    { id: 'c2', cat: 'កាហ្វេ', name: 'អាមេរិកាណូទឹកកក', sku: 'CF-002', price: 2.00, stock: 120, icon: '☕', bg: 'from-stone-100 to-amber-100' },
+                    { id: 'c3', cat: 'តែ', name: 'តែបៃតង Matcha Latte', sku: 'CF-003', price: 2.75, stock: 80, icon: '🍵', bg: 'from-emerald-50 to-teal-100' },
+                    { id: 'c4', cat: 'តែ', name: 'តែផាសិនទឹកកក', sku: 'CF-004', price: 2.25, stock: 64, icon: '🍹', bg: 'from-orange-50 to-amber-100' },
+                    { id: 'c5', cat: 'នំ', name: 'នំក្រូសង់ប័រស្រួយ', sku: 'FD-001', price: 2.00, stock: 24, icon: '🥐', bg: 'from-yellow-50 to-amber-100' },
+                    { id: 'c6', cat: 'អាហារ', name: 'បាយឆាសាច់គោឡុកឡាក់', sku: 'FD-002', price: 4.50, stock: 30, icon: '🍛', bg: 'from-rose-50 to-orange-100' }
+                ]
+            },
+            retail: {
+                shopName: 'SKM Mini Mart', icon: '🛒',
+                items: [
+                    { id: 'r1', cat: 'ភេសជ្ជៈ', name: 'ទឹកបរិសុទ្ធ 500ml', sku: '885001', price: 0.50, stock: 240, icon: '💧', bg: 'from-sky-50 to-blue-100' },
+                    { id: 'r2', cat: 'ភេសជ្ជៈ', name: 'កូកាកូឡា កំប៉ុង', sku: '885002', price: 0.75, stock: 150, icon: '🥤', bg: 'from-red-50 to-rose-100' },
+                    { id: 'r3', cat: 'អាហារសម្រន់', name: 'នំដំឡូងបារាំង Lay\'s', sku: '885003', price: 1.50, stock: 65, icon: '🍟', bg: 'from-amber-50 to-yellow-100' },
+                    { id: 'r4', cat: 'អាហារសម្រន់', name: 'មីកំប៉ុងពិសេស', sku: '885004', price: 1.00, stock: 80, icon: '🍜', bg: 'from-orange-50 to-amber-100' },
+                    { id: 'r5', cat: 'ប្រើប្រាស់', name: 'សាប៊ូកក់សក់ 400ml', sku: '885005', price: 4.50, stock: 32, icon: '🧴', bg: 'from-indigo-50 to-purple-100' },
+                    { id: 'r6', cat: 'ភេសជ្ជៈ', name: 'ទឹកដោះគោស្រស់ 1L', sku: '885006', price: 2.25, stock: 40, icon: '🥛', bg: 'from-slate-100 to-sky-100' }
+                ]
+            },
+            pharmacy: {
+                shopName: 'SKM Pharmacy Pro', icon: '💊',
+                items: [
+                    { id: 'p1', cat: 'បំបាត់ឈឺចាប់', name: 'Doliprane 500mg', sku: '884001', price: 2.50, stock: 85, icon: '💊', bg: 'from-emerald-50 to-green-100' },
+                    { id: 'p2', cat: 'ក្រពះ/ពោះវៀន', name: 'Bioflor ម្សៅព្យាបាលរាគ', sku: '884002', price: 4.50, stock: 42, icon: '🧪', bg: 'from-sky-50 to-cyan-100' },
+                    { id: 'p3', cat: 'លាបស្បែក', name: 'Bepanthen Ointment', sku: '884003', price: 6.50, stock: 28, icon: '🧴', bg: 'from-indigo-50 to-blue-100' },
+                    { id: 'p4', cat: 'វីតាមីន', name: 'Vitamin C 1000mg', sku: '884004', price: 3.50, stock: 64, icon: '🍊', bg: 'from-amber-50 to-orange-100' },
+                    { id: 'p5', cat: 'ក្រពះ/ពោះវៀន', name: 'Smecta ការពារក្រពះ', sku: '884005', price: 3.00, stock: 55, icon: '🩺', bg: 'from-teal-50 to-emerald-100' },
+                    { id: 'p6', cat: 'ផ្តាសាយ', name: 'Tiffy ថ្នាំផ្តាសាយ', sku: '884006', price: 0.75, stock: 120, icon: '🌡️', bg: 'from-rose-50 to-pink-100' }
+                ]
+            },
+            fashion: {
+                shopName: 'SKM Fashion Store', icon: '👕',
+                items: [
+                    { id: 'f1', cat: 'អាវ', name: 'អាវយឺតកមូល Cotton', sku: 'FS-101', price: 12.00, stock: 45, icon: '👕', bg: 'from-blue-50 to-indigo-100' },
+                    { id: 'f2', cat: 'ខោ', name: 'ខោខូវប៊យជើងត្រង់', sku: 'FS-102', price: 25.00, stock: 28, icon: '👖', bg: 'from-indigo-50 to-purple-100' },
+                    { id: 'f3', cat: 'រ៉ូប', name: 'រ៉ូបផ្កាដៃខ្លី Summer', sku: 'FS-103', price: 18.50, stock: 18, icon: '👗', bg: 'from-pink-50 to-rose-100' },
+                    { id: 'f4', cat: 'ស្បែកជើង', name: 'ស្បែកជើងប៉ាតាស្ព័រ', sku: 'FS-104', price: 35.00, stock: 15, icon: '👟', bg: 'from-emerald-50 to-teal-100' },
+                    { id: 'f5', cat: 'កាបូប', name: 'កាបូបស្ពាយចំហៀង', sku: 'FS-105', price: 15.00, stock: 20, icon: '👜', bg: 'from-amber-50 to-orange-100' },
+                    { id: 'f6', cat: 'មួក', name: 'មួកកីឡា Classic Cap', sku: 'FS-106', price: 9.50, stock: 34, icon: '🧢', bg: 'from-slate-100 to-indigo-100' }
+                ]
+            },
+            anime: {
+                shopName: 'KouSuKe MiSaKi AniMe', icon: '🎎',
+                items: [
+                    { id: 'a1', cat: 'Prize Figure', name: '限域突破 (Genkai Toppa)', sku: 'AN-013', price: 18.00, stock: 1, icon: '🤖', bg: 'from-purple-50 to-indigo-100' },
+                    { id: 'a2', cat: 'Prize Figure', name: 'Milim Nava (ミリム)', sku: 'AN-012', price: 18.00, stock: 1, icon: '⚡', bg: 'from-pink-50 to-purple-100' },
+                    { id: 'a3', cat: 'Prize Figure', name: 'Nakano Yotsuba Figure', sku: 'AN-011', price: 10.00, stock: 1, icon: '🎀', bg: 'from-emerald-50 to-green-100' },
+                    { id: 'a4', cat: 'Prize Figure', name: 'Tsurumaki Kokoro', sku: 'AN-010', price: 8.00, stock: 1, icon: '🌟', bg: 'from-amber-50 to-yellow-100' },
+                    { id: 'a5', cat: 'Stand', name: 'Kinnikuman Stand', sku: 'AN-009', price: 3.00, stock: 2, icon: '📱', bg: 'from-sky-50 to-indigo-100' },
+                    { id: 'a6', cat: 'Keychain', name: 'Acrylic Keychain Set', sku: 'AN-008', price: 4.50, stock: 12, icon: '🔑', bg: 'from-violet-50 to-fuchsia-100' }
+                ]
+            },
+            service: {
+                shopName: 'SKM Salon & Service', icon: '✨',
+                items: [
+                    { id: 's1', cat: 'សាឡន', name: 'កាត់សក់បុរស + កក់សក់', sku: 'SV-01', price: 6.00, stock: 99, icon: '✂️', bg: 'from-slate-100 to-purple-100' },
+                    { id: 's2', cat: 'ស្ប៉ា', name: 'ម៉ាស្សាស្មា និងខ្នង (1h)', sku: 'SV-02', price: 12.00, stock: 99, icon: '💆', bg: 'from-teal-50 to-emerald-100' },
+                    { id: 's3', cat: 'រថយន្ត', name: 'លាងរថយន្ត VIP Wash', sku: 'SV-03', price: 8.00, stock: 99, icon: '🚗', bg: 'from-sky-50 to-blue-100' },
+                    { id: 's4', cat: 'បច្ចេកវិទ្យា', name: 'សម្អាត & ជួសជុល Laptop', sku: 'SV-04', price: 15.00, stock: 99, icon: '💻', bg: 'from-indigo-50 to-purple-100' }
+                ]
+            }
+        };
+
+        let activeMockupMode = 'cafe';
+        let activeMockupCat = 'all';
+        let cart = [];
+        let isOnline = true;
+        const EXCHANGE_RATE = 4100;
+        
+        // Setup Audio securely
+        let audioCtx = null;
+        function getAudioCtx() {
+            try {
+                if (!audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) audioCtx = new AudioContext();
+                }
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                return audioCtx;
+            } catch(e) { return null; }
+        }
+
+        function playBeep() {
+            const ctx = getAudioCtx(); if(!ctx) return;
+            const osc = ctx.createOscillator(); const gain = ctx.createGain();
+            osc.type = 'sine'; osc.frequency.setValueAtTime(880, ctx.currentTime);
+            gain.gain.setValueAtTime(0.04, ctx.currentTime);
+            osc.connect(gain); gain.connect(ctx.destination);
+            osc.start(); gain.gain.exponentialRampToValueAtTime(0.00001, ctx.currentTime + 0.08);
+            osc.stop(ctx.currentTime + 0.09);
+        }
+
+        function playPrintSound() {
+            const ctx = getAudioCtx(); if(!ctx) return;
+            for(let i=0; i<3; i++) {
+                setTimeout(() => {
+                    const osc = ctx.createOscillator(); const gain = ctx.createGain();
+                    osc.type = 'square'; osc.frequency.setValueAtTime(320 + (i*40), ctx.currentTime);
+                    gain.gain.setValueAtTime(0.02, ctx.currentTime);
+                    osc.connect(gain); gain.connect(ctx.destination);
+                    osc.start(); gain.gain.exponentialRampToValueAtTime(0.00001, ctx.currentTime + 0.07);
+                    osc.stop(ctx.currentTime + 0.08);
+                }, i * 120);
+            }
+        }
+
+        function switchMockupMode(modeKey) {
+            if (!MOCKUP_MODES[modeKey]) return;
+            activeMockupMode = modeKey;
+            activeMockupCat = 'all';
+            const cfg = MOCKUP_MODES[modeKey];
+            document.getElementById('mockupShopName').innerText = cfg.shopName;
+            document.getElementById('mockupShopBadge').innerText = cfg.icon;
+            document.querySelectorAll('.mmode-btn').forEach(btn => {
+                const isAct = btn.dataset.mmode === modeKey;
+                btn.className = isAct
+                    ? 'mmode-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-skm-purple text-white shadow-md shadow-purple-200 transition cursor-pointer'
+                    : 'mmode-btn px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-gray-600 border border-gray-200 hover:border-purple-300 transition cursor-pointer';
+            });
+            renderMockupCategories();
+            renderProducts();
+        }
+
+        function renderMockupCategories() {
+            const list = MOCKUP_MODES[activeMockupMode].items;
+            const cats = ['all', ...new Set(list.map(p => p.cat))];
+            document.getElementById('mockupCategoryBar').innerHTML = cats.map(c => {
+                const act = activeMockupCat === c;
+                const label = c === 'all' ? 'ទាំងអស់ (All)' : c;
+                return `<button type="button" onclick="setMockupCategory('${c.replace(/'/g, "\'")}')" class="px-3.5 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition cursor-pointer ${act ? 'bg-brand-navy text-white shadow-xs' : 'bg-white text-gray-600 border border-gray-200 hover:border-purple-300'}">${label}</button>`;
+            }).join('');
+        }
+
+        function setMockupCategory(cat) {
+            activeMockupCat = cat;
+            renderMockupCategories();
+            renderProducts();
+        }
+
+        function showInfoToast(title, msg) {
+            const toast = document.getElementById('toast');
+            toast.querySelector('.text-sm').innerText = title;
+            toast.querySelector('.text-xs').innerText = msg;
+            toast.classList.remove('translate-x-[150%]');
+            setTimeout(() => toast.classList.add('translate-x-[150%]'), 3200);
+        }
+
+        function renderProducts() {
+            const list = MOCKUP_MODES[activeMockupMode].items;
+            const q = (document.getElementById('mockupSearchInput')?.value || '').trim().toLowerCase();
+            const filtered = list.filter(p => {
+                const matchCat = activeMockupCat === 'all' || p.cat === activeMockupCat;
+                const matchQ = !q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q);
+                return matchCat && matchQ;
+            });
+            const container = document.getElementById('product-grid-container');
+            if (!filtered.length) {
+                container.innerHTML = '<div class="col-span-full py-10 text-center text-gray-400 text-xs font-semibold">មិនមានទំនិញដែលស្វែងរកទេ</div>';
+                return;
+            }
+            container.innerHTML = filtered.map(p => `
+                <div class="bg-white rounded-2xl border border-gray-200/80 overflow-hidden relative flex flex-col shadow-xs hover:border-skm-purple hover:shadow-md transition-all group cursor-pointer active:scale-[0.98]" onclick="addToCart('${p.id}')">
+                    <div class="h-24 bg-gradient-to-br ${p.bg} flex items-center justify-center relative">
+                        <span class="text-4xl group-hover:scale-110 transition-transform duration-200 select-none">${p.icon}</span>
+                        <span class="absolute top-2 left-2 bg-white/90 text-gray-600 text-[9px] font-bold px-1.5 py-0.5 rounded-md shadow-xs">${p.sku}</span>
+                        <span class="absolute top-2 right-2 text-[9px] font-bold px-1.5 py-0.5 rounded-md ${p.stock <= 2 ? 'bg-orange-500 text-white' : 'bg-white/90 text-gray-600'}">សល់: ${p.stock}</span>
+                    </div>
+                    <div class="p-2.5 flex flex-col justify-between flex-1 bg-white">
+                        <div class="font-bold text-gray-800 text-xs leading-snug line-clamp-2 mb-2">${p.name}</div>
+                        <div class="flex items-center justify-between pt-1.5 border-t border-gray-100">
+                            <div>
+                                <div class="font-extrabold text-skm-purple text-sm leading-none">$${p.price.toFixed(2)}</div>
+                                <div class="text-[9px] text-gray-400 mt-0.5">${(Math.round((p.price * EXCHANGE_RATE) / 100) * 100).toLocaleString()} ៛</div>
+                            </div>
+                            <span class="w-6 h-6 bg-purple-50 text-skm-purple rounded-full flex items-center justify-center text-[10px] group-hover:bg-skm-purple group-hover:text-white transition-colors">
+                                <i class="fas fa-plus"></i>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function addToCart(id) {
+            playBeep();
+            const product = MOCKUP_MODES[activeMockupMode].items.find(p => p.id === id);
+            if (!product) return;
+            const existing = cart.find(item => item.id === id);
+            if (existing) existing.qty += 1;
+            else cart.push({ ...product, qty: 1 });
+            updateCart();
+        }
+
+        function changeCartQty(idx, delta) {
+            cart[idx].qty += delta;
+            if (cart[idx].qty <= 0) cart.splice(idx, 1);
+            updateCart();
+        }
+
+        function clearCart() { cart = []; updateCart(); }
+
+        function updateCart() {
+            const list = document.getElementById('cart-list');
+            if (cart.length === 0) {
+                list.innerHTML = `<div class="h-full flex flex-col items-center justify-center text-gray-300 py-8"><i class="fas fa-shopping-bag text-4xl mb-2 opacity-60"></i><p class="text-xs font-bold text-gray-400">ចុចលើទំនិញដើម្បីសាកល្បងគិតលុយ</p></div>`;
+                updateTotals(0, 0, 0);
+                return;
+            }
+
+            let subtotal = 0, totalQty = 0;
+            list.innerHTML = cart.map((item, idx) => {
+                const itemTotal = item.price * item.qty;
+                subtotal += itemTotal; totalQty += item.qty;
+                return `
+                    <div class="flex items-center justify-between gap-2 bg-gray-50 p-2 rounded-xl border border-gray-100">
+                        <div class="min-w-0 flex-1">
+                            <div class="font-bold text-gray-800 text-xs truncate">${item.icon} ${item.name}</div>
+                            <div class="text-[10px] text-gray-500 mt-0.5">$${item.price.toFixed(2)} × ${item.qty}</div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" onclick="changeCartQty(${idx}, -1)" class="w-6 h-6 rounded-md bg-white border border-gray-200 text-gray-700 font-bold text-xs hover:bg-gray-100 cursor-pointer">-</button>
+                            <span class="text-xs font-bold w-4 text-center">${item.qty}</span>
+                            <button type="button" onclick="changeCartQty(${idx}, 1)" class="w-6 h-6 rounded-md bg-white border border-gray-200 text-gray-700 font-bold text-xs hover:bg-gray-100 cursor-pointer">+</button>
+                            <div class="font-black text-skm-purple text-xs w-12 text-right">$${itemTotal.toFixed(2)}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            const discPct = Math.min(100, Math.max(0, parseFloat(document.getElementById('mockupDiscountInput')?.value) || 0));
+            const discAmt = subtotal * (discPct / 100);
+            const finalTotal = Math.max(0, subtotal - discAmt);
+            updateTotals(finalTotal, totalQty, discAmt);
+        }
+
+        function updateTotals(total, qty, discAmt) {
+            const totalStr = `$${total.toFixed(2)}`;
+            const khr = Math.round((total * EXCHANGE_RATE) / 100) * 100;
+            document.getElementById('sum-total').innerText = totalStr;
+            document.getElementById('sum-khr').innerText = `${khr.toLocaleString()} ៛`;
+            document.getElementById('sum-qty').innerText = qty;
+            document.getElementById('sum-disc').innerText = `-$${(discAmt || 0).toFixed(2)}`;
+            document.getElementById('btn-qty').innerText = qty;
+        }
+
+        function showErrorToast() {
+            const toast = document.getElementById('errorToast');
+            toast.classList.remove('translate-x-[150%]');
+            setTimeout(() => toast.classList.add('translate-x-[150%]'), 3000);
+        }
+
+        function processCheckout() {
+            if (cart.length === 0) return showErrorToast();
+            playPrintSound();
+            
+            const cfg = MOCKUP_MODES[activeMockupMode];
+            document.getElementById('receipt-shop-name').innerText = cfg.shopName;
+            document.getElementById('receipt-icon').innerText = cfg.icon;
+
+            const rList = document.getElementById('receipt-tbody');
+            let subtotal = 0;
+            rList.innerHTML = cart.map(item => {
+                const itemTotal = item.price * item.qty; subtotal += itemTotal;
+                return `
+                    <tr class="border-b border-gray-100 last:border-0">
+                        <td class="py-1.5 pr-1 leading-tight font-bold text-gray-800 text-[10px]">${item.name}</td>
+                        <td class="text-center py-1.5 font-medium">${item.qty}</td>
+                        <td class="text-right py-1.5 font-bold text-gray-900">$${itemTotal.toFixed(2)}</td>
+                    </tr>
+                `;
+            }).join('');
+            
+            const discPct = Math.min(100, Math.max(0, parseFloat(document.getElementById('mockupDiscountInput')?.value) || 0));
+            const total = Math.max(0, subtotal * (1 - discPct / 100));
+            const khr = Math.round((total * EXCHANGE_RATE) / 100) * 100;
+            const nowRec = new Date();
+            const invCode = 'INV-' + String(nowRec.getFullYear()).slice(-2) + String(nowRec.getMonth()+1).padStart(2,'0') + String(nowRec.getDate()).padStart(2,'0') + '-' + String(Math.floor(100 + Math.random()*899));
+            document.getElementById('receipt-meta').innerHTML = `កាលបរិច្ឆេទ ${nowRec.toLocaleString()}<br>លេខវិក្កយបត្រ ${invCode}`;
+            document.getElementById('receipt-usd').innerText = `$${total.toFixed(2)}`;
+            document.getElementById('receipt-khr').innerText = `${khr.toLocaleString()} ៛`;
+            
+            const modal = document.getElementById('receipt-modal');
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            document.getElementById('receipt-content').classList.remove('scale-95');
+            
+            cart = []; updateCart();
+        }
+
+        function closeReceipt() {
+            document.getElementById('receipt-modal').classList.add('opacity-0', 'pointer-events-none');
+            document.getElementById('receipt-content').classList.add('scale-95');
+        }
+
+        function toggleWifi() {
+            isOnline = !isOnline;
+            const btn = document.getElementById('sync-btn');
+            const dot = document.getElementById('sync-dot');
+            const text = document.getElementById('sync-text');
+            
+            if(isOnline) {
+                btn.className = 'bg-emerald-500 hover:bg-emerald-600 text-white px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 transition shadow-sm cursor-pointer';
+                dot.className = 'w-1.5 h-1.5 bg-white rounded-full animate-pulse';
+                text.innerText = 'Synced';
+            } else {
+                btn.className = 'bg-rose-500 hover:bg-rose-600 text-white px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 transition shadow-sm cursor-pointer';
+                dot.className = 'fas fa-wifi-slash text-white text-[10px]';
+                text.innerText = 'Offline Mode';
+            }
+        }
+
+        // Live Clock
+        function updateMockupDateTime() {
+            const now = new Date();
+            let h = now.getHours(), m = now.getMinutes(), ampm = h >= 12 ? 'PM' : 'AM';
+            h = h % 12 || 12; m = m < 10 ? '0' + m : m;
+            const dStr = `${String(now.getDate()).padStart(2,'0')}/${String(now.getMonth()+1).padStart(2,'0')}/${now.getFullYear()}`;
+            document.getElementById('pos-clock').innerText = `${h}:${m} ${ampm}`;
+            const dEl = document.getElementById('pos-date');
+            if (dEl) dEl.innerText = dStr;
+        }
+        updateMockupDateTime();
+        setInterval(updateMockupDateTime, 1000);
+
+        // Telegram Lead Form Logic connected to specific bot token and chat id
+        async function submitForm(e) {
+            e.preventDefault();
+            const btn = e.target.querySelector('button');
+            const originalHTML = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-circle-notch fa-spin"></i> កំពុងបញ្ជូន...';
+            btn.disabled = true;
+            
+            const shopName = document.getElementById('shopName').value;
+            const phone = document.getElementById('phoneNumber').value;
+            const type = document.getElementById('businessType').value;
+
+            // Telegram Credentials provided by user
+            const botToken = '8851786648:AAGMzzrRfOaiiNQOdnWndWTQ_NWI0iGiRpE'; 
+            const chatId = '924719880'; 
+            const message = `🔔 <b>អតិថិជនថ្មីសុំសាកល្បង SKM POS</b>\n\n🏪 ឈ្មោះហាង: <b>${shopName}</b>\n📞 លេខទូរស័ព្ទ: <b>${phone}</b>\n🏷 ប្រភេទ: <b>${type}</b>`;
+
+            try {
+                await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chat_id: chatId, text: message, parse_mode: 'HTML' })
+                });
+
+                btn.innerHTML = originalHTML; btn.disabled = false; e.target.reset();
+                
+                // Show Custom Success Toast
+                const toast = document.getElementById('toast');
+                toast.classList.remove('translate-x-[150%]');
+                setTimeout(() => toast.classList.add('translate-x-[150%]'), 4000);
+
+            } catch (error) {
+                btn.innerHTML = originalHTML; btn.disabled = false;
+                // Fallback to simple alert if fetch fails completely (network error)
+                const errorToast = document.getElementById('errorToast');
+                errorToast.querySelector('.text-sm').innerText = 'បរាជ័យ!';
+                errorToast.querySelector('.text-xs').innerText = 'មានបញ្ហាក្នុងការភ្ជាប់អ៊ីនធឺណិត សូមព្យាយាមម្តងទៀត។';
+                showErrorToast();
+            }
+        }
+
+        // Scroll Reveal Logic
+        const observer = new IntersectionObserver((entries) => {
+            entries.forEach(entry => { if (entry.isIntersecting) entry.target.classList.add('active'); });
+        }, { threshold: 0.1 });
+        document.querySelectorAll('.reveal').forEach((el) => observer.observe(el));
+
+        // Lang Toggle (Basic UI swap)
+        let lang = 'km';
+        function toggleLanguage() {
+            lang = lang === 'km' ? 'en' : 'km';
+            document.documentElement.lang = lang;
+            document.getElementById('current-lang').innerText = lang === 'km' ? 'EN' : 'KH';
+        }
+
+        // Initialize UI
+        switchMockupMode('cafe');
+        updateCart();
+    </script>
+</body>
+</html>

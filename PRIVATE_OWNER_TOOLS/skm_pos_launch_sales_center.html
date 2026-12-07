@@ -1,0 +1,1148 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SKM POS - Launch & Sales Command Center</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700;900&family=Kantumruy+Pro:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Kantumruy Pro', 'Battambang', sans-serif;
+            background-color: #070b14;
+            color: #f8fafc;
+        }
+        select option {
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-weight: 600;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #0f172a; }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Owner Privacy Lock Screen (Offline PIN Protection) -->
+    <div id="scOwnerLockScreen" class="hidden fixed inset-0 z-[100] bg-slate-950/95 backdrop-blur-xl flex items-center justify-center p-4">
+        <div class="w-full max-w-xs bg-slate-900 border border-slate-700 rounded-2xl p-6 text-center shadow-2xl space-y-4">
+            <div class="w-12 h-12 mx-auto rounded-2xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-2xl">🔐</div>
+            <div>
+                <h2 class="text-base font-bold text-white">SKM Sales Command Center</h2>
+                <p class="text-xs text-slate-400 mt-1">បញ្ចូលលេខ PIN ម្ចាស់ប្រព័ន្ធដើម្បីបើកមើល</p>
+            </div>
+            <input id="scUnlockPinInput" type="password" inputmode="numeric" maxlength="12" placeholder="•••• (លំនាំដើម: 1234)" onkeydown="if(event.key==='Enter') unlockSalesCenter()" class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-4 py-2.5 text-center text-lg font-bold tracking-widest text-white outline-none">
+            <div id="scLockError" class="text-xs text-rose-400 hidden font-semibold">❌ លេខ PIN មិនត្រឹមត្រូវទេ!</div>
+            <button onclick="unlockSalesCenter()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 text-slate-950 font-black text-xs shadow-lg hover:opacity-95 transition">🔓 ដោះសោចូលប្រព័ន្ធ</button>
+            <button onclick="changeOwnerPin()" class="text-[11px] text-slate-400 hover:text-cyan-300 underline">⚙️ ប្តូរលេខ PIN ថ្មី</button>
+        </div>
+    </div>
+
+    <header class="bg-slate-900/90 backdrop-blur-md border-b border-slate-800 sticky top-0 z-50 px-4 py-3">
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-600 flex items-center justify-center font-black text-white shadow-lg shadow-emerald-500/20">
+                    🚀
+                </div>
+                <div>
+                    <h1 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                        SKM POS — មជ្ឈមណ្ឌលផែនការលក់ & តាមដានអតិថិជន
+                        <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-semibold">គោលដៅ ខែ១០ ➔ ខែ៦</span>
+                    </h1>
+                    <p class="text-xs text-slate-400">ជំហានបន្ទាប់ក្រោយមានផលិតផល ឯកសារកិច្ចសន្យា និងវីដេអូពាណិជ្ជកម្ម</p>
+                </div>
+            </div>
+
+            <!-- Navigation Tabs -->
+            <div class="flex flex-wrap items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs font-bold">
+                <button onclick="switchTab('roadmap')" id="tabBtn-roadmap" class="px-3 py-1.5 rounded-lg bg-cyan-500 text-slate-950 transition">
+                    1. ជំហានត្រូវធ្វើបន្ទាប់
+                </button>
+                <button onclick="switchTab('scripts')" id="tabBtn-scripts" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition">
+                    2. ឃ្លាំងសារឆ្លើយតបភ្ញៀវ
+                </button>
+                <button onclick="switchTab('demo')" id="tabBtn-demo" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition">
+                    3. ក្បួនចុះ Demo ៥នាទី
+                </button>
+                <button onclick="switchTab('crm')" id="tabBtn-crm" class="px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition">
+                    4. តារាងម៉ូយ & ទុន ៩ខែ
+                </button>
+            </div>
+
+            <!-- Owner Utility Controls: Backup / Restore / Privacy Lock -->
+            <div class="flex items-center gap-1.5 text-xs font-bold">
+                <button onclick="exportSalesCenterBackup()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 transition" title="រក្សាទុកទិន្នន័យ JSON (ផ្ទេររវាង PC និងទូរស័ព្ទ)">💾 Backup</button>
+                <button onclick="document.getElementById('scRestoreFile').click()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition" title="នាំចូលទិន្នន័យ JSON វិញ">📂 Restore</button>
+                <input id="scRestoreFile" type="file" accept=".json" class="hidden" onchange="importSalesCenterBackup(event)">
+                <button onclick="lockSalesCenterNow()" class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition" title="ចាក់សោអេក្រង់ឯកជន (PIN លំនាំដើម: 1234)">🔒 ចាក់សោ</button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Toast Notification -->
+    <div id="toastBox" class="fixed bottom-5 right-5 z-50 hidden bg-emerald-600 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-bold border border-emerald-400/40">
+        ✅ បានចម្លងទុករួចរាល់!
+    </div>
+
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 lg:p-6 space-y-6">
+
+        <!-- Top 4 KPI Cards -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+                <div class="text-xs text-slate-400 font-semibold">វឌ្ឍនភាពការងារត្រៀមលក់</div>
+                <div class="mt-2 flex items-baseline justify-between">
+                    <span id="kpiChecklistPct" class="text-2xl font-black text-cyan-400">0%</span>
+                    <span id="kpiChecklistCount" class="text-xs text-slate-400">0 / 12 ជំហាន</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-800 rounded-full mt-2 overflow-hidden">
+                    <div id="kpiChecklistBar" class="h-full bg-cyan-400 transition-all duration-300" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+                <div class="text-xs text-slate-400 font-semibold">ហាងគោលដៅកំពុងតាមដាន (Leads)</div>
+                <div class="mt-2 flex items-baseline justify-between">
+                    <span id="kpiTotalLeads" class="text-2xl font-black text-amber-400">3 ហាង</span>
+                    <span id="kpiWonLeads" class="text-xs text-emerald-400 font-bold">ទិញរួច៖ 0 ហាង</span>
+                </div>
+                <p id="kpiLeadsSubtext" class="text-[11px] text-slate-400 mt-1">🏠 ផ្ទាល់ខ្លួន៖ 1 ហាង (មិនគិតលុយ) • គោលដៅ៖ 5 ហាង</p>
+            </div>
+
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+                <div class="text-xs text-slate-400 font-semibold">ចំណូលពិតពីការលក់ POS (មិនរាប់ហាងខ្លួនឯង)</div>
+                <div class="mt-2 flex items-baseline justify-between">
+                    <span id="kpiPosRevenue" class="text-2xl font-black text-emerald-400">$0</span>
+                    <span id="kpiMonthlyRecurring" class="text-xs text-cyan-300 font-semibold">+$0 / ខែ</span>
+                </div>
+                <p id="kpiRevenueFormula" class="text-[11px] text-slate-400 mt-1">គណនាតាមចំនួនហាងភ្ញៀវទិញរួច x រយៈពេល</p>
+            </div>
+
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-4">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs text-slate-400 font-semibold">ទុនសន្សំប្រាក់ខែ + ចំណូល POS (ខែ៦)</span>
+                    <button onclick="toggleSavingsEdit()" class="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 font-bold transition">✏️ កែប្រាក់សន្សំ</button>
+                </div>
+                <div class="mt-2 flex items-baseline justify-between">
+                    <span id="kpiTotalCapital" class="text-2xl font-black text-purple-400">$1,520</span>
+                    <span id="kpiBaseSavingsLabel" class="text-xs text-slate-400">សន្សំគោល៖ $1,520</span>
+                </div>
+                <p id="kpiSavingsSubtext" class="text-[11px] text-amber-300/90 mt-1">⏳ សល់ 8 ខែទៀតដល់ខែមិថុនា (សន្សំ $190/ខែ)</p>
+                <!-- Inline Savings Editor -->
+                <div id="savingsEditorBox" class="hidden mt-3 pt-2.5 border-t border-slate-800 grid grid-cols-2 gap-2 text-[11px]">
+                    <div>
+                        <label class="text-slate-400 block mb-0.5">សន្សំក្នុង ១ ខែ ($):</label>
+                        <input id="inpMonthlySave" type="number" value="190" oninput="saveSavingsConfig()" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white font-bold">
+                    </div>
+                    <div>
+                        <label class="text-slate-400 block mb-0.5">ចំនួនខែសន្សំ (ដល់ខែ៦):</label>
+                        <input id="inpMonthsCount" type="number" value="8" oninput="saveSavingsConfig()" class="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white font-bold">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 1: ACTION ROADMAP -->
+        <section id="panel-roadmap" class="space-y-5">
+            <div class="bg-gradient-to-r from-cyan-950/60 to-slate-900 border border-cyan-500/30 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                        <span>🎯</span> តើមានវីដេអូហើយ ត្រូវធ្វើអ្វីបន្តទៀត? (ផែនការអនុវត្ត ៤ ដំណាក់កាល)
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-300 mt-1 leading-relaxed">
+                        ចុច Tick ✅ លើការងារដែលអ្នកធ្វើរួច ឬបន្ថែមជំហានការងារថ្មីចូលក្នុងដំណាក់កាលនីមួយៗខាងក្រោម៖
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                    <select id="newTaskPhase" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none">
+                        <option value="0">ដំណាក់កាលទី ១ (សប្តាហ៍នេះ)</option>
+                        <option value="1">ដំណាក់កាលទី ២ (ខែ ១០-១១)</option>
+                        <option value="2">ដំណាក់កាលទី ៣ (ខែ ១២-៣)</option>
+                        <option value="3">ដំណាក់កាលទី ៤ (ខែ ៤-៦)</option>
+                    </select>
+                    <input id="newTaskInput" type="text" placeholder="វាយការងារត្រូវធ្វើបន្ថែម..." class="flex-1 sm:w-64 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-cyan-400">
+                    <button onclick="addNewRoadmapTask()" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-black text-xs transition">
+                        ➕ បន្ថែមការងារ
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5" id="checklistContainer">
+                <!-- Populated by JS -->
+            </div>
+        </section>
+
+        <!-- TAB 2: SALES SCRIPTS & OBJECTION HANDLING -->
+        <section id="panel-scripts" class="hidden space-y-5">
+            <div class="bg-slate-900/80 border border-slate-800 rounded-2xl p-5">
+                <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+                    <div>
+                        <h2 class="text-base font-bold text-white mb-1">💬 ឃ្លាំងសារឆ្លើយតបអតិថិជន (Telegram / Messenger Scripts)</h2>
+                        <p class="text-xs text-slate-400">ចុចប៊ូតុង «📋 Copy សារនេះ» ដើម្បីចម្លងយកទៅផ្ញើជូនម្ចាស់ហាង ឬបង្កើតសារគំរូថ្មីបន្ថែម៖</p>
+                    </div>
+                    <button onclick="toggleNewScriptForm()" class="px-3.5 py-2 rounded-xl bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 hover:bg-cyan-500 hover:text-slate-950 text-xs font-bold transition">
+                        ➕ បន្ថែមសារឆ្លើយតបថ្មី
+                    </button>
+                </div>
+
+                <!-- Add New Script Form -->
+                <div id="newScriptFormBox" class="hidden bg-slate-950 border border-cyan-500/40 rounded-xl p-4 mb-4 space-y-3 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="text-slate-400 block mb-1 font-semibold">ចំណងជើងសំណួរ / ស្ថានភាព៖</label>
+                            <input id="inpScriptTitle" type="text" placeholder="ឧ. ពេលភ្ញៀវសួរពីការធានាឧបករណ៍..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white outline-none">
+                        </div>
+                        <div>
+                            <label class="text-slate-400 block mb-1 font-semibold">ស្លាកសម្គាល់ (Tag)៖</label>
+                            <input id="inpScriptTag" type="text" placeholder="ឧ. ការធានា & Support" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-cyan-300 outline-none">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-slate-400 block mb-1 font-semibold">អត្ថបទសារឆ្លើយតប៖</label>
+                        <textarea id="inpScriptText" rows="4" placeholder="សរសេរអត្ថបទសម្រាប់ Copy ផ្ញើឱ្យភ្ញៀវ..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-white outline-none"></textarea>
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button onclick="toggleNewScriptForm()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-slate-300 font-bold">បោះបង់</button>
+                        <button onclick="saveNewScript()" class="px-4 py-1.5 rounded-lg bg-cyan-500 text-slate-950 font-black">💾 រក្សាទុកសារថ្មី</button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4" id="scriptsContainer">
+                    <!-- Populated by JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 3: 5-MINUTE DEMO PLAYBOOK -->
+        <section id="panel-demo" class="hidden space-y-5">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- Left: Demo Kit -->
+                <div class="lg:col-span-5 bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-4">
+                    <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span class="text-emerald-300 font-bold">🚀 ផ្លូវកាត់បើក Demo ភ្លាមៗ៖</span>
+                        <a href="../UPLOAD_TO_GITHUB_ROOT/skm_public_demo.html" target="_blank" onclick="openPublicDemoLink(event)" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black transition">បើក SKM Public Demo 5 វិស័យ ↗</a>
+                    </div>
+                    <h2 class="text-base font-bold text-amber-400 flex items-center gap-2">
+                        <span>🎒</span> ១. កាបូបឧបករណ៍ចុះ Demo (Demo Kit)
+                    </h2>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        អ្នកមិនចាំបាច់ទិញស្តុកឧបករណ៍ច្រើនទុកមុនទេ! នៅថ្ងៃសៅរ៍-អាទិត្យ ពេលចុះជួបហាងកាហ្វេ ឬភោជនីយដ្ឋាន ត្រូវដាក់តែរបស់ ៤ យ៉ាងនេះក្នុងកាបូប៖
+                    </p>
+                    <ul class="space-y-3 text-xs text-slate-200">
+                        <li class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-start gap-3">
+                            <span class="text-lg">📱</span>
+                            <div>
+                                <div class="font-bold text-white">១. ទូរស័ព្ទ ឬ Tablet ១ គ្រឿងដែលបើកមុខងារគំរូស្រាប់</div>
+                                <div class="text-slate-400 mt-0.5">ដាក់ទំនិញគំរូឱ្យត្រូវនឹងហាងដែលត្រូវចូល (បើចូលហាងកាហ្វេ បើកស្បែក Cafe, បើចូលឱសថស្ថាន បើកស្បែក Pharma)។</div>
+                            </div>
+                        </li>
+                        <li class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-start gap-3">
+                            <span class="text-lg">🖨️</span>
+                            <div>
+                                <div class="font-bold text-white">២. ម៉ាស៊ីនព្រីនកម្ដៅ Bluetooth តូច ១ គ្រឿង (~$35-$45)</div>
+                                <div class="text-slate-400 mt-0.5">ម្ចាស់ហាងនៅខ្មែរចូលចិត្តមើលរបស់ពិត។ ពេលចុចគិតលុយ ហើយក្រដាសវិក្កយបត្រលោតចេញភ្លាម គាត់នឹងជឿទុកចិត្ត ១០០%។</div>
+                            </div>
+                        </li>
+                        <li class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-start gap-3">
+                            <span class="text-lg">🪧</span>
+                            <div>
+                                <div class="font-bold text-white">៣. សន្លឹកកាត QR ម៉ឺនុយគំរូ ២ សន្លឹក (តុលេខ 01 & 02)</div>
+                                <div class="text-slate-400 mt-0.5">បោះពុម្ពពីឯកសារ `skm_ultimate_qr_generator.html` ដាក់ក្នុងជើងទម្រថ្លា ១ យកទៅដាក់លើតុឱ្យម្ចាស់ហាងសាកស្កេនផ្ទាល់ដៃ។</div>
+                            </div>
+                        </li>
+                        <li class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-start gap-3">
+                            <span class="text-lg">📄</span>
+                            <div>
+                                <div class="font-bold text-white">៤. សន្លឹកសម្រង់តម្លៃ (Quotation) ព្រីនដាក់កាបូប ៥ ច្បាប់</div>
+                                <div class="text-slate-400 mt-0.5">ព្រីនចេញពីឯកសារ `pos_docs.html` ដើម្បីទុកជូនម្ចាស់ហាងពិនិត្យ និងទុកលេខទូរស័ព្ទទំនាក់ទំនង។</div>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Right: 5-Minute Show Flow -->
+                <div class="lg:col-span-7 bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-4">
+                    <h2 class="text-base font-bold text-cyan-400 flex items-center gap-2">
+                        <span>⏱️</span> ២. លំដាប់បង្ហាញក្នុងរយៈពេល ៥ នាទីឱ្យម្ចាស់ហាងភ្ញាក់ផ្អើល (The 5-Min Pitch)
+                    </h2>
+                    <div class="space-y-3 text-xs">
+                        <div class="p-3.5 rounded-xl bg-slate-950 border-l-4 border-cyan-500">
+                            <div class="font-bold text-cyan-300">នាទីទី ១៖ ចូលទិញភេសជ្ជៈ ១ កែវ & បើកឆាកសន្ទនា (ម៉ោង ២:០០ - ៤:០០ រសៀល)</div>
+                            <p class="text-slate-300 mt-1">«បង! ហាងបងរៀបស្អាតហើយភ្ញៀវចូលច្រើន។ ខ្ញុំជាអ្នកបង្កើតប្រព័ន្ធគិតលុយ POS កូនខ្មែរ ថ្ងៃនេះសុំពេលបងតែ ៣ នាទីបង្ហាញមុខងារភ្ញៀវស្កេនកុម្ម៉ង់ពីតុ និងគិតលុយអត់ប្រើអ៊ីនធឺណិតជូនបងមើលសាកមើល៍!»</p>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-slate-950 border-l-4 border-emerald-500">
+                            <div class="font-bold text-emerald-300">នាទីទី ២៖ ឱ្យម្ចាស់ហាងយកទូរស័ព្ទគាត់ស្កេនកាត QR តុលេខ 01</div>
+                            <p class="text-slate-300 mt-1">ឱ្យគាត់ចុចកុម្ម៉ង់ ឬចុចប៊ូតុងកណ្ដឹង <b>«🛎️ សុំទឹកកកបន្ថែម / សុំគិតលុយ»</b> លើទូរស័ព្ទគាត់ ហើយបង្ហាញទូរស័ព្ទអ្នកដែលលោតសារចូល Telegram ភ្លាមៗพร้อมសំឡេងរោទ៍! (ចំណុចនេះធ្វើឱ្យម្ចាស់ហាង ៩០% ចាប់អារម្មណ៍ខ្លាំងបំផុត)។</p>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-slate-950 border-l-4 border-amber-500">
+                            <div class="font-bold text-amber-300">នាទីទី ៣៖ បិទ Wi-Fi / 4G ហើយចុចគិតលុយព្រីនវិក្កយបត្រចេញភ្លាម</div>
+                            <p class="text-slate-300 mt-1">បិទអ៊ីនធឺណិតឱ្យគាត់មើលផ្ទាល់ភ្នែក រួចចុចទូទាត់ប្រាក់ ($ និង ៛) ឱ្យម៉ាស៊ីនព្រីនបោះវិក្កយបត្រចេញមកក្នុង ២ វិនាទី។ ប្រាប់គាត់ថា៖ «ទោះដាច់ភ្លើងដាច់ Wi-Fi ក៏ហាងបងមិនស្ទះភ្ញៀវដែរ!»</p>
+                        </div>
+
+                        <div class="p-3.5 rounded-xl bg-slate-950 border-l-4 border-purple-500">
+                            <div class="font-bold text-purple-300">នាទីទី ៤-៥៖ ដាក់សំណើ «សាកល្បង Free ៧ ថ្ងៃ» (កុំបង្ខំទារលុយភ្លាម)</div>
+                            <p class="text-slate-300 mt-1">«បងមិនទាន់បាច់បង់លុយថ្ងៃនេះទេ! ខ្ញុំជួយបញ្ចូលម៉ឺនុយហាងបង ២០ មុខឱ្យសាកប្រើ Free ៧ ថ្ងៃសិន។ បើប្រើស្រួល ចាំបងជ្រើសរើសកញ្ចប់បង់ខែ $16, បង់ប្រចាំឆ្នាំ $150 (ចំណេញ ២ខែ) ឬទិញដាច់ $280 តាមក្រោយ!»</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 4: LEAD CRM & 9-MONTH CAPITAL TRACKER -->
+        <section id="panel-crm" class="hidden space-y-5">
+            <!-- Guide Banner explaining how to add & edit -->
+            <div class="bg-gradient-to-r from-emerald-950/60 via-slate-900 to-cyan-950/50 border border-emerald-500/30 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <span class="text-2xl">⏱️</span>
+                    <div class="text-xs leading-relaxed text-slate-200">
+                        <strong class="text-emerald-300 text-sm block">ប្រព័ន្ធគណនាពេលវេលាផុតកំណត់ & ញែកហាងផ្ទាល់ខ្លួនស្វ័យប្រវត្តិ៖</strong>
+                        ១. <b>ហាងផ្ទាល់ខ្លួន៖</b> បើជាហាងរបស់អ្នកផ្ទាល់ (ឧ. <i>KouSuKe MiSaKi AniMe</i>) សូមរើសស្ថានភាព <b>«🏠 ហាងផ្ទាល់ខ្លួន ($0)»</b> នោះប្រព័ន្ធនឹងមិនយកទៅបូកចូលក្នុងប្រាក់ចំណូលលក់ទេ។<br>
+                        ២. <b>គណនាពេលវេលា & ចំនួនខែ៖</b> អ្នកអាចកំណត់ <b>ថ្ងៃចាប់ផ្តើម</b> និង <b>ចំនួនខែ</b> ក្នុងតារាង ដើម្បីឱ្យប្រព័ន្ធគណនាថ្ងៃផុតកំណត់ (Free 7 ថ្ងៃ / បង់ខែ / បង់ឆ្នាំ) និងគុណទឹកប្រាក់សរុបឱ្យដោយស្វ័យប្រវត្តិ!
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <!-- Add New Lead Form -->
+                <div class="lg:col-span-4 bg-slate-900/80 border border-slate-800 rounded-2xl p-5 space-y-3.5">
+                    <h2 class="text-sm font-bold text-white border-b border-slate-800 pb-2">➕ កត់ត្រាហាងគោលដៅថ្មី (Add Lead)</h2>
+                    <div class="space-y-3 text-xs">
+                        <div>
+                            <label class="block text-slate-400 mb-1 font-semibold">ឈ្មោះហាង / អតិថិជន៖</label>
+                            <input id="crmShopName" type="text" placeholder="ឧ. ហាងកាហ្វេ ភ្នំពេញថ្មី" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white outline-none focus:border-cyan-400">
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-slate-400 mb-1 font-semibold">ប្រភេទហាង (រើស ឬវាយថ្មី)៖</label>
+                                <input id="crmShopType" list="shopTypesList" value="☕ កាហ្វេ/ភេសជ្ជៈ" placeholder="ជ្រើសរើស ឬវាយបញ្ចូល..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white outline-none focus:border-cyan-400">
+                                <datalist id="shopTypesList">
+                                    <option value="☕ កាហ្វេ/ភេសជ្ជៈ"></option>
+                                    <option value="🍲 ភោជនីយដ្ឋាន/អាហារដ្ឋាន"></option>
+                                    <option value="🧋 ហាងតែគជ់"></option>
+                                    <option value="💊 ឱសថស្ថាន/គ្លីនិក"></option>
+                                    <option value="🎎 ហាង Anime/Figure"></option>
+                                    <option value="🛒 ម៉ាត/បោះដុំ & លក់រាយ"></option>
+                                    <option value="👗 ហាងសម្លៀកបំពាក់"></option>
+                                    <option value="📱 ហាងទូរស័ព្ទ/កុំព្យូទ័រ"></option>
+                                    <option value="💄 ហាងគ្រឿងសម្អាង"></option>
+                                </datalist>
+                            </div>
+                            <div>
+                                <label class="block text-slate-400 mb-1 font-semibold">លេខទូរស័ព្ទ/Telegram៖</label>
+                                <input id="crmPhone" type="text" placeholder="012 xxx xxx" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white outline-none">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <div>
+                                <label class="block text-slate-400 mb-1 font-semibold">កញ្ចប់ចាប់អារម្មណ៍៖</label>
+                                <select id="crmPackage" onchange="toggleCustomPriceInputs()" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-emerald-400 font-bold outline-none">
+                                    <option value="personal">🏠 ប្រើផ្ទាល់ខ្លួន ($0)</option>
+                                    <option value="monthly">បង់ខែ ($16/ខែ)</option>
+                                    <option value="yearly">បង់ឆ្នាំ ($150/ឆ្នាំ)</option>
+                                    <option value="lifetime" selected>ទិញដាច់ ($280)</option>
+                                    <option value="lifetime_custom">ទិញដាច់ + ស្បែក ($320)</option>
+                                    <option value="bundle">ឈុតពេញ $760 (ចំណេញ ~$350)</option>
+                                    <option value="custom">✨ កំណត់តម្លៃខ្លួនឯង (Custom)...</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-slate-400 mb-1 font-semibold">ស្ថានភាព (Status)៖</label>
+                                <select id="crmStatus" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-2 text-white outline-none">
+                                    <option value="contacted">💬 ទើបឆាត/ទាក់ទង</option>
+                                    <option value="trial">⏳ កំពុងសាក Free 7 ថ្ងៃ</option>
+                                    <option value="won">✅ ទិញរួច / បង់ប្រាក់</option>
+                                    <option value="personal">🏠 ហាងផ្ទាល់ខ្លួន (មិនគិតលុយ)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Start Date & Months Multiplier -->
+                        <div class="grid grid-cols-2 gap-2 bg-slate-950/90 p-2.5 rounded-xl border border-slate-800">
+                            <div>
+                                <label class="block text-slate-400 mb-1 font-semibold">📅 ថ្ងៃចាប់ផ្តើម / ទាក់ទង៖</label>
+                                <input id="crmStartDate" type="date" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white text-xs outline-none focus:border-cyan-400">
+                            </div>
+                            <div>
+                                <label class="block text-slate-400 mb-1 font-semibold">🔢 ចំនួនខែ (បើបង់ខែ)៖</label>
+                                <input id="crmMonthsQty" type="number" min="1" max="36" value="1" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-cyan-300 font-bold text-xs outline-none focus:border-cyan-400" title="ចំនួនខែដែលភ្ញៀវបង់ប្រាក់">
+                            </div>
+                        </div>
+
+                        <!-- Custom Package / Add-on Inputs (Shown when 'custom' is selected) -->
+                        <div id="customPkgBox" class="hidden p-3 rounded-xl bg-slate-950 border border-cyan-500/40 space-y-2">
+                            <div>
+                                <label class="block text-cyan-300 mb-0.5 font-bold">ឈ្មោះកញ្ចប់ ឬសេវាបន្ថែម៖</label>
+                                <input id="crmCustomPkgName" type="text" placeholder="ឧ. ទិញដាច់ + ថែមជើងទម្រ QR ២០តុ" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-white outline-none">
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                                <div>
+                                    <label class="block text-slate-400 mb-0.5">ប្រាក់ចំណេញដុំភ្លាម ($):</label>
+                                    <input id="crmCustomUpfront" type="number" value="300" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-emerald-400 font-bold outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-slate-400 mb-0.5">ចំណូលប្រចាំខែ ($/ខែ):</label>
+                                    <input id="crmCustomMonthly" type="number" value="0" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-cyan-300 font-bold outline-none">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div>
+                            <label class="block text-slate-400 mb-1 font-semibold">កំណត់ចំណាំបន្ថែម (Note)៖</label>
+                            <input id="crmNote" type="text" placeholder="ឧ. ណាត់ចុះ Demo ថ្ងៃសៅរ៍ ម៉ោង ២ រសៀល..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 outline-none focus:border-cyan-400">
+                        </div>
+
+                        <button onclick="addCrmLead()" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-slate-950 font-black text-xs shadow-lg hover:opacity-95 transition cursor-pointer">
+                            💾 រក្សាទុកក្នុងបញ្ជីតាមដាន
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Leads Table -->
+                <div class="lg:col-span-8 bg-slate-900/80 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between">
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3 mb-3">
+                            <h2 class="text-sm font-bold text-white">📋 បញ្ជីហាងគោលដៅ និងគណនាពេលវេលា (POS Sales & Time Tracker)</h2>
+                            <span class="text-[11px] text-emerald-400 font-semibold">✨ អាចកែ «ថ្ងៃចាប់ផ្តើម», «ចំនួនខែ», «កញ្ចប់» និង «ស្ថានភាព» ផ្ទាល់បាន!</span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-xs border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-800 text-slate-400">
+                                        <th class="py-2 px-2">ឈ្មោះហាង & ប្រភេទ</th>
+                                        <th class="py-2 px-2">កញ្ចប់ & ចំនួនខែ</th>
+                                        <th class="py-2 px-2">ពេលវេលា & ថ្ងៃផុតកំណត់</th>
+                                        <th class="py-2 px-2">ស្ថានភាព</th>
+                                        <th class="py-2 px-2 text-right">ចំណូលពិត</th>
+                                        <th class="py-2 px-1 text-right">លុប</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="crmTableBody" class="divide-y divide-slate-800/60">
+                                    <!-- Populated by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Live Calculation Breakdown Footer -->
+                    <div class="mt-4 pt-3 border-t border-slate-800 space-y-2 text-xs">
+                        <div id="crmCalcBreakdown" class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                            <!-- Populated by JS -->
+                        </div>
+                        <div class="text-slate-400 text-[11px]">
+                            💡 <b>សម្គាល់៖</b> ហាងដែលដាក់ស្ថានភាព <b>«🏠 ហាងផ្ទាល់ខ្លួន»</b> ឬ <b>«⏳ សាក Free 7 ថ្ងៃ»</b> នឹងត្រូវគិតជា <b>$0</b> (មិនបូកបញ្ចូលក្នុងចំណូលលក់ឡើយ)។ ទាល់តែប្តូរទៅ <b>«✅ ទិញរួច»</b> ទើបប្រព័ន្ធគណនាលុយចូលដើមទុនខែ ៦!
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <script>
+        const STORAGE_KEY_TASKS = 'skm_pos_launch_tasks_v1';
+        const STORAGE_KEY_LEADS = 'skm_pos_crm_leads_v2';
+        const STORAGE_KEY_SCRIPTS = 'skm_pos_sales_scripts_v2';
+        const STORAGE_KEY_SAVINGS = 'skm_pos_savings_cfg_v1';
+
+        const defaultRoadmap = [
+            {
+                phase: 'ដំណាក់កាលទី ១៖ សប្តាហ៍នេះ (រៀបចំប្រព័ន្ធទាក់ម៉ូយអនឡាញ)',
+                color: 'border-cyan-500/40',
+                items: [
+                    { id: 't1', text: 'ថតទាញយកវីដេអូ 9:16 ពី Studio រួចដាក់សំឡេងនិយាយផ្ទាល់ (Voiceover) ក្នុងកម្មវិធី CapCut', done: true },
+                    { id: 't2', text: 'បង្កើត Facebook Page, TikTok និង Telegram Channel ផ្លូវការ (ដាក់ឈ្មោះ & លេខទូរស័ព្ទច្បាស់លាស់)', done: false },
+                    { id: 't3', text: 'រៀបចំលីង Demo ៥ វិស័យ (skm_public_demo.html ឬ welcome.html?branch=demo) ភ្ជាប់ Telegram ផ្ទាល់ខ្លួនសម្រាប់ផ្ញើឱ្យភ្ញៀវចុចសាកល្បង', done: false }
+                ]
+            },
+            {
+                phase: 'ដំណាក់កាលទី ២៖ ខែ ១០ - ១១ (យុទ្ធសាស្ត្រយក "ហាងគំរូពិត ៣ ហាងដំបូង")',
+                color: 'border-emerald-500/40',
+                items: [
+                    { id: 't4', text: 'រៀបចំកាបូប Demo (ទូរស័ព្ទ/Tablet + ម៉ាស៊ីនព្រីន Bluetooth តូច ១ + កាត QR លើតុ ២ សន្លឹក)', done: false },
+                    { id: 't5', text: 'ទាក់ទងហាងមិត្តភក្តិ ឬហាងកាហ្វេ/អាហារជិតផ្ទះ ២-៣ កន្លែង ដាក់ឱ្យប្រើសាកល្បង Free ៧ ថ្ងៃ', done: false },
+                    { id: 't6', text: 'ថតវីដេអូសកម្មភាពប្រើប្រាស់ពិតៗក្នុងហាង (ពេលភ្ញៀវស្កេន QR និងពេលព្រីនវិក្កយបត្រចេញ) ផុសលើ TikTok/Page', done: false }
+                ]
+            },
+            {
+                phase: 'ដំណាក់កាលទី ៣៖ ខែ ១២ - ៣ (ពង្រីកទីផ្សារ & រៀនបើកបរឱ្យចប់)',
+                color: 'border-amber-500/40',
+                items: [
+                    { id: 't7', text: 'បញ្ចប់ការរៀន និងប្រឡងយកប័ណ្ណបើកបររថយន្តប្រភេទ "ខ"', done: false },
+                    { id: 't8', text: 'បង្ហោះវីដេអូខ្លីៗ ២ វីដេអូ/សប្តាហ៍ (បង្ហាញមុខងារ Offline, ហៅបុគ្គលិកតាម Telegram, ស្បែក Anime/Pharma/Cafe)', done: false },
+                    { id: 't9', text: 'រក្សាវិន័យសន្សំប្រាក់ខែ $190/ខែ ដាក់ក្នុងគណនីដាច់ដោយឡែករៀងរាល់ថ្ងៃបើកប្រាក់ខែ', done: false }
+                ]
+            },
+            {
+                phase: 'ដំណាក់កាលទី ៤៖ ខែ ៤ - ៦ (បិទការលក់ & ចេញរកស៊ីពេញម៉ោង)',
+                color: 'border-purple-500/40',
+                items: [
+                    { id: 't10', text: 'ស្វែងរកប្រភពបោះដុំ Tablet, Thermal Printer 80mm និង Cash Drawer នៅភ្នំពេញដែលមានតម្លៃធូរថ្លៃ', done: false },
+                    { id: 't11', text: 'បិទការលក់ឱ្យបានអតិថិជនបង់ប្រាក់យ៉ាងតិច ៣ ទៅ ៥ ហាង មុនដាក់ពាក្យឈប់ធ្វើការ', done: false },
+                    { id: 't12', text: 'ខែមិថុនា៖ ចេញរកស៊ីពេញម៉ោងដោយមានទាំងទុនសន្សំ ១,៥០០$+ និងអតិថិជនក្នុងដៃស្រាប់!', done: false }
+                ]
+            }
+        ];
+
+        const defaultScripts = [
+            {
+                title: '១. ពេលភ្ញៀវឆាតសួរ៖ «បង ប្រព័ន្ធ POS ហ្នឹងតម្លៃប៉ុន្មាន?»',
+                tag: 'ឆ្លើយតបតម្លៃ & ស្ទង់តម្រូវការ',
+                text: `សួស្តីបង! 🙏 អរគុណសម្រាប់ការចាប់អារម្មណ៍ប្រព័ន្ធ SKM INTEGRATE POS របស់យើងខ្ញុំ។
+បច្ចុប្បន្នយើងមាន ៤ កញ្ចប់ងាយស្រួលជ្រើសរើសតាមតម្រូវការហាងបង៖
+✅ ១. កញ្ចប់បង់ខែ៖ ត្រឹមតែ $16/ខែ (ប្រើលើទូរស័ព្ទ/កុំព្យូទ័រមានស្រាប់ + ម៉ឺនុយ QR + Telegram Bot)
+✅ ២. កញ្ចប់បង់ប្រចាំឆ្នាំ (ពេញនិយម)៖ $150/ឆ្នាំ (ចំណេញបាន $42 ស្មើនឹងថែមជូន ២ ខែ Free + ថែទាំ និង Cloud ពេញ ១ ឆ្នាំ)
+✅ ៣. កញ្ចប់ទិញដាច់ (Lifetime)៖ $280 បង់តែម្តងប្រើបានរហូត គ្មានថ្លៃសេវាប្រចាំខែឡើយ!
+✅ ៤. កញ្ចប់ឈុតឧបករណ៍ពេញលេញ៖ $760 (បានទាំង POS ដាច់ + ម៉ាស៊ីន/Tablet + ម៉ាស៊ីនព្រីន 80mm + កាតុងលុយ + កាត QR លើតុ + ចុះដំឡើង Free)
+
+🎁 ពិសេស៖ ខាងប្អូនដាក់ឱ្យសាកល្បងប្រើ Free ៧ ថ្ងៃសិនបានបង! តើហាងបងជាប្រភេទហាងកាហ្វេ ភោជនីយដ្ឋាន ឬលក់ទំនិញអ្វីដែរបង?`
+            },
+            {
+                title: '២. ពេលភ្ញៀវថា៖ «ថ្លៃម៉េសបង ឃើញគេប្រើ App Free ឬរបស់គេថោកជាង!»',
+                tag: 'ដោះស្រាយការតវ៉ាតម្លៃ',
+                text: `បាទបង App Free ឬតម្លៃថោកក៏អាចប្រើបានដែរបង តែម្ចាស់ហាងភាគច្រើនដែលប្តូរមកប្រើ SKM POS យើងខ្ញុំ គឺដោយសារគាត់ជួបបញ្ហា ៣ ធំៗ៖
+១. ពេលដាច់ Wi-Fi ឬអ៊ីនធឺណិតយឺត គឺគាំងគិតលុយលែងកើត (តែប្រព័ន្ធប្អូន ដាច់អ៊ីនធឺណិតក៏គិតលុយ និងព្រីនវិក្កយបត្របានធម្មតា 100%)។
+២. ប្រព័ន្ធប្អូនមានម៉ឺនុយ QR លើតុ ភ្ញៀវស្កេនកុម្ម៉ង់ ឬចុចហៅបុគ្គលិក «សុំទឹកកក / គិតលុយ» លោតចូល Telegram ភ្លាមៗ មិនបាច់ដើរស្រែកហៅ។
+៣. មានអ្នកបច្ចេកទេសកូនខ្មែរជួយរៀបចំ និងថែទាំផ្ទាល់ ព្រមទាំងអាចបម្លែងរូបរាងតាមប្រភេទហាងបងបានទៀតផង។
+
+បងអាចសាកល្បងប្រើ Free ៧ ថ្ងៃសិនបាន ពេញចិត្តចាំសម្រេចចិត្តទិញបង!`
+            },
+            {
+                title: '៣. សារសុំណាត់ចុះបង្ហាញផ្ទាល់ដល់ហាង (Appointment Pitch)',
+                tag: 'ណាត់ជួប Demo ផ្ទាល់',
+                text: `បង! ដើម្បីឱ្យបងបានឃើញប្រព័ន្ធដំណើរការជាក់ស្តែង និងសាកស្កេនកុម្ម៉ង់ចេញវិក្កយបត្រផ្ទាល់ដៃ ថ្ងៃសៅរ៍ ឬថ្ងៃអាទិត្យនេះ ចន្លោះម៉ោង ២ រសៀល ដល់ម៉ោង ៤ រសៀល ប្អូនអាចយកឧបករណ៍គំរូទៅបង្ហាញជូនបងមើលនៅហាងផ្ទាល់ប្រហែល ៥ នាទីបានទេបង? (មើលសាកសិន អត់ទាន់ទិញក៏អត់អីដែរបង 🙏)`
+            },
+            {
+                title: '៤. សារតាមដានក្រោយដាក់ឱ្យសាកល្បង ៥-៧ ថ្ងៃ (Closing Script)',
+                tag: 'បិទការលក់ & យកប្រាក់កក់',
+                text: `សួស្តីបង! ក្រោយពីហាងបងបានសាកល្បងប្រើប្រព័ន្ធ SKM POS រយៈពេលប៉ុន្មានថ្ងៃនេះ តើបុគ្គលិកគិតលុយ និងមុខងារម៉ឺនុយ QR ដើរស្រួលទេបង?
+ប្រសិនបើបងពេញចិត្ត ហើយចង់បើកសិទ្ធិប្រើប្រាស់ផ្លូវការរហូត ប្អូនអាចរៀបចំសម្រង់តម្លៃ (បង់ខែ $16, បង់ឆ្នាំ $150 ថែម ២ខែ Free, ឬទិញដាច់ $280) និងបញ្ចូលទំនិញដែលនៅសល់ជូនបងឱ្យចប់សព្វគ្រប់នៅថ្ងៃនេះតែម្តងបង!`
+            }
+        ];
+
+        let roadmapData = JSON.parse(localStorage.getItem(STORAGE_KEY_TASKS)) || defaultRoadmap;
+        let salesScripts = JSON.parse(localStorage.getItem(STORAGE_KEY_SCRIPTS)) || defaultScripts;
+        let savingsConfig = JSON.parse(localStorage.getItem(STORAGE_KEY_SAVINGS)) || { monthly: 190, months: 8 };
+
+        function getTodayIso() {
+            const d = new Date();
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+        }
+
+        let crmLeads = JSON.parse(localStorage.getItem(STORAGE_KEY_LEADS)) || [
+            { id: 1, name: 'KouSuKe MiSaKi AniMe', type: '🎎 ហាង Anime/លក់រាយ', phone: '010 233 911', pkg: 'personal', status: 'personal', startDate: getTodayIso(), monthsQty: 1, note: 'ហាងផ្ទាល់ខ្លួន (មិនគិតលុយ)' },
+            { id: 2, name: 'ហាងកាហ្វេ K.fe (គំរូ)', type: '☕ កាហ្វេ/ភេសជ្ជៈ', phone: '012 888 999', pkg: 'yearly', status: 'trial', startDate: getTodayIso(), monthsQty: 1, note: 'កំពុងសាក QR Menu លើតុ' },
+            { id: 3, name: 'ឱសថស្ថាន សុខភាពល្អ', type: '💊 ឱសថស្ថាន', phone: '096 777 888', pkg: 'monthly', status: 'contacted', startDate: getTodayIso(), monthsQty: 3, note: 'ចាប់អារម្មណ៍មុខងារថ្ងៃផុតកំណត់ថ្នាំ' }
+        ];
+
+        function renderRoadmap() {
+            const container = document.getElementById('checklistContainer');
+            let total = 0;
+            let completed = 0;
+
+            container.innerHTML = roadmapData.map((group, gIdx) => {
+                const itemsHtml = group.items.map((item, iIdx) => {
+                    total++;
+                    if (item.done) completed++;
+                    return `
+                        <div class="flex items-start justify-between gap-2 p-3 rounded-xl bg-slate-950/90 border border-slate-800/80 hover:border-slate-700 transition">
+                            <label class="flex items-start gap-3 cursor-pointer flex-1">
+                                <input type="checkbox" ${item.done ? 'checked' : ''} onchange="toggleTask(${gIdx}, ${iIdx})" class="mt-0.5 w-4 h-4 accent-cyan-400 rounded cursor-pointer">
+                                <span class="text-xs leading-relaxed ${item.done ? 'line-through text-slate-500' : 'text-slate-200 font-medium'}">${item.text}</span>
+                            </label>
+                            <button onclick="deleteRoadmapTask(${gIdx}, ${iIdx})" class="text-[11px] text-slate-600 hover:text-rose-400 px-1" title="លុបការងារនេះ">✕</button>
+                        </div>
+                    `;
+                }).join('');
+
+                return `
+                    <div class="bg-slate-900/70 border ${group.color} rounded-2xl p-4 space-y-3">
+                        <h3 class="text-xs sm:text-sm font-bold text-white">${group.phase}</h3>
+                        <div class="space-y-2">${itemsHtml}</div>
+                    </div>
+                `;
+            }).join('');
+
+            const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+            document.getElementById('kpiChecklistPct').innerText = `${pct}%`;
+            document.getElementById('kpiChecklistCount').innerText = `${completed} / ${total} ជំហាន`;
+            document.getElementById('kpiChecklistBar').style.width = `${pct}%`;
+        }
+
+        function toggleTask(gIdx, iIdx) {
+            roadmapData[gIdx].items[iIdx].done = !roadmapData[gIdx].items[iIdx].done;
+            localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(roadmapData));
+            renderRoadmap();
+        }
+
+        function addNewRoadmapTask() {
+            const phaseIdx = parseInt(document.getElementById('newTaskPhase').value) || 0;
+            const inputEl = document.getElementById('newTaskInput');
+            const text = inputEl.value.trim();
+            if (!text) {
+                showToast('⚠️ សូមវាយបញ្ចូលការងារត្រូវធ្វើជាមុនសិន!');
+                return;
+            }
+            roadmapData[phaseIdx].items.push({
+                id: 't_' + Date.now(),
+                text: text,
+                done: false
+            });
+            inputEl.value = '';
+            localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(roadmapData));
+            renderRoadmap();
+            showToast('✅ បានបន្ថែមការងារថ្មីរួចរាល់!');
+        }
+
+        function deleteRoadmapTask(gIdx, iIdx) {
+            roadmapData[gIdx].items.splice(iIdx, 1);
+            localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(roadmapData));
+            renderRoadmap();
+        }
+
+        function toggleNewScriptForm() {
+            document.getElementById('newScriptFormBox').classList.toggle('hidden');
+        }
+
+        function saveNewScript() {
+            const title = document.getElementById('inpScriptTitle').value.trim();
+            const tag = document.getElementById('inpScriptTag').value.trim() || 'សារឆ្លើយតបទូទៅ';
+            const text = document.getElementById('inpScriptText').value.trim();
+            if (!title || !text) {
+                showToast('⚠️ សូមបំពេញចំណងជើង និងអត្ថបទសារឆ្លើយតប!');
+                return;
+            }
+            salesScripts.push({ title, tag, text });
+            localStorage.setItem(STORAGE_KEY_SCRIPTS, JSON.stringify(salesScripts));
+            document.getElementById('inpScriptTitle').value = '';
+            document.getElementById('inpScriptTag').value = '';
+            document.getElementById('inpScriptText').value = '';
+            document.getElementById('newScriptFormBox').classList.add('hidden');
+            renderScripts();
+            showToast('✅ បានបន្ថែមសារឆ្លើយតបថ្មី!');
+        }
+
+        function deleteScript(idx) {
+            salesScripts.splice(idx, 1);
+            localStorage.setItem(STORAGE_KEY_SCRIPTS, JSON.stringify(salesScripts));
+            renderScripts();
+        }
+
+        function renderScripts() {
+            const container = document.getElementById('scriptsContainer');
+            container.innerHTML = salesScripts.map((s, idx) => `
+                <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col justify-between gap-3">
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-2">
+                            <span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">${s.tag}</span>
+                            <div class="flex items-center gap-1.5">
+                                <button onclick="copyScript(${idx})" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-cyan-500 hover:text-slate-950 text-cyan-300 text-xs font-bold transition">
+                                    📋 Copy សារនេះ
+                                </button>
+                                ${idx >= 4 ? `<button onclick="deleteScript(${idx})" class="text-rose-400 hover:text-rose-300 px-1.5 py-1 text-xs">🗑️</button>` : ''}
+                            </div>
+                        </div>
+                        <h3 class="text-xs sm:text-sm font-bold text-white mb-2">${s.title}</h3>
+                        <pre class="text-xs text-slate-300 whitespace-pre-wrap font-sans leading-relaxed bg-slate-900/90 p-3 rounded-lg border border-slate-800/80">${s.text}</pre>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function copyScript(idx) {
+            const text = salesScripts[idx].text;
+            const temp = document.createElement('textarea');
+            temp.value = text;
+            document.body.appendChild(temp);
+            temp.select();
+            document.execCommand('copy');
+            temp.remove();
+            showToast('✅ បាន Copy សារឆ្លើយតបរួចរាល់!');
+        }
+
+        function toggleCustomPriceInputs() {
+            const pkg = document.getElementById('crmPackage').value;
+            document.getElementById('customPkgBox').classList.toggle('hidden', pkg !== 'custom');
+        }
+
+        function toggleSavingsEdit() {
+            const box = document.getElementById('savingsEditorBox');
+            document.getElementById('inpMonthlySave').value = savingsConfig.monthly;
+            document.getElementById('inpMonthsCount').value = savingsConfig.months;
+            box.classList.toggle('hidden');
+        }
+
+        function saveSavingsConfig() {
+            const m = parseFloat(document.getElementById('inpMonthlySave').value) || 0;
+            const c = parseFloat(document.getElementById('inpMonthsCount').value) || 0;
+            savingsConfig = { monthly: m, months: c };
+            localStorage.setItem(STORAGE_KEY_SAVINGS, JSON.stringify(savingsConfig));
+            renderCrm();
+        }
+
+        // Calculate expiration date & remaining days based on Start Date, Package & Status
+        function calculateTimeInfo(lead) {
+            const startStr = lead.startDate || getTodayIso();
+            const startDate = new Date(startStr + 'T00:00:00');
+            const now = new Date();
+            now.setHours(0, 0, 0, 0);
+
+            if (lead.status === 'personal' || lead.pkg === 'personal') {
+                return {
+                    badge: '🏠 ប្រើផ្ទាល់ខ្លួនរហូត',
+                    sub: 'មិនគិតថ្ងៃផុតកំណត់',
+                    color: 'text-purple-300 bg-purple-500/15 border-purple-500/30'
+                };
+            }
+
+            if (lead.status === 'contacted') {
+                const diffPlaced = Math.floor((now - startDate) / (1000 * 60 * 60 * 24));
+                const daysText = diffPlaced <= 0 ? 'ថ្ងៃនេះ' : `${diffPlaced} ថ្ងៃមុន`;
+                return {
+                    badge: `📅 ទាក់ទង៖ ${daysText}`,
+                    sub: 'រង់ចាំដាក់ឱ្យសាក Free 7 ថ្ងៃ',
+                    color: 'text-slate-300 bg-slate-800 border-slate-700'
+                };
+            }
+
+            // Determine duration in days
+            let durationDays = 0;
+            let modeLabel = '';
+
+            if (lead.status === 'trial') {
+                durationDays = 7;
+                modeLabel = 'សាក Free 7 ថ្ងៃ';
+            } else if (lead.pkg === 'monthly') {
+                const mQty = Math.max(1, parseInt(lead.monthsQty) || 1);
+                durationDays = mQty * 30;
+                modeLabel = `បង់ ${mQty} ខែ`;
+            } else if (lead.pkg === 'yearly') {
+                durationDays = 365;
+                modeLabel = 'សុពលភាព 1 ឆ្នាំ';
+            } else {
+                // Lifetime or Bundle -> 1 year free cloud/support warranty
+                durationDays = 365;
+                modeLabel = 'ប្រើដាច់ (ធានា 1 ឆ្នាំ)';
+            }
+
+            const expDate = new Date(startDate);
+            expDate.setDate(expDate.getDate() + durationDays);
+            const daysLeft = Math.ceil((expDate - now) / (1000 * 60 * 60 * 24));
+            const expFormatted = expDate.toLocaleDateString('km-KH', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+            if (daysLeft < 0) {
+                return {
+                    badge: `🚨 ផុតកំណត់ ${Math.abs(daysLeft)} ថ្ងៃមុន`,
+                    sub: `ផុតថ្ងៃ៖ ${expFormatted}`,
+                    color: 'text-rose-300 bg-rose-500/20 border-rose-500/40'
+                };
+            } else if (daysLeft <= 3) {
+                return {
+                    badge: `⚠️ សល់ ${daysLeft} ថ្ងៃទៀត (${modeLabel})`,
+                    sub: `ផុតថ្ងៃ៖ ${expFormatted}`,
+                    color: 'text-amber-300 bg-amber-500/20 border-amber-500/40'
+                };
+            } else {
+                return {
+                    badge: `⏳ សល់ ${daysLeft} ថ្ងៃ (${modeLabel})`,
+                    sub: `ផុតថ្ងៃ៖ ${expFormatted}`,
+                    color: 'text-cyan-300 bg-cyan-500/15 border-cyan-500/30'
+                };
+            }
+        }
+
+        function renderCrm() {
+            const tbody = document.getElementById('crmTableBody');
+            const pkgLabels = {
+                personal: { name: '🏠 ផ្ទាល់ខ្លួន ($0)', upfront: 0, monthly: 0 },
+                monthly: { name: 'បង់ខែ ($16/ខែ)', upfront: 0, monthly: 16 },
+                yearly: { name: 'បង់ឆ្នាំ ($150/ឆ្នាំ)', upfront: 150, monthly: 0 },
+                lifetime: { name: 'ទិញដាច់ ($280)', upfront: 280, monthly: 0 },
+                lifetime_custom: { name: 'ទិញដាច់+ស្បែក ($320)', upfront: 320, monthly: 0 },
+                bundle: { name: 'ឈុតពេញ $760 (ចំណេញ $350)', upfront: 350, monthly: 0 }
+            };
+
+            let wonCount = 0;
+            let personalCount = 0;
+            let trialCount = 0;
+            let upfrontSum = 0;
+            let monthlyRateSum = 0;
+            let monthlyTotalCollected = 0;
+
+            tbody.innerHTML = crmLeads.map((lead, idx) => {
+                if (!lead.startDate) lead.startDate = getTodayIso();
+                if (!lead.monthsQty) lead.monthsQty = 1;
+
+                const pInfo = lead.pkg === 'custom'
+                    ? { name: lead.customPkgName || `កញ្ចប់ពិសេស ($${lead.customUpfront || 0})`, upfront: Number(lead.customUpfront) || 0, monthly: Number(lead.customMonthly) || 0 }
+                    : (pkgLabels[lead.pkg] || pkgLabels.lifetime);
+
+                const isPersonal = (lead.status === 'personal' || lead.pkg === 'personal');
+                const mQty = Math.max(1, parseInt(lead.monthsQty) || 1);
+
+                // Calculate actual revenue contribution for this row
+                let rowActualRevenue = 0;
+                let rowRevenueNote = '$0';
+
+                if (isPersonal) {
+                    personalCount++;
+                    rowActualRevenue = 0;
+                    rowRevenueNote = 'ផ្ទាល់ខ្លួន ($0)';
+                } else if (lead.status === 'trial') {
+                    trialCount++;
+                    rowActualRevenue = 0;
+                    rowRevenueNote = 'សាក Free ($0)';
+                } else if (lead.status === 'contacted') {
+                    rowActualRevenue = 0;
+                    rowRevenueNote = 'មិនទាន់បង់ ($0)';
+                } else if (lead.status === 'won') {
+                    wonCount++;
+                    const rowUpfront = pInfo.upfront;
+                    const rowMonthlyTotal = pInfo.monthly * mQty;
+                    rowActualRevenue = rowUpfront + rowMonthlyTotal;
+
+                    upfrontSum += rowUpfront;
+                    monthlyRateSum += pInfo.monthly;
+                    monthlyTotalCollected += rowMonthlyTotal;
+
+                    if (pInfo.monthly > 0 && rowUpfront > 0) {
+                        rowRevenueNote = `$${rowActualRevenue} ($${rowUpfront}+${mQty}ខែ)`;
+                    } else if (pInfo.monthly > 0) {
+                        rowRevenueNote = `$${rowActualRevenue} ($${pInfo.monthly}x${mQty}ខែ)`;
+                    } else {
+                        rowRevenueNote = `+$${rowActualRevenue}`;
+                    }
+                }
+
+                const timeInfo = calculateTimeInfo(lead);
+
+                const statusColors = {
+                    contacted: 'bg-slate-800 text-slate-200 border border-slate-700',
+                    trial: 'bg-amber-950 text-amber-300 border border-amber-500/40',
+                    won: 'bg-emerald-950 text-emerald-300 border border-emerald-500/40',
+                    personal: 'bg-purple-950 text-purple-300 border border-purple-500/40'
+                };
+
+                return `
+                    <tr class="hover:bg-slate-950/60 align-top">
+                        <td class="py-2.5 px-2 font-bold text-white">
+                            ${lead.name}
+                            <div class="text-[10px] text-slate-400 font-normal">${lead.type} • ${lead.phone || '-'}</div>
+                            ${lead.note ? `<div class="text-[10px] text-amber-300/90 font-normal mt-0.5">📌 ${lead.note}</div>` : ''}
+                        </td>
+                        <td class="py-2.5 px-2 space-y-1">
+                            <select onchange="updateLeadPackage(${idx}, this.value)" class="w-full bg-slate-950 border border-slate-800 hover:border-cyan-500/50 rounded-lg px-2 py-1 text-[11px] text-cyan-300 font-bold outline-none cursor-pointer">
+                                <option value="personal" ${lead.pkg === 'personal' ? 'selected' : ''}>🏠 ប្រើផ្ទាល់ខ្លួន ($0)</option>
+                                <option value="monthly" ${lead.pkg === 'monthly' ? 'selected' : ''}>បង់ខែ ($16/ខែ)</option>
+                                <option value="yearly" ${lead.pkg === 'yearly' ? 'selected' : ''}>បង់ឆ្នាំ ($150/ឆ្នាំ)</option>
+                                <option value="lifetime" ${lead.pkg === 'lifetime' ? 'selected' : ''}>ទិញដាច់ ($280)</option>
+                                <option value="lifetime_custom" ${lead.pkg === 'lifetime_custom' ? 'selected' : ''}>ទិញដាច់+ស្បែក ($320)</option>
+                                <option value="bundle" ${lead.pkg === 'bundle' ? 'selected' : ''}>ឈុតពេញ $760 (ចំណេញ $350)</option>
+                                ${lead.pkg === 'custom' ? `<option value="custom" selected>✨ ${pInfo.name} ($${pInfo.upfront})</option>` : ''}
+                            </select>
+                            ${(lead.pkg === 'monthly' || (lead.pkg === 'custom' && pInfo.monthly > 0)) ? `
+                                <div class="flex items-center gap-1 text-[10px] text-slate-400">
+                                    <span>ចំនួនខែ៖</span>
+                                    <input type="number" min="1" max="36" value="${mQty}" onchange="updateLeadMonths(${idx}, this.value)" class="w-12 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-center text-cyan-300 font-bold">
+                                    <span>ខែ</span>
+                                </div>
+                            ` : ''}
+                        </td>
+                        <td class="py-2.5 px-2 space-y-1">
+                            <div class="inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${timeInfo.color}">
+                                ${timeInfo.badge}
+                            </div>
+                            <div class="flex items-center gap-1 text-[10px] text-slate-400">
+                                <span>ចាប់ផ្តើម៖</span>
+                                <input type="date" value="${lead.startDate}" onchange="updateLeadStartDate(${idx}, this.value)" class="bg-slate-950 border border-slate-800 rounded px-1.5 py-0.5 text-[10px] text-slate-300 outline-none">
+                            </div>
+                            <div class="text-[10px] text-slate-500">${timeInfo.sub}</div>
+                        </td>
+                        <td class="py-2.5 px-2">
+                            <select onchange="updateLeadStatus(${idx}, this.value)" class="px-2 py-1 rounded-lg text-[11px] font-bold outline-none cursor-pointer ${statusColors[lead.status] || statusColors.contacted}">
+                                <option value="contacted" ${lead.status === 'contacted' ? 'selected' : ''}>💬 ទើបទាក់ទង ($0)</option>
+                                <option value="trial" ${lead.status === 'trial' ? 'selected' : ''}>⏳ សាក Free 7 ថ្ងៃ ($0)</option>
+                                <option value="won" ${lead.status === 'won' ? 'selected' : ''}>✅ ទិញរួច (គិតលុយ)</option>
+                                <option value="personal" ${lead.status === 'personal' ? 'selected' : ''}>🏠 ហាងផ្ទាល់ខ្លួន ($0)</option>
+                            </select>
+                        </td>
+                        <td class="py-2.5 px-2 text-right font-black ${rowActualRevenue > 0 ? 'text-emerald-400' : 'text-slate-500'}">
+                            ${rowRevenueNote}
+                        </td>
+                        <td class="py-2.5 px-1 text-right">
+                            <button onclick="deleteLead(${idx})" class="text-rose-400 hover:text-rose-300 px-1.5 py-1 rounded cursor-pointer" title="លុប">🗑️</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+
+            const totalPosEarned = upfrontSum + monthlyTotalCollected;
+            const baseSalarySavings = (Number(savingsConfig.monthly) || 0) * (Number(savingsConfig.months) || 0);
+            const totalCapital = baseSalarySavings + totalPosEarned;
+
+            document.getElementById('kpiTotalLeads').innerText = `${crmLeads.length} ហាង`;
+            document.getElementById('kpiWonLeads').innerText = `ភ្ញៀវទិញរួច៖ ${wonCount} ហាង`;
+            document.getElementById('kpiLeadsSubtext').innerText = `🏠 ផ្ទាល់ខ្លួន៖ ${personalCount} • ⏳ សាក Free៖ ${trialCount} • គោលដៅ៖ 5 ហាង`;
+
+            document.getElementById('kpiPosRevenue').innerText = `$${totalPosEarned.toLocaleString()}`;
+            document.getElementById('kpiMonthlyRecurring').innerText = `+$${monthlyRateSum} / ខែ`;
+            document.getElementById('kpiRevenueFormula').innerText = `លក់ដាច់/ឆ្នាំ $${upfrontSum} + បង់ខែសរុប $${monthlyTotalCollected}`;
+
+            document.getElementById('kpiTotalCapital').innerText = `$${totalCapital.toLocaleString()}`;
+            document.getElementById('kpiBaseSavingsLabel').innerText = `សន្សំគោល៖ $${baseSalarySavings.toLocaleString()}`;
+            document.getElementById('kpiSavingsSubtext').innerText = `⏳ សន្សំ $${savingsConfig.monthly}/ខែ x ${savingsConfig.months} ខែ + POS $${totalPosEarned}`;
+
+            const breakdownEl = document.getElementById('crmCalcBreakdown');
+            if (breakdownEl) {
+                breakdownEl.innerHTML = `
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span class="text-slate-300">🧮 <b>រូបមន្តគណនាដើមទុនសរុប៖</b></span>
+                        <span class="px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/30 font-bold">ប្រាក់សន្សំខែ៖ $${baseSalarySavings.toLocaleString()} ($${savingsConfig.monthly} x ${savingsConfig.months}ខែ)</span>
+                        <span class="text-slate-500 font-bold">+</span>
+                        <span class="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">ចំណូលលក់ POS ពិត៖ $${totalPosEarned.toLocaleString()} (${wonCount} ហាងទិញរួច)</span>
+                        <span class="text-slate-500 font-bold">=</span>
+                        <span class="px-3 py-1 rounded-lg bg-cyan-500 text-slate-950 font-black">សរុបខែ ៦៖ $${totalCapital.toLocaleString()}</span>
+                    </div>
+                `;
+            }
+        }
+
+        function addCrmLead() {
+            const nameEl = document.getElementById('crmShopName');
+            const name = nameEl.value.trim();
+            if (!name) {
+                showToast('⚠️ សូមបញ្ចូលឈ្មោះហាងជាមុនសិន!');
+                nameEl.focus();
+                return;
+            }
+            const pkgVal = document.getElementById('crmPackage').value;
+            let statusVal = document.getElementById('crmStatus').value;
+            if (pkgVal === 'personal') statusVal = 'personal';
+
+            const newLead = {
+                id: Date.now(),
+                name: name,
+                type: document.getElementById('crmShopType').value.trim() || '☕ កាហ្វេ/ភេសជ្ជៈ',
+                phone: document.getElementById('crmPhone').value.trim(),
+                pkg: pkgVal,
+                status: statusVal,
+                startDate: document.getElementById('crmStartDate').value || getTodayIso(),
+                monthsQty: Math.max(1, parseInt(document.getElementById('crmMonthsQty').value) || 1),
+                note: document.getElementById('crmNote').value.trim()
+            };
+
+            if (pkgVal === 'custom') {
+                newLead.customPkgName = document.getElementById('crmCustomPkgName').value.trim() || 'កញ្ចប់ពិសេស';
+                newLead.customUpfront = parseFloat(document.getElementById('crmCustomUpfront').value) || 0;
+                newLead.customMonthly = parseFloat(document.getElementById('crmCustomMonthly').value) || 0;
+            }
+
+            crmLeads.unshift(newLead);
+            nameEl.value = '';
+            document.getElementById('crmPhone').value = '';
+            document.getElementById('crmNote').value = '';
+            localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(crmLeads));
+            renderCrm();
+            showToast('✅ បានបន្ថែមហាង និងគណនាពេលវេលារួចរាល់!');
+        }
+
+        function updateLeadPackage(idx, newPkg) {
+            crmLeads[idx].pkg = newPkg;
+            if (newPkg === 'personal') {
+                crmLeads[idx].status = 'personal';
+            } else if (crmLeads[idx].status === 'personal') {
+                crmLeads[idx].status = 'contacted';
+            }
+            localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(crmLeads));
+            renderCrm();
+            showToast('✅ បានប្តូរកញ្ចប់ និងគណនាដើមទុនឡើងវិញ!');
+        }
+
+        function updateLeadStatus(idx, newStatus) {
+            crmLeads[idx].status = newStatus;
+            if (newStatus !== 'personal' && crmLeads[idx].pkg === 'personal') {
+                crmLeads[idx].pkg = 'lifetime';
+            }
+            localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(crmLeads));
+            renderCrm();
+            showToast('✅ បានធ្វើបច្ចុប្បន្នភាពស្ថានភាព និងគណនាលុយឡើងវិញ!');
+        }
+
+        function updateLeadStartDate(idx, newDate) {
+            crmLeads[idx].startDate = newDate || getTodayIso();
+            localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(crmLeads));
+            renderCrm();
+            showToast('📅 បានគណនាថ្ងៃផុតកំណត់ថ្មីរួចរាល់!');
+        }
+
+        function updateLeadMonths(idx, newMonths) {
+            crmLeads[idx].monthsQty = Math.max(1, parseInt(newMonths) || 1);
+            localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(crmLeads));
+            renderCrm();
+            showToast('🔢 បានគណនាចំនួនខែ និងទឹកប្រាក់ថ្មីរួចរាល់!');
+        }
+
+        function deleteLead(idx) {
+            crmLeads.splice(idx, 1);
+            localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(crmLeads));
+            renderCrm();
+            showToast('🗑️ បានលុបទិន្នន័យហាងចេញពីបញ្ជី!');
+        }
+
+        function switchTab(tab) {
+            ['roadmap', 'scripts', 'demo', 'crm'].forEach(t => {
+                document.getElementById(`panel-${t}`).classList.toggle('hidden', t !== tab);
+                const btn = document.getElementById(`tabBtn-${t}`);
+                if (t === tab) {
+                    btn.className = 'px-3 py-1.5 rounded-lg bg-cyan-500 text-slate-950 transition';
+                } else {
+                    btn.className = 'px-3 py-1.5 rounded-lg text-slate-400 hover:text-white transition';
+                }
+            });
+        }
+
+        function showToast(msg) {
+            const box = document.getElementById('toastBox');
+            box.innerText = msg;
+            box.classList.remove('hidden');
+            setTimeout(() => box.classList.add('hidden'), 2200);
+        }
+
+        window.onload = () => {
+            const startInp = document.getElementById('crmStartDate');
+            if (startInp) startInp.value = getTodayIso();
+            renderRoadmap();
+            renderScripts();
+            renderCrm();
+        };
+
+        // ================= OWNER PRIVACY LOCK & JSON BACKUP / RESTORE =================
+        const STORAGE_KEY_PIN = 'skm_pos_sales_pin_v1';
+        const STORAGE_KEY_LOCKED = 'skm_pos_sales_locked_v1';
+
+        function getOwnerPin() {
+            return localStorage.getItem(STORAGE_KEY_PIN) || '1234';
+        }
+
+        function lockSalesCenterNow() {
+            localStorage.setItem(STORAGE_KEY_LOCKED, '1');
+            const scr = document.getElementById('scOwnerLockScreen');
+            const inp = document.getElementById('scUnlockPinInput');
+            const err = document.getElementById('scLockError');
+            if (err) err.classList.add('hidden');
+            if (inp) inp.value = '';
+            if (scr) scr.classList.remove('hidden');
+            setTimeout(() => { if (inp) inp.focus(); }, 60);
+        }
+
+        function unlockSalesCenter() {
+            const inp = document.getElementById('scUnlockPinInput');
+            const err = document.getElementById('scLockError');
+            const val = (inp ? inp.value : '').trim();
+            if (val === getOwnerPin() || val.toLowerCase() === 'tang sopheng') {
+                localStorage.setItem(STORAGE_KEY_LOCKED, '0');
+                document.getElementById('scOwnerLockScreen').classList.add('hidden');
+                if (err) err.classList.add('hidden');
+                showToast('🔓 ដោះសោជោគជ័យ!');
+            } else {
+                if (err) err.classList.remove('hidden');
+                if (inp) { inp.value = ''; inp.focus(); }
+            }
+        }
+
+        function changeOwnerPin() {
+            const cur = prompt('បញ្ចូលលេខ PIN ចាស់ (លំនាំដើម: 1234):');
+            if (cur === null) return;
+            if (cur.trim() !== getOwnerPin() && cur.trim().toLowerCase() !== 'tang sopheng') {
+                alert('❌ លេខ PIN ចាស់មិនត្រឹមត្រូវទេ!');
+                return;
+            }
+            const nextPin = prompt('បញ្ចូលលេខ PIN ថ្មី (យ៉ាងតិច ៤ ខ្ទង់):');
+            if (!nextPin || nextPin.trim().length < 4) {
+                alert('⚠️ សូមដាក់លេខ PIN យ៉ាងតិច ៤ ខ្ទង់!');
+                return;
+            }
+            localStorage.setItem(STORAGE_KEY_PIN, nextPin.trim());
+            showToast('✅ បានប្តូរលេខ PIN ថ្មីរួចរាល់!');
+        }
+
+        function exportSalesCenterBackup() {
+            const payload = {
+                version: 'skm_sales_center_v2',
+                exportedAt: new Date().toISOString(),
+                roadmapData,
+                salesScripts,
+                savingsConfig,
+                crmLeads
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `skm_sales_center_backup_${getTodayIso()}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            showToast('💾 បានទាញយកឯកសារ Backup JSON រួចរាល់!');
+        }
+
+        function importSalesCenterBackup(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data.roadmapData)) {
+                        roadmapData = data.roadmapData;
+                        localStorage.setItem(STORAGE_KEY_TASKS, JSON.stringify(roadmapData));
+                    }
+                    if (Array.isArray(data.salesScripts)) {
+                        salesScripts = data.salesScripts;
+                        localStorage.setItem(STORAGE_KEY_SCRIPTS, JSON.stringify(salesScripts));
+                    }
+                    if (data.savingsConfig && typeof data.savingsConfig === 'object') {
+                        savingsConfig = data.savingsConfig;
+                        localStorage.setItem(STORAGE_KEY_SAVINGS, JSON.stringify(savingsConfig));
+                    }
+                    if (Array.isArray(data.crmLeads)) {
+                        crmLeads = data.crmLeads;
+                        localStorage.setItem(STORAGE_KEY_LEADS, JSON.stringify(crmLeads));
+                    }
+                    renderRoadmap();
+                    renderScripts();
+                    renderCrm();
+                    showToast('✅ បាន Restore ទិន្នន័យទាំងអស់ត្រឡប់មកវិញជោគជ័យ!');
+                } catch (err) {
+                    showToast('❌ ឯកសារ JSON មិនត្រឹមត្រូវទេ!');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        function openPublicDemoLink(e) {
+            // If hosted on web/same folder, try skm_public_demo.html directly
+            if (window.location.protocol.startsWith('http')) {
+                e.preventDefault();
+                window.open('skm_public_demo.html', '_blank');
+            }
+        }
+
+        const _origOnload = window.onload;
+        window.onload = () => {
+            if (typeof _origOnload === 'function') _origOnload();
+            if (localStorage.getItem(STORAGE_KEY_LOCKED) === '1') {
+                lockSalesCenterNow();
+            }
+        };
+    </script>
+</body>
+</html>

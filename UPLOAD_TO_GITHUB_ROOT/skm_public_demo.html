@@ -102,7 +102,7 @@
         .d-sf-slat.up { transform: translateY(-170px); }
     </style>
 </head>
-<body class="bg-slate-100 text-slate-800 font-sans antialiased selection:bg-indigo-100 selection:text-indigo-700 overflow-hidden h-screen flex flex-col">
+<body class="bg-slate-100 text-slate-800 font-sans antialiased selection:bg-violet-100 selection:text-violet-700 overflow-hidden h-screen flex flex-col">
 
     <!-- Zero-Spin Storefront Open Intro -->
     <div id="skm-demo-splash" onclick="this.classList.add('gone')" aria-hidden="true">
@@ -121,8 +121,8 @@
     <!-- ==================== TOP HEADER ==================== -->
     <header class="bg-white border-b border-slate-200 h-16 px-3 sm:px-5 flex items-center justify-between shrink-0 z-30 shadow-sm">
         <!-- Brand & Shop Name -->
-        <div class="flex items-center gap-2.5 min-w-0">
-            <div class="w-10 h-10 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm shrink-0">
+        <a href="landing.html" class="flex items-center gap-2.5 min-w-0 hover:opacity-90 transition" title="ត្រឡប់ទៅទំព័រដើម SKM POS">
+            <div class="w-10 h-10 rounded-xl bg-violet-600 text-white flex items-center justify-center shadow-sm shrink-0">
                 <i data-lucide="store" class="w-5 h-5"></i>
             </div>
             <div class="truncate">
@@ -132,7 +132,7 @@
                     <span id="header-clock">00:00</span>
                 </p>
             </div>
-        </div>
+        </a>
 
         <!-- Business Mode Switcher (Desktop/Tablet) -->
         <div class="hidden md:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 gap-1" id="desktop-mode-switcher">
@@ -153,11 +153,11 @@
                 <span>1$ = <strong id="header-rate" class="text-slate-900">4,100</strong>៛</span>
             </div>
             
-            <a href="https://t.me/" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-colors">
+            <a href="https://t.me/Jheng6912" target="_blank" rel="noopener noreferrer" class="hidden sm:inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-colors">
                 <i data-lucide="rocket" class="w-3.5 h-3.5"></i>
                 <span>ជាវប្រព័ន្ធពេញ $16/ខែ</span>
             </a>
-            <button onclick="toggleLanguage()" class="flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200/60 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer">
+            <button onclick="toggleLanguage()" class="flex items-center gap-1.5 bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200/60 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer">
                 <i data-lucide="languages" class="w-3.5 h-3.5"></i>
                 <span id="lang-toggle-label">EN</span>
             </button>
@@ -193,11 +193,11 @@
                         <div class="flex items-center gap-2">
                             <div class="relative flex-1">
                                 <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
-                                <input type="text" id="pos-search" oninput="renderProducts()" onkeydown="if(event.key==='Enter'){event.preventDefault(); quickAddBySearch();}" placeholder="ស្វែងរកឈ្មោះទំនិញ ឬ បាកូដ (SKU)..." class="w-full pl-10 pr-4 py-2.5 bg-slate-100 border border-transparent focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 rounded-xl text-sm transition-all outline-none">
+                                <input type="text" id="pos-search" oninput="renderProducts()" onkeydown="if(event.key==='Enter'){event.preventDefault(); quickAddBySearch();}" placeholder="ស្វែងរកឈ្មោះទំនិញ ឬ បាកូដ (SKU)..." class="w-full pl-10 pr-4 py-2.5 bg-slate-100 border border-transparent focus:bg-white focus:border-violet-500 focus:ring-2 focus:ring-indigo-100 rounded-xl text-sm transition-all outline-none">
                             </div>
                             <!-- Grid / List View Toggle -->
                             <div class="flex bg-slate-100 p-1 rounded-xl border border-slate-200/70 shrink-0">
-                                <button onclick="setProductView('grid')" id="btn-view-grid" class="p-2 rounded-lg bg-white text-indigo-600 shadow-sm transition-all" title="Grid View">
+                                <button onclick="setProductView('grid')" id="btn-view-grid" class="p-2 rounded-lg bg-white text-violet-600 shadow-sm transition-all" title="Grid View">
                                     <i data-lucide="layout-grid" class="w-4 h-4"></i>
                                 </button>
                                 <button onclick="setProductView('list')" id="btn-view-list" class="p-2 rounded-lg text-slate-500 hover:text-slate-800 transition-all" title="List View">
@@ -222,10 +222,10 @@
                     <!-- Mobile Floating Cart Bar (Visible only on < lg) -->
                     <div class="lg:hidden p-3 bg-white border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
                         <div>
-                            <p class="text-xs text-slate-500"><span id="mobile-cart-count" class="font-bold text-indigo-600 font-num">0</span> <span data-i18n="items">មុខទំនិញ</span></p>
+                            <p class="text-xs text-slate-500"><span id="mobile-cart-count" class="font-bold text-violet-600 font-num">0</span> <span data-i18n="items">មុខទំនិញ</span></p>
                             <p class="text-base font-bold text-slate-900 font-num" id="mobile-cart-total">$0.00</p>
                         </div>
-                        <button onclick="toggleMobileCart(true)" class="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2 shadow-sm active:scale-95 transition-all">
+                        <button onclick="toggleMobileCart(true)" class="bg-violet-600 hover:bg-violet-700 text-white px-5 py-2.5 rounded-xl font-semibold text-sm flex items-center gap-2 shadow-sm active:scale-95 transition-all">
                             <i data-lucide="shopping-cart" class="w-4 h-4"></i>
                             <span data-i18n="viewCart">មើលវិក្កយបត្រ</span>
                         </button>
@@ -244,7 +244,7 @@
                                 </button>
                                 <h2 class="font-bold text-slate-900 text-base flex items-center gap-2">
                                     <span data-i18n="currentInvoice">វិក្កយបត្របច្ចុប្បន្ន</span>
-                                    <span id="cart-order-num" class="text-xs font-num font-semibold bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-md">#1004</span>
+                                    <span id="cart-order-num" class="text-xs font-num font-semibold bg-violet-100 text-violet-700 px-2 py-0.5 rounded-md">#1004</span>
                                 </h2>
                             </div>
                             <button onclick="clearCart()" class="text-xs text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg font-medium flex items-center gap-1 transition-colors" title="Clear Cart">
@@ -257,7 +257,7 @@
                         <div class="space-y-2">
                             <div class="relative">
                                 <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-                                <input type="text" id="cart-customer" oninput="updateCartMeta('customerName', this.value)" placeholder="ភ្ញៀវទូទៅ (Walk-in Customer)" class="w-full pl-9 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-indigo-500">
+                                <input type="text" id="cart-customer" oninput="updateCartMeta('customerName', this.value)" placeholder="ភ្ញៀវទូទៅ (Walk-in Customer)" class="w-full pl-9 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs focus:outline-none focus:border-violet-500">
                             </div>
                             <!-- Dynamic Meta (e.g. Cafe Dine-in/Takeaway & Table) -->
                             <div id="cart-business-meta"></div>
@@ -278,7 +278,7 @@
                                 <span id="summary-subtotal" class="font-num font-semibold text-slate-800">$0.00</span>
                             </div>
                             <div class="flex justify-between items-center text-slate-600">
-                                <button onclick="openDiscountModal()" class="text-indigo-600 hover:text-indigo-700 font-medium flex items-center gap-1 underline decoration-dashed underline-offset-2">
+                                <button onclick="openDiscountModal()" class="text-violet-600 hover:text-violet-700 font-medium flex items-center gap-1 underline decoration-dashed underline-offset-2">
                                     <i data-lucide="tag" class="w-3.5 h-3.5"></i>
                                     <span data-i18n="discount">បញ្ចុះតម្លៃ</span>
                                     <span id="summary-discount-label" class="font-num"></span>
@@ -287,7 +287,7 @@
                             </div>
                             <div class="flex justify-between items-center text-slate-600">
                                 <label class="flex items-center gap-1.5 cursor-pointer select-none">
-                                    <input type="checkbox" id="toggle-vat" onchange="toggleVat(this.checked)" class="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5">
+                                    <input type="checkbox" id="toggle-vat" onchange="toggleVat(this.checked)" class="rounded text-violet-600 focus:ring-indigo-500 w-3.5 h-3.5">
                                     <span><span data-i18n="vat">ពន្ធ VAT</span> (<span id="summary-vat-rate" class="font-num">10</span>%)</span>
                                 </label>
                                 <span id="summary-vat" class="font-num font-semibold text-slate-800">$0.00</span>
@@ -326,7 +326,7 @@
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <h2 class="text-xl font-bold text-slate-900" data-i18n="salesHistoryTitle">ប្រវត្តិលក់ និងការផ្អាកទុក</h2>
                         <div class="flex bg-white p-1 rounded-xl border border-slate-200 self-start">
-                            <button onclick="setHistorySubTab('completed')" id="subtab-completed" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition-all" data-i18n="completedSales">វិក្កយបត្របានលក់</button>
+                            <button onclick="setHistorySubTab('completed')" id="subtab-completed" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-violet-600 text-white transition-all" data-i18n="completedSales">វិក្កយបត្របានលក់</button>
                             <button onclick="setHistorySubTab('held')" id="subtab-held" class="px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1.5">
                                 <span data-i18n="heldOrders">បានផ្អាកទុក</span>
                                 <span id="held-count-pill" class="bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded-full text-[10px] font-num">0</span>
@@ -348,7 +348,7 @@
                             <h2 class="text-xl font-bold text-slate-900" data-i18n="productMgmtTitle">គ្រប់គ្រងទំនិញ និងស្តុក</h2>
                             <p class="text-xs text-slate-500 mt-0.5" id="product-mgmt-subtitle"></p>
                         </div>
-                        <button onclick="openAddProductModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-sm self-start sm:self-auto active:scale-95 transition-all">
+                        <button onclick="openAddProductModal()" class="bg-violet-600 hover:bg-violet-700 text-white px-4 py-2.5 rounded-xl text-sm font-semibold flex items-center gap-2 shadow-sm self-start sm:self-auto active:scale-95 transition-all">
                             <i data-lucide="plus" class="w-4 h-4"></i>
                             <span data-i18n="addNewProduct">បន្ថែមទំនិញថ្មី</span>
                         </button>
@@ -390,7 +390,7 @@
                         <!-- Payment Method Breakdown -->
                         <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
                             <h3 class="font-bold text-slate-800 text-sm mb-4 flex items-center gap-2">
-                                <i data-lucide="pie-chart" class="w-4 h-4 text-indigo-600"></i>
+                                <i data-lucide="pie-chart" class="w-4 h-4 text-violet-600"></i>
                                 <span data-i18n="paymentBreakdown">ការទូទាត់តាមប្រភេទ</span>
                             </h3>
                             <div id="report-payments" class="space-y-4">
@@ -421,39 +421,39 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1.5" data-i18n="shopNameKm">ឈ្មោះហាង (ខ្មែរ)</label>
-                                <input type="text" id="set-shop-km" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-indigo-500 outline-none">
+                                <input type="text" id="set-shop-km" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-violet-500 outline-none">
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1.5" data-i18n="shopNameEn">ឈ្មោះហាង (អង់គ្លេស)</label>
-                                <input type="text" id="set-shop-en" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-indigo-500 outline-none">
+                                <input type="text" id="set-shop-en" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-violet-500 outline-none">
                             </div>
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1.5" data-i18n="phone">លេខទូរស័ព្ទ</label>
-                                <input type="text" id="set-phone" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num focus:bg-white focus:border-indigo-500 outline-none">
+                                <input type="text" id="set-phone" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num focus:bg-white focus:border-violet-500 outline-none">
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1.5" data-i18n="address">អាសយដ្ឋាន</label>
-                                <input type="text" id="set-address" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-indigo-500 outline-none">
+                                <input type="text" id="set-address" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:border-violet-500 outline-none">
                             </div>
                         </div>
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1.5" data-i18n="exchangeRate">អត្រាប្តូរប្រាក់ (៛ ក្នុង 1$)</label>
-                                <input type="number" id="set-rate" min="100" step="50" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num focus:bg-white focus:border-indigo-500 outline-none">
+                                <input type="number" id="set-rate" min="100" step="50" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num focus:bg-white focus:border-violet-500 outline-none">
                             </div>
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1.5" data-i18n="vatPercent">អត្រាពន្ធ VAT (%)</label>
-                                <input type="number" id="set-vat" min="0" max="50" step="0.5" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num focus:bg-white focus:border-indigo-500 outline-none">
+                                <input type="number" id="set-vat" min="0" max="50" step="0.5" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num focus:bg-white focus:border-violet-500 outline-none">
                             </div>
                         </div>
 
                         <div class="pt-4 flex items-center justify-between gap-3">
                             <button type="button" onclick="resetDemoData()" class="text-xs text-rose-600 hover:bg-rose-50 px-3 py-2 rounded-lg font-medium transition-colors" data-i18n="resetDemo">ស្តារទិន្នន័យដើមឡើងវិញ</button>
-                            <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition-all active:scale-95" data-i18n="saveSettings">រក្សាទុកការកំណត់</button>
+                            <button type="submit" class="bg-violet-600 hover:bg-violet-700 text-white px-6 py-2.5 rounded-xl text-sm font-semibold shadow-sm transition-all active:scale-95" data-i18n="saveSettings">រក្សាទុកការកំណត់</button>
                         </div>
                     </form>
                 </div>
@@ -479,9 +479,9 @@
             <div id="variant-options-container" class="flex flex-wrap gap-2"></div>
             <div>
                 <label class="block text-xs font-medium text-slate-600 mb-1" data-i18n="itemNote">កំណត់ចំណាំបន្ថែម (ស្រេចចិត្ត)</label>
-                <input type="text" id="variant-note-input" placeholder="ឧ. ទឹកកកតិច, មិនដាក់ស្ករ..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-indigo-500">
+                <input type="text" id="variant-note-input" placeholder="ឧ. ទឹកកកតិច, មិនដាក់ស្ករ..." class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-violet-500">
             </div>
-            <button onclick="confirmVariantAdd()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-95" data-i18n="addToCart">បន្ថែមចូលកន្ត្រក</button>
+            <button onclick="confirmVariantAdd()" class="w-full bg-violet-600 hover:bg-violet-700 text-white py-2.5 rounded-xl font-semibold text-sm transition-all active:scale-95" data-i18n="addToCart">បន្ថែមចូលកន្ត្រក</button>
         </div>
     </div>
 
@@ -493,13 +493,13 @@
                 <button onclick="closeModal('modal-discount')" class="p-1 text-slate-400 hover:text-slate-600 rounded-lg"><i data-lucide="x" class="w-5 h-5"></i></button>
             </div>
             <div class="grid grid-cols-2 gap-2 bg-slate-100 p-1 rounded-xl">
-                <button type="button" id="disc-type-percent" onclick="setDiscountType('percent')" class="py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-600 shadow-sm">ភាគរយ (%)</button>
+                <button type="button" id="disc-type-percent" onclick="setDiscountType('percent')" class="py-1.5 rounded-lg text-xs font-semibold bg-white text-violet-600 shadow-sm">ភាគរយ (%)</button>
                 <button type="button" id="disc-type-fixed" onclick="setDiscountType('fixed')" class="py-1.5 rounded-lg text-xs font-semibold text-slate-600">ទឹកប្រាក់ ($)</button>
             </div>
-            <input type="number" id="discount-value-input" min="0" step="0.5" placeholder="0" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-lg font-num font-bold text-center outline-none focus:border-indigo-500">
+            <input type="number" id="discount-value-input" min="0" step="0.5" placeholder="0" class="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-lg font-num font-bold text-center outline-none focus:border-violet-500">
             <div class="flex gap-2">
                 <button onclick="applyDiscount(0)" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-xl font-semibold text-xs" data-i18n="remove">ដកចេញ</button>
-                <button onclick="applyDiscount()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl font-semibold text-xs" data-i18n="apply">អនុវត្ត</button>
+                <button onclick="applyDiscount()" class="flex-1 bg-violet-600 hover:bg-violet-700 text-white py-2.5 rounded-xl font-semibold text-xs" data-i18n="apply">អនុវត្ត</button>
             </div>
         </div>
     </div>
@@ -514,38 +514,38 @@
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="nameKm">ឈ្មោះ (ខ្មែរ) *</label>
-                    <input type="text" id="new-prod-km" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-indigo-500">
+                    <input type="text" id="new-prod-km" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-violet-500">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="nameEn">ឈ្មោះ (អង់គ្លេស) *</label>
-                    <input type="text" id="new-prod-en" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-indigo-500">
+                    <input type="text" id="new-prod-en" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-violet-500">
                 </div>
             </div>
             <div class="grid grid-cols-3 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">SKU *</label>
-                    <input type="text" id="new-prod-sku" required placeholder="ITEM-01" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num outline-none focus:border-indigo-500">
+                    <input type="text" id="new-prod-sku" required placeholder="ITEM-01" class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num outline-none focus:border-violet-500">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="priceUsd">តម្លៃ ($) *</label>
-                    <input type="number" id="new-prod-price" step="0.01" min="0.01" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num outline-none focus:border-indigo-500">
+                    <input type="number" id="new-prod-price" step="0.01" min="0.01" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num outline-none focus:border-violet-500">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="stock">ស្តុក *</label>
-                    <input type="number" id="new-prod-stock" min="1" value="50" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num outline-none focus:border-indigo-500">
+                    <input type="number" id="new-prod-stock" min="1" value="50" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm font-num outline-none focus:border-violet-500">
                 </div>
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1" data-i18n="category">ប្រភេទ</label>
-                    <input type="text" id="new-prod-cat" value="ទូទៅ" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-indigo-500">
+                    <input type="text" id="new-prod-cat" value="ទូទៅ" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:border-violet-500">
                 </div>
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1">Icon (Emoji)</label>
-                    <input type="text" id="new-prod-icon" value="📦" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-center outline-none focus:border-indigo-500">
+                    <input type="text" id="new-prod-icon" value="📦" required class="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm text-center outline-none focus:border-violet-500">
                 </div>
             </div>
-            <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl font-semibold text-sm shadow-sm transition-all active:scale-95" data-i18n="saveProduct">រក្សាទុកទំនិញ</button>
+            <button type="submit" class="w-full bg-violet-600 hover:bg-violet-700 text-white py-2.5 rounded-xl font-semibold text-sm shadow-sm transition-all active:scale-95" data-i18n="saveProduct">រក្សាទុកទំនិញ</button>
         </form>
     </div>
 
@@ -566,7 +566,7 @@
 
             <!-- Payment Method Tabs -->
             <div class="grid grid-cols-3 gap-2 p-3 bg-slate-100 border-b border-slate-200 shrink-0">
-                <button onclick="selectPayMethod('cash')" id="paytab-cash" class="py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 bg-white text-indigo-700 shadow-sm border border-indigo-200">
+                <button onclick="selectPayMethod('cash')" id="paytab-cash" class="py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 bg-white text-violet-700 shadow-sm border border-violet-200">
                     <i data-lucide="banknote" class="w-4 h-4"></i>
                     <span data-i18n="cash">សាច់ប្រាក់</span>
                 </button>
@@ -587,17 +587,17 @@
                     <div class="grid grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 mb-1" data-i18n="receivedUsd">ទទួលប្រាក់ (USD $)</label>
-                            <input type="number" id="cash-input-usd" oninput="calcChange()" step="0.01" min="0" placeholder="0.00" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-lg font-num font-bold focus:bg-white focus:border-indigo-500 outline-none">
+                            <input type="number" id="cash-input-usd" oninput="calcChange()" step="0.01" min="0" placeholder="0.00" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-lg font-num font-bold focus:bg-white focus:border-violet-500 outline-none">
                         </div>
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 mb-1" data-i18n="receivedKhr">ទទួលប្រាក់ (KHR ៛)</label>
-                            <input type="number" id="cash-input-khr" oninput="calcChange()" step="500" min="0" placeholder="0" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-lg font-num font-bold focus:bg-white focus:border-indigo-500 outline-none">
+                            <input type="number" id="cash-input-khr" oninput="calcChange()" step="500" min="0" placeholder="0" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-lg font-num font-bold focus:bg-white focus:border-violet-500 outline-none">
                         </div>
                     </div>
 
                     <!-- Quick Cash Buttons -->
                     <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                        <button onclick="setQuickCash('exact')" class="col-span-2 sm:col-span-2 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-semibold border border-indigo-200" data-i18n="exactAmount">គ្រប់ចំនួន</button>
+                        <button onclick="setQuickCash('exact')" class="col-span-2 sm:col-span-2 py-2 bg-violet-50 hover:bg-violet-100 text-violet-700 rounded-lg text-xs font-semibold border border-violet-200" data-i18n="exactAmount">គ្រប់ចំនួន</button>
                         <button onclick="setQuickCash(5)" class="py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-num font-bold">$5</button>
                         <button onclick="setQuickCash(10)" class="py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-num font-bold">$10</button>
                         <button onclick="setQuickCash(20)" class="py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-num font-bold">$20</button>
@@ -646,7 +646,7 @@
 
                 <!-- CARD VIEW -->
                 <div id="pay-view-card" class="hidden py-6 text-center space-y-3">
-                    <div class="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                    <div class="w-16 h-16 rounded-2xl bg-violet-50 text-violet-600 flex items-center justify-center mx-auto">
                         <i data-lucide="credit-card" class="w-8 h-8"></i>
                     </div>
                     <h4 class="font-bold text-slate-800" data-i18n="cardTerminal">ម៉ាស៊ីនឆូតកាត (POS Terminal)</h4>
@@ -684,7 +684,7 @@
 
             <div class="p-3 bg-white border-t border-slate-200 flex gap-2 no-print">
                 <button onclick="closeModal('modal-receipt')" class="flex-1 bg-slate-100 hover:bg-slate-200 text-slate-700 py-2.5 rounded-xl font-semibold text-xs" data-i18n="close">បិទ</button>
-                <button onclick="window.print()" class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5">
+                <button onclick="window.print()" class="flex-1 bg-violet-600 hover:bg-violet-700 text-white py-2.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5">
                     <i data-lucide="printer" class="w-4 h-4"></i>
                     <span data-i18n="printReceipt">បោះពុម្ពវិក្កយបត្រ</span>
                 </button>
@@ -752,6 +752,7 @@
             retail: { id: 'retail', icon: 'shopping-basket', nameKm: 'ម៉ាត/លក់រាយ', nameEn: 'Retail & Mart' },
             fashion: { id: 'fashion', icon: 'shirt', nameKm: 'សម្លៀកបំពាក់', nameEn: 'Fashion' },
             pharmacy: { id: 'pharmacy', icon: 'pill', nameKm: 'ឱសថស្ថាន', nameEn: 'Pharmacy' },
+            anime: { id: 'anime', icon: 'sparkles', nameKm: 'Anime/Figure', nameEn: 'Anime & Figures' },
             service: { id: 'service', icon: 'sparkles', nameKm: 'សេវាកម្ម/ទូទៅ', nameEn: 'Services' }
         };
 
@@ -769,12 +770,12 @@
                 { id: 'r2', sku: '885002', nameKm: 'កូកាកូឡា កំប៉ុង', nameEn: 'Coca-Cola Can', catKm: 'ភេសជ្ជៈ', catEn: 'Drinks', price: 0.75, stock: 150, icon: '🥤', bg: 'bg-red-50' },
                 { id: 'r3', sku: '885003', nameKm: 'នំដំឡូងបារាំង Lay\'s', nameEn: 'Lay\'s Potato Chips', catKm: 'អាហារសម្រន់', catEn: 'Snacks', price: 1.50, stock: 65, icon: '🍟', bg: 'bg-amber-50' },
                 { id: 'r4', sku: '885004', nameKm: 'មីកំប៉ុងរសជាតិសាច់ជ្រូក', nameEn: 'Instant Cup Noodles', catKm: 'អាហារសម្រន់', catEn: 'Snacks', price: 1.00, stock: 80, icon: '🍜', bg: 'bg-orange-50' },
-                { id: 'r5', sku: '885005', nameKm: 'សាប៊ូកក់សក់ 400ml', nameEn: 'Shampoo 400ml', catKm: 'របស់ប្រើប្រាស់', catEn: 'Daily Goods', price: 4.50, stock: 32, icon: '🧴', bg: 'bg-indigo-50' },
+                { id: 'r5', sku: '885005', nameKm: 'សាប៊ូកក់សក់ 400ml', nameEn: 'Shampoo 400ml', catKm: 'របស់ប្រើប្រាស់', catEn: 'Daily Goods', price: 4.50, stock: 32, icon: '🧴', bg: 'bg-violet-50' },
                 { id: 'r6', sku: '885006', nameKm: 'ទឹកដោះគោស្រស់ 1L', nameEn: 'Fresh Milk 1L', catKm: 'ភេសជ្ជៈ', catEn: 'Drinks', price: 2.25, stock: 40, icon: '🥛', bg: 'bg-slate-100' }
             ],
             fashion: [
                 { id: 'f1', sku: 'FS-101', nameKm: 'អាវយឺតកមូល Cotton', nameEn: 'Basic Cotton T-Shirt', catKm: 'អាវ', catEn: 'Tops', price: 12.00, stock: 45, icon: '👕', bg: 'bg-blue-50', variants: ['S', 'M', 'L', 'XL'] },
-                { id: 'f2', sku: 'FS-102', nameKm: 'ខោខូវប៊យជើងត្រង់', nameEn: 'Straight Denim Jeans', catKm: 'ខោ', catEn: 'Bottoms', price: 25.00, stock: 28, icon: '👖', bg: 'bg-indigo-50', variants: ['28', '30', '32', '34'] },
+                { id: 'f2', sku: 'FS-102', nameKm: 'ខោខូវប៊យជើងត្រង់', nameEn: 'Straight Denim Jeans', catKm: 'ខោ', catEn: 'Bottoms', price: 25.00, stock: 28, icon: '👖', bg: 'bg-violet-50', variants: ['28', '30', '32', '34'] },
                 { id: 'f3', sku: 'FS-103', nameKm: 'រ៉ូបផ្កាដៃខ្លី', nameEn: 'Floral Summer Dress', catKm: 'រ៉ូប', catEn: 'Dresses', price: 18.50, stock: 18, icon: '👗', bg: 'bg-pink-50', variants: ['S', 'M', 'L'] },
                 { id: 'f4', sku: 'FS-104', nameKm: 'ស្បែកជើងប៉ាតាស្ព័រ', nameEn: 'Sport Sneakers', catKm: 'ស្បែកជើង', catEn: 'Shoes', price: 35.00, stock: 15, icon: '👟', bg: 'bg-emerald-50', variants: ['39', '40', '41', '42'] },
                 { id: 'f5', sku: 'FS-105', nameKm: 'កាបូបស្ពាយចំហៀង', nameEn: 'Crossbody Bag', catKm: 'គ្រឿងបន្ថែម', catEn: 'Accessories', price: 15.00, stock: 20, icon: '👜', bg: 'bg-amber-50', variants: ['ខ្មៅ', 'ត្នោត', 'ស'] }
@@ -783,20 +784,27 @@
                 { id: 's1', sku: 'SV-01', nameKm: 'កាត់សក់បុរស + កក់សក់', nameEn: 'Men Haircut & Wash', catKm: 'សាឡន', catEn: 'Salon', price: 6.00, stock: 999, icon: '✂️', bg: 'bg-slate-100' },
                 { id: 's2', sku: 'SV-02', nameKm: 'ម៉ាស្សាស្មា និងខ្នង (១ម៉ោង)', nameEn: 'Back & Shoulder Massage (1h)', catKm: 'ស្ប៉ា', catEn: 'Spa', price: 12.00, stock: 999, icon: '💆', bg: 'bg-teal-50' },
                 { id: 's3', sku: 'SV-03', nameKm: 'លាងរថយន្ត VIP', nameEn: 'VIP Car Wash', catKm: 'រថយន្ត', catEn: 'Auto', price: 8.00, stock: 999, icon: '🚗', bg: 'bg-sky-50' },
-                { id: 's4', sku: 'SV-04', nameKm: 'ជួសជុល និងសម្អាតកុំព្យូទ័រ', nameEn: 'Laptop Tune-up & Clean', catKm: 'បច្ចេកវិទ្យា', catEn: 'Tech', price: 15.00, stock: 999, icon: '💻', bg: 'bg-indigo-50' }
+                { id: 's4', sku: 'SV-04', nameKm: 'ជួសជុល និងសម្អាតកុំព្យូទ័រ', nameEn: 'Laptop Tune-up & Clean', catKm: 'បច្ចេកវិទ្យា', catEn: 'Tech', price: 15.00, stock: 999, icon: '💻', bg: 'bg-violet-50' }
             ],
             pharmacy: [
                 { id: 'ph1', sku: '884001', nameKm: 'Doliprane 500mg (ប្រអប់)', nameEn: 'Doliprane 500mg Box', catKm: 'ថ្នាំបំបាត់ឈឺចាប់', catEn: 'Pain Relief', price: 2.50, stock: 85, icon: '💊', bg: 'bg-emerald-50', variants: ['១ បន្ទះ', '១ ប្រអប់'] },
                 { id: 'ph2', sku: '884002', nameKm: 'Bioflor ម្សៅព្យាបាលរាគ', nameEn: 'Bioflor Probiotic Sachet', catKm: 'ក្រពះ/ពោះវៀន', catEn: 'Digestive', price: 4.50, stock: 42, icon: '🧪', bg: 'bg-sky-50', variants: ['១ កញ្ចប់', '១ ប្រអប់'] },
-                { id: 'ph3', sku: '884003', nameKm: 'Bepanthen ក្រែមលាបស្បែក', nameEn: 'Bepanthen Ointment 30g', catKm: 'លាបស្បែក', catEn: 'Skincare', price: 6.50, stock: 28, icon: '🧴', bg: 'bg-indigo-50' },
+                { id: 'ph3', sku: '884003', nameKm: 'Bepanthen ក្រែមលាបស្បែក', nameEn: 'Bepanthen Ointment 30g', catKm: 'លាបស្បែក', catEn: 'Skincare', price: 6.50, stock: 28, icon: '🧴', bg: 'bg-violet-50' },
                 { id: 'ph4', sku: '884004', nameKm: 'Vitamin C 1000mg ពពុះ', nameEn: 'Vitamin C 1000mg', catKm: 'វីតាមីន', catEn: 'Vitamins', price: 3.50, stock: 64, icon: '🍊', bg: 'bg-amber-50' },
                 { id: 'ph5', sku: '884005', nameKm: 'Smecta ម្សៅការពារក្រពះ', nameEn: 'Smecta Sachet', catKm: 'ក្រពះ/ពោះវៀន', catEn: 'Digestive', price: 3.00, stock: 55, icon: '🩺', bg: 'bg-teal-50', variants: ['១ កញ្ចប់', '១ ប្រអប់'] },
                 { id: 'ph6', sku: '884006', nameKm: 'Tiffy ថ្នាំផ្តាសាយ', nameEn: 'Tiffy Cold Relief', catKm: 'ផ្តាសាយ', catEn: 'Cold & Flu', price: 0.75, stock: 120, icon: '🌡️', bg: 'bg-rose-50' }
+            ],
+            anime: [
+                { id: 'a1', sku: 'AN-013', nameKm: '限域突破 (Genkai Toppa)', nameEn: 'Genkai Toppa Figure', catKm: 'Prize Figure', catEn: 'Prize Figure', price: 18.00, stock: 5, icon: '🤖', bg: 'bg-violet-50', variants: ['MISB ថ្មី', 'Loose'] },
+                { id: 'a2', sku: 'AN-012', nameKm: 'Milim Nava (ミリム)', nameEn: 'Milim Nava Figure', catKm: 'Prize Figure', catEn: 'Prize Figure', price: 18.00, stock: 4, icon: '⚡', bg: 'bg-pink-50', variants: ['MISB ថ្មី', 'Loose'] },
+                { id: 'a3', sku: 'AN-011', nameKm: 'Nakano Yotsuba Figure', nameEn: 'Nakano Yotsuba', catKm: 'Prize Figure', catEn: 'Prize Figure', price: 10.00, stock: 6, icon: '🎀', bg: 'bg-emerald-50', variants: ['MISB ថ្មី', 'Loose'] },
+                { id: 'a4', sku: 'AN-010', nameKm: 'Tsurumaki Kokoro', nameEn: 'Tsurumaki Kokoro', catKm: 'Prize Figure', catEn: 'Prize Figure', price: 8.00, stock: 7, icon: '🌟', bg: 'bg-amber-50' },
+                { id: 'a5', sku: 'AN-009', nameKm: 'Kinnikuman Phone Stand', nameEn: 'Smartphone Stand', catKm: 'Stand', catEn: 'Stand', price: 3.00, stock: 15, icon: '📱', bg: 'bg-sky-50' }
             ]
         };
 
         // ================= 3. APPLICATION STATE =================
-        const STORAGE_KEY = 'skm_public_demo_v2';
+        const STORAGE_KEY = 'skm_public_demo_v3';
         let state = loadState();
         let activeCategory = 'ALL';
         let productView = 'grid';
@@ -816,7 +824,7 @@
                 settings: {
                     shopNameKm: 'SKM POS Demo',
                     shopNameEn: 'SKM POS Demo',
-                    phone: '012 345 678',
+                    phone: '010 233 911',
                     address: 'ភ្នំពេញ, កម្ពុជា',
                     exchangeRate: 4100,
                     vatRate: 10,
@@ -954,7 +962,7 @@
 
             desktopEl.innerHTML = Object.values(BUSINESS_MODES).map(m => {
                 const active = m.id === state.businessMode;
-                return `<button onclick="switchBusinessMode('${m.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${active ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
+                return `<button onclick="switchBusinessMode('${m.id}')" class="px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${active ? 'bg-white text-violet-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'}">
                     <i data-lucide="${m.icon}" class="w-3.5 h-3.5"></i>
                     <span>${state.lang === 'km' ? m.nameKm : m.nameEn}</span>
                 </button>`;
@@ -985,18 +993,18 @@
 
             document.getElementById('desktop-nav').innerHTML = navItems.map(item => {
                 const active = state.activeTab === item.id;
-                return `<button onclick="switchTab('${item.id}')" class="w-full flex items-center justify-center lg:justify-between px-3 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${active ? 'bg-indigo-600 text-white shadow-sm shadow-indigo-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}">
+                return `<button onclick="switchTab('${item.id}')" class="w-full flex items-center justify-center lg:justify-between px-3 py-3 rounded-xl text-sm font-semibold transition-all cursor-pointer ${active ? 'bg-violet-600 text-white shadow-sm shadow-violet-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'}">
                     <div class="flex items-center gap-3">
                         <i data-lucide="${item.icon}" class="w-5 h-5 shrink-0"></i>
                         <span class="hidden lg:inline">${item.label}</span>
                     </div>
-                    ${item.badge ? `<span class="hidden lg:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-bold rounded-full font-num ${active ? 'bg-white text-indigo-600' : 'bg-amber-100 text-amber-700'}">${item.badge}</span>` : ''}
+                    ${item.badge ? `<span class="hidden lg:inline-flex items-center justify-center px-1.5 py-0.5 text-[10px] font-bold rounded-full font-num ${active ? 'bg-white text-violet-600' : 'bg-amber-100 text-amber-700'}">${item.badge}</span>` : ''}
                 </button>`;
             }).join('');
 
             document.getElementById('mobile-nav').innerHTML = navItems.map(item => {
                 const active = state.activeTab === item.id;
-                return `<button onclick="switchTab('${item.id}')" class="flex flex-col items-center justify-center gap-1 px-2 py-1 rounded-lg relative ${active ? 'text-indigo-600' : 'text-slate-500'}">
+                return `<button onclick="switchTab('${item.id}')" class="flex flex-col items-center justify-center gap-1 px-2 py-1 rounded-lg relative ${active ? 'text-violet-600' : 'text-slate-500'}">
                     <i data-lucide="${item.icon}" class="w-5 h-5"></i>
                     <span class="text-[10px] font-medium">${item.label}</span>
                     ${item.badge ? `<span class="absolute top-0 right-1 w-4 h-4 bg-amber-500 text-white text-[9px] font-bold rounded-full flex items-center justify-center font-num">${item.badge}</span>` : ''}
@@ -1021,8 +1029,8 @@
         // ================= 6. POS CATALOG & PRODUCTS =================
         function setProductView(view) {
             productView = view;
-            document.getElementById('btn-view-grid').className = view === 'grid' ? 'p-2 rounded-lg bg-white text-indigo-600 shadow-sm transition-all' : 'p-2 rounded-lg text-slate-500 hover:text-slate-800 transition-all';
-            document.getElementById('btn-view-list').className = view === 'list' ? 'p-2 rounded-lg bg-white text-indigo-600 shadow-sm transition-all' : 'p-2 rounded-lg text-slate-500 hover:text-slate-800 transition-all';
+            document.getElementById('btn-view-grid').className = view === 'grid' ? 'p-2 rounded-lg bg-white text-violet-600 shadow-sm transition-all' : 'p-2 rounded-lg text-slate-500 hover:text-slate-800 transition-all';
+            document.getElementById('btn-view-list').className = view === 'list' ? 'p-2 rounded-lg bg-white text-violet-600 shadow-sm transition-all' : 'p-2 rounded-lg text-slate-500 hover:text-slate-800 transition-all';
             renderProducts();
         }
 
@@ -1059,7 +1067,7 @@
                 const name = state.lang === 'km' ? p.nameKm : p.nameEn;
                 const hasVariants = p.variants && p.variants.length > 0;
                 if (productView === 'grid') {
-                    return `<div onclick="handleProductClick('${p.id}')" class="bg-white rounded-2xl border border-slate-200/80 p-3 hover:border-indigo-400 hover:shadow-md transition-all cursor-pointer active:scale-[0.98] flex flex-col justify-between group">
+                    return `<div onclick="handleProductClick('${p.id}')" class="bg-white rounded-2xl border border-slate-200/80 p-3 hover:border-violet-400 hover:shadow-md transition-all cursor-pointer active:scale-[0.98] flex flex-col justify-between group">
                         <div>
                             <div class="h-24 rounded-xl ${p.bg || 'bg-slate-100'} flex items-center justify-center text-4xl relative mb-2.5 group-hover:scale-[1.02] transition-transform">
                                 <span>${p.icon || '📦'}</span>
@@ -1067,15 +1075,15 @@
                                 ${p.stock < 900 ? `<span class="absolute top-2 right-2 text-[10px] font-num font-semibold px-1.5 py-0.5 rounded-md ${p.stock < 10 ? 'bg-rose-100 text-rose-700' : 'bg-white/90 text-slate-600'}">${p.stock}</span>` : ''}
                             </div>
                             <h3 class="font-semibold text-slate-800 text-xs sm:text-sm leading-snug line-clamp-2">${name}</h3>
-                            ${hasVariants ? `<p class="text-[10px] text-indigo-600 mt-1 truncate">${p.variants.join(' • ')}</p>` : ''}
+                            ${hasVariants ? `<p class="text-[10px] text-violet-600 mt-1 truncate">${p.variants.join(' • ')}</p>` : ''}
                         </div>
                         <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-baseline justify-between">
-                            <span class="font-bold text-indigo-600 text-sm sm:text-base font-num">${formatUsd(p.price)}</span>
+                            <span class="font-bold text-violet-600 text-sm sm:text-base font-num">${formatUsd(p.price)}</span>
                             <span class="text-[10px] text-slate-400 font-num">${formatKhr(p.price)}</span>
                         </div>
                     </div>`;
                 } else {
-                    return `<div onclick="handleProductClick('${p.id}')" class="bg-white rounded-xl border border-slate-200/80 p-3 hover:border-indigo-400 hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-3">
+                    return `<div onclick="handleProductClick('${p.id}')" class="bg-white rounded-xl border border-slate-200/80 p-3 hover:border-violet-400 hover:shadow-sm transition-all cursor-pointer flex items-center justify-between gap-3">
                         <div class="flex items-center gap-3 min-w-0">
                             <div class="w-12 h-12 rounded-xl ${p.bg || 'bg-slate-100'} flex items-center justify-center text-2xl shrink-0">${p.icon || '📦'}</div>
                             <div class="min-w-0">
@@ -1084,7 +1092,7 @@
                             </div>
                         </div>
                         <div class="text-right shrink-0">
-                            <p class="font-bold text-indigo-600 text-sm font-num">${formatUsd(p.price)}</p>
+                            <p class="font-bold text-violet-600 text-sm font-num">${formatUsd(p.price)}</p>
                             <p class="text-[11px] text-slate-400 font-num">${formatKhr(p.price)}</p>
                         </div>
                     </div>`;
@@ -1111,7 +1119,7 @@
             const p = pendingVariantProduct;
             document.getElementById('variant-options-container').innerHTML = p.variants.map(v => {
                 const active = v === selectedVariantOption;
-                return `<button type="button" onclick="selectedVariantOption='${v}'; renderVariantOptions();" class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${active ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300'}">${v}</button>`;
+                return `<button type="button" onclick="selectedVariantOption='${v}'; renderVariantOptions();" class="px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all ${active ? 'bg-violet-600 text-white border-indigo-600 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-300'}">${v}</button>`;
             }).join('');
         }
 
@@ -1194,8 +1202,8 @@
                 const isDineIn = state.cartMeta.orderType === 'dine-in';
                 metaEl.innerHTML = `<div class="flex items-center gap-2">
                     <div class="flex flex-1 bg-slate-200/70 p-0.5 rounded-lg">
-                        <button onclick="updateCartMeta('orderType','dine-in'); renderCart();" class="flex-1 py-1 text-[11px] font-semibold rounded-md transition-all ${isDineIn ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'}">${t('dineIn')}</button>
-                        <button onclick="updateCartMeta('orderType','takeaway'); renderCart();" class="flex-1 py-1 text-[11px] font-semibold rounded-md transition-all ${!isDineIn ? 'bg-white text-indigo-700 shadow-xs' : 'text-slate-600'}">${t('takeaway')}</button>
+                        <button onclick="updateCartMeta('orderType','dine-in'); renderCart();" class="flex-1 py-1 text-[11px] font-semibold rounded-md transition-all ${isDineIn ? 'bg-white text-violet-700 shadow-xs' : 'text-slate-600'}">${t('dineIn')}</button>
+                        <button onclick="updateCartMeta('orderType','takeaway'); renderCart();" class="flex-1 py-1 text-[11px] font-semibold rounded-md transition-all ${!isDineIn ? 'bg-white text-violet-700 shadow-xs' : 'text-slate-600'}">${t('takeaway')}</button>
                     </div>
                     ${isDineIn ? `<select onchange="updateCartMeta('tableNo', this.value)" class="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-num font-semibold text-slate-700 outline-none">
                         ${['T-01','T-02','T-03','T-04','T-05','T-06'].map(tb => `<option value="${tb}" ${state.cartMeta.tableNo === tb ? 'selected' : ''}>${t('table')} ${tb}</option>`).join('')}
@@ -1220,7 +1228,7 @@
                     return `<div class="bg-white p-3 rounded-xl border border-slate-200/80 flex items-center justify-between gap-2 shadow-2xs">
                         <div class="min-w-0 flex-1">
                             <p class="font-semibold text-slate-800 text-xs sm:text-sm truncate">${name}</p>
-                            ${metaText ? `<p class="text-[11px] text-indigo-600 truncate mt-0.5">${metaText}</p>` : ''}
+                            ${metaText ? `<p class="text-[11px] text-violet-600 truncate mt-0.5">${metaText}</p>` : ''}
                             <p class="text-xs text-slate-500 font-num mt-0.5">${formatUsd(item.price)} × ${item.qty}</p>
                         </div>
                         <div class="flex items-center gap-2 shrink-0">
@@ -1271,8 +1279,8 @@
 
         function setDiscountType(type) {
             tempDiscountType = type;
-            document.getElementById('disc-type-percent').className = type === 'percent' ? 'py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-600 shadow-sm' : 'py-1.5 rounded-lg text-xs font-semibold text-slate-600';
-            document.getElementById('disc-type-fixed').className = type === 'fixed' ? 'py-1.5 rounded-lg text-xs font-semibold bg-white text-indigo-600 shadow-sm' : 'py-1.5 rounded-lg text-xs font-semibold text-slate-600';
+            document.getElementById('disc-type-percent').className = type === 'percent' ? 'py-1.5 rounded-lg text-xs font-semibold bg-white text-violet-600 shadow-sm' : 'py-1.5 rounded-lg text-xs font-semibold text-slate-600';
+            document.getElementById('disc-type-fixed').className = type === 'fixed' ? 'py-1.5 rounded-lg text-xs font-semibold bg-white text-violet-600 shadow-sm' : 'py-1.5 rounded-lg text-xs font-semibold text-slate-600';
         }
 
         function applyDiscount(overrideVal) {
@@ -1321,7 +1329,7 @@
             ['cash', 'khqr', 'card'].forEach(m => {
                 document.getElementById(`pay-view-${m}`).classList.toggle('hidden', m !== method);
                 document.getElementById(`paytab-${m}`).className = m === method
-                    ? 'py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 bg-white text-indigo-700 shadow-sm border border-indigo-200'
+                    ? 'py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 bg-white text-violet-700 shadow-sm border border-violet-200'
                     : 'py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 text-slate-600 hover:bg-white/60';
             });
         }
@@ -1456,8 +1464,8 @@
         // ================= 10. HISTORY, PRODUCTS, REPORTS, SETTINGS =================
         function setHistorySubTab(sub) {
             historySubTab = sub;
-            document.getElementById('subtab-completed').className = sub === 'completed' ? 'px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition-all' : 'px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all';
-            document.getElementById('subtab-held').className = sub === 'held' ? 'px-4 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 text-white transition-all flex items-center gap-1.5' : 'px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1.5';
+            document.getElementById('subtab-completed').className = sub === 'completed' ? 'px-4 py-1.5 rounded-lg text-xs font-semibold bg-violet-600 text-white transition-all' : 'px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all';
+            document.getElementById('subtab-held').className = sub === 'held' ? 'px-4 py-1.5 rounded-lg text-xs font-semibold bg-violet-600 text-white transition-all flex items-center gap-1.5' : 'px-4 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition-all flex items-center gap-1.5';
             renderHistory();
         }
 
@@ -1486,7 +1494,7 @@
                                 <p class="font-bold text-slate-900 text-sm">${formatUsd(s.totalUsd)}</p>
                                 <p class="text-[11px] text-slate-400">${formatRawKhr(s.totalKhr)}</p>
                             </div>
-                            <button onclick="openReceiptModal(state.salesHistory[${idx}])" class="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-lg text-xs font-semibold transition-colors">${t('viewReceipt')}</button>
+                            <button onclick="openReceiptModal(state.salesHistory[${idx}])" class="px-3 py-1.5 bg-violet-50 hover:bg-violet-100 text-violet-700 rounded-lg text-xs font-semibold transition-colors">${t('viewReceipt')}</button>
                         </div>
                     </div>
                 `).join('');
@@ -1502,7 +1510,7 @@
                             <p class="text-xs text-slate-500">${h.cartMeta.customerName || t('walkIn')} • ${h.cart.length} ${t('items')} • ${formatUsd(h.totalUsd)}</p>
                         </div>
                         <div class="flex gap-2">
-                            <button onclick="resumeHeldOrder(${idx})" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold">${t('resume')}</button>
+                            <button onclick="resumeHeldOrder(${idx})" class="px-3.5 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-semibold">${t('resume')}</button>
                             <button onclick="state.heldOrders.splice(${idx},1); saveState(); renderHistory(); renderNavigation();" class="p-1.5 text-rose-600 hover:bg-rose-50 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                         </div>
                     </div>
@@ -1562,7 +1570,7 @@
                 price: parseFloat(document.getElementById('new-prod-price').value),
                 stock: parseInt(document.getElementById('new-prod-stock').value),
                 icon: document.getElementById('new-prod-icon').value.trim() || '📦',
-                bg: 'bg-indigo-50'
+                bg: 'bg-violet-50'
             };
             state.products[state.businessMode].unshift(newP);
             saveState();
@@ -1589,7 +1597,7 @@
 
             document.getElementById('report-kpis').innerHTML = [
                 { label: t('totalRevUsd'), val: formatUsd(totalUsd), icon: 'dollar-sign', color: 'text-emerald-600 bg-emerald-50' },
-                { label: t('totalRevKhr'), val: formatRawKhr(totalKhr), icon: 'coins', color: 'text-indigo-600 bg-indigo-50' },
+                { label: t('totalRevKhr'), val: formatRawKhr(totalKhr), icon: 'coins', color: 'text-violet-600 bg-violet-50' },
                 { label: t('totalOrders'), val: count, icon: 'shopping-bag', color: 'text-amber-600 bg-amber-50' },
                 { label: t('avgOrder'), val: formatUsd(avg), icon: 'trending-up', color: 'text-sky-600 bg-sky-50' }
             ].map(k => `
@@ -1607,7 +1615,7 @@
             state.salesHistory.forEach(s => { methods[s.paymentMethod] = (methods[s.paymentMethod] || 0) + s.totalUsd; });
             document.getElementById('report-payments').innerHTML = Object.entries(methods).map(([m, amt]) => {
                 const pct = totalUsd ? Math.round((amt / totalUsd) * 100) : 0;
-                const colors = { cash: 'bg-emerald-500', khqr: 'bg-khqr', card: 'bg-indigo-500' };
+                const colors = { cash: 'bg-emerald-500', khqr: 'bg-khqr', card: 'bg-violet-500' };
                 return `<div>
                     <div class="flex justify-between text-xs font-semibold mb-1">
                         <span class="uppercase text-slate-700">${m}</span>

@@ -20,4 +20,9 @@
 ## 3. New UI & Motion Upgrades (v12.53 – v12.54)
 - `skm_motion_ux.js` (v12.53) — 4 zero-spin, zero-text industrial animations mapped to POS workflows (Storefront Open on boot, Barcode Laser Scan on POS entry, Bento Grid Slide on Dashboard, non-blocking Receipt Reveal on checkout paid), controlled cleanly from Settings.
 - `skm_ui_upgrade.js` (v12.54) — **SaaS Clean Light** theme toggle in Settings + **Quick Staff PIN Keypad Login** tab on `authScreen`.
+- `landing.html` — Public Marketing Landing Page (Synced 4 official pricing plans: $16/mo, $150/yr, $280 Lifetime, $760 Bundle; live interactive iPad POS mockup; Telegram lead form & direct @Jheng6912 chat; linked to `skm_public_demo.html`).
 - `skm_public_demo.html` — Standalone 5-industry interactive Public Demo (Cafe, Retail, Fashion, Pharmacy, Services) for customer onboarding without touching live Supabase data.
+
+## 4. Private Owner Sales & Marketing Tools (Keep Offline / Private Repo)
+- `PRIVATE_OWNER_TOOLS/skm_pos_launch_sales_center.html` — Owner Launch Roadmap, Sales Scripts, 5-Min Demo Playbook, Lead CRM & 9-Month Capital Tracker (upgraded with Owner PIN Lock + JSON Backup/Restore for PC <-> Phone sync).
+- `MARKETING_PROMO_ONLY/promo_3d_holographic_portal.html` & `promo_3d_cgi_intro.html` — Branded 3D CGI showcases for Facebook/TikTok promo recording (not loaded in live cashier POS).
