@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * SKM INTEGRATE POS — PHARMACY PRICE, STOCK & INTERNET SPELL AUDIT PRO (v12.51)
+ * SKM INTEGRATE POS — PHARMACY PRICE, STOCK & INTERNET SPELL AUDIT PRO (v12.52)
  * File: pos_pharmacy_price_audit.js (Root Folder)
  *
  * STRICT DOUBLE LOCK (ZERO IMPACT ON OTHER BRANCHES):
@@ -73,8 +73,9 @@
     }
 
     function getWebSpellCacheKey() {
-        return `ks2_${getBranch()}_pharmacy_web_spell_cache_v1`;
+        return `ks2_${getBranch()}_pharmacy_web_spell_cache_v2`;
     }
+    try { localStorage.removeItem(`ks2_${getBranch()}_pharmacy_web_spell_cache_v1`); } catch (_) {}
 
     function loadAuditCfg() {
         let parsed = {};
@@ -205,16 +206,131 @@
     // SMART DRUG / PRODUCT NAME EXTRACTOR + LEVENSHTEIN TYPO ENGINE
     // =========================================================================
     const STOP_TOKENS = new Set([
-        'mg', 'mcg', 'ug', 'g', 'gr', 'kg', 'ml', 'l', 'cc', 'iu', 'ui',
-        'tab', 'tabs', 'tablet', 'tablets', 'cap', 'caps', 'capsule', 'capsules',
-        'amp', 'vial', 'box', 'sachet', 'strip', 'pack', 'pcs', 'pc', 'bottle', 'btl',
-        'syrup', 'syr', 'susp', 'cream', 'creme', 'gel', 'oint', 'ointment', 'drop', 'drops',
-        'spray', 'inj', 'injection', 'powder', 'sol', 'solution', 'lotion', 'patch',
-        'fran', 'france', 'thai', 'china', 'viet', 'vn', 'kh', 'usa', 'uk', 'ger', 'germany',
-        'india', 'korea', 'japan', 'sp', 'sr', 'xr', 'er', 'cr', 'ds', 'forte', 'fort', 'plus', 'extra', 'junior', 'kids', 'baby',
-        'ចិន', 'បារាំង', 'ថៃ', 'វៀតណាម', 'ខ្មែរ', 'ឥណ្ឌា', 'កូរ៉េ', 'ជប៉ុន', 'អាមេរិក',
-        'ប្រអប់', 'បន្ទះ', 'គ្រាប់', 'ដប', 'កំប៉ុង', 'កញ្ចប់', 'សន្លឹក', 'ដើម', 'គូ', 'តូច', 'ធំ'
+        'mg', 'mcg', 'ug', 'g', 'gr', 'kg', 'ml', 'l', 'cc', 'iu', 'ui', 'cp', 'comp', 'comprime', 'gelule', 'gelules',
+        'tab', 'tabs', 'tablet', 'tablets', 'cap', 'caps', 'capsule', 'capsules', 'softgel', 'pdr', 'sachets',
+        'amp', 'vial', 'box', 'sachet', 'strip', 'pack', 'pcs', 'pc', 'bottle', 'btl', 'flacon', 'tube', 'suppo',
+        'syrup', 'syr', 'sirop', 'susp', 'cream', 'creme', 'crème', 'gel', 'oint', 'ointment', 'pommade', 'drop', 'drops', 'collyre',
+        'spray', 'inj', 'injection', 'powder', 'sol', 'solution', 'lotion', 'patch', 'balm', 'oil', 'paste', 'wash', 'soap',
+        'fran', 'france', 'fr', 'thai', 'th', 'china', 'cn', 'viet', 'vn', 'kh', 'cam', 'usa', 'us', 'uk', 'ger', 'germany', 'eu',
+        'india', 'indo', 'korea', 'kr', 'japan', 'jp', 'sp', 'sr', 'xr', 'er', 'cr', 'ds', 'od', 'bd', 'iv', 'im',
+        'forte', 'fort', 'plus', 'extra', 'max', 'pro', 'junior', 'kids', 'kid', 'baby', 'adult', 'men', 'women', 'new', 'old',
+        'ចិន', 'បារាំង', 'ថៃ', 'វៀតណាម', 'ខ្មែរ', 'ឥណ្ឌា', 'ឥណ្ឌូនេស៊ី', 'កូរ៉េ', 'ជប៉ុន', 'អាមេរិក', 'អាល្លឺម៉ង់', 'ស្វីស',
+        'ប្រអប់', 'បន្ទះ', 'គ្រាប់', 'ដប', 'កំប៉ុង', 'កញ្ចប់', 'សន្លឹក', 'ដើម', 'គូ', 'តូច', 'ធំ',
+        'ម្សៅ', 'ទឹក', 'លេប', 'លាប', 'បន្តក់', 'បាញ់', 'ចាក់', 'សុល', 'ជែល', 'ក្រែម', 'ប្រេង', 'ថ្នាំ'
     ]);
+
+    // 💊 Curated Cambodia / French / ASEAN / Global Pharmacy Brands & Generics (Instant Verified — 0 false positives!)
+    const KNOWN_PHARMACY_TERMS = new Set([
+        // Cambodia / French / ASEAN flagship pharmacy brands
+        'bioflor', 'berbenol', 'bioplacenton', 'bepanthen', 'bepanthene', 'bepanthenol', 'smecta', 'doliprane',
+        'efferalgan', 'dafalgan', 'spasfon', 'gaviscon', 'maalox', 'phosphalugel', 'motilium', 'imodium',
+        'ultralevure', 'toplexil', 'exomuc', 'mucomyst', 'fluimucil', 'bisolvon', 'mucosolvan', 'rhinathiol',
+        'tiffy', 'decolgen', 'neozep', 'paracap', 'sara', 'panadol', 'tylenol', 'advil', 'nurofen', 'voltaren',
+        'cataflam', 'ponstan', 'celebrex', 'arcoxia', 'mobec', 'mobic', 'feldene', 'augmentin', 'amoxil',
+        'clamoxyl', 'zinnat', 'ceftin', 'rocephin', 'zithromax', 'klacid', 'flagyl', 'cipro', 'ciprocine',
+        'oflocet', 'tavanic', 'bactrim', 'cotrim', 'noroxin', 'nexium', 'inexium', 'mopral', 'pariet',
+        'coveram', 'coversyl', 'amlor', 'amlocor', 'norvasc', 'concor', 'cozaar', 'diovan', 'micardis',
+        'plavix', 'lipitor', 'tahor', 'crestor', 'glucophage', 'diamicron', 'januvia', 'jardiance', 'forxiga',
+        'ventolin', 'ventoline', 'symbicort', 'seretide', 'singulair', 'zyrtec', 'aerius', 'clarityne', 'telfast',
+        'atarax', 'cypon', 'peritol', 'neurobion', 'enervon', 'berocca', 'supradyn', 'pharmaton', 'centrum',
+        'caltrate', 'ostelin', 'biooil', 'fucidin', 'fucidine', 'fucicort', 'diprosone', 'dermovate', 'betnovate',
+        'elomet', 'canesten', 'daktarin', 'nizoral', 'pevaryl', 'lamisil', 'zovirax', 'hirudoid', 'reparil',
+        'counterpain', 'salonpas', 'betadine', 'biseptine', 'hexomedine', 'mercryl', 'strepsils', 'lysopaine',
+        'oracortia', 'kamistad', 'tobrex', 'maxitrol', 'systane', 'refresh', 'visine', 'otipax', 'polydexa',
+        'nasacort', 'nasonex', 'avamys', 'otrivin', 'sterimar', 'physiomer', 'marimer', 'oralite', 'oresol',
+        'hydrite', 'enterogermina', 'lacteol', 'biogaia', 'normacol', 'duphalac', 'forlax', 'microlax', 'dulcolax',
+        'daflon', 'proctolog', 'titanoreine', 'cystone', 'liv52', 'himcolin', 'septilin', 'rumalaya', 'essentiale',
+        'legalon', 'carsil', 'cosamine', 'curcumaplus', 'cemol', 'nanvita', 'triplex', 'ferrovit', 'sangobion',
+        'magneb6', 'spasmomen', 'duspatalin', 'debridat', 'meteospasmyl', 'primperan', 'vogalene', 'tiorfan',
+        'ercefuryl', 'zentel', 'fugacar', 'combantrin', 'vermox', 'penipen', 'aspegic', 'kardegic', 'ultracet',
+        'acupan', 'myonal', 'mydocalm', 'lasix', 'euthyrox', 'levothyrox', 'duphaston', 'utrogestan', 'marvelon',
+        'mercilon', 'diane', 'yasmin', 'postinor', 'escapelle', 'alaxan', 'biogesic', 'solmux', 'robitussin',
+        'vicks', 'gripe', 'bonjela', 'anbesol', 'kenalog', 'bactroban', 'mupirocin', 'neomycin', 'gentamicin',
+        'terramycin', 'chloromycetin', 'ciproxin', 'ceclor', 'suprax', 'omnicef', 'azomax', 'rulid', 'rovamycine',
+        'pyostacine', 'dalacin', 'monuril', 'diflucan', 'sporanox', 'mycostatin', 'nystatin', 'flagystatin',
+        'polygynax', 'tergynan', 'gyno', 'lactacyd', 'saforelle', 'cetaphil', 'eucerin', 'bioderma', 'cerave',
+        'cicaplast', 'cicalfate', 'biafine', 'madecassol', 'contractubex', 'dermatix', 'hiruscar', 'mederma',
+        'glover', 'posen', 'colodium', 'coldamin', 'dinosaur', 'easysur',
+        // Core INN / Generic drug names (EN + FR spellings)
+        'paracetamol', 'acetaminophen', 'ibuprofen', 'ibuprofene', 'diclofenac', 'naproxen', 'meloxicam', 'piroxicam',
+        'celecoxib', 'etoricoxib', 'mefenamic', 'aspirin', 'aspirine', 'tramadol', 'nefopam', 'ketoprofen', 'ketorolac',
+        'amoxicillin', 'amoxicilline', 'ampicillin', 'ampicilline', 'cephalexin', 'cefalexin', 'cefixime', 'cefpodoxime',
+        'cefuroxime', 'ceftriaxone', 'cefaclor', 'cefadroxil', 'cefdinir', 'azithromycin', 'azithromycine',
+        'clarithromycin', 'clarithromycine', 'erythromycin', 'roxithromycin', 'clindamycin', 'doxycycline', 'tetracycline',
+        'minocycline', 'metronidazole', 'tinidazole', 'secnidazole', 'ciprofloxacin', 'ciprofloxacine', 'levofloxacin',
+        'ofloxacin', 'moxifloxacin', 'norfloxacin', 'sulfamethoxazole', 'trimethoprim', 'nitrofurantoin', 'fosfomycin',
+        'fluconazole', 'itraconazole', 'ketoconazole', 'clotrimazole', 'miconazole', 'econazole', 'terbinafine', 'acyclovir',
+        'valacyclovir', 'oseltamivir', 'albendazole', 'mebendazole', 'ivermectin', 'praziquantel',
+        'omeprazole', 'esomeprazole', 'pantoprazole', 'lansoprazole', 'rabeprazole', 'dexlansoprazole', 'cimetidine',
+        'famotidine', 'ranitidine', 'sucralfate', 'domperidone', 'metoclopramide', 'ondansetron', 'loperamide',
+        'racecadotril', 'diosmectite', 'nifuroxazide', 'berberine', 'simethicone', 'simeticone', 'mebeverine',
+        'trimebutine', 'phloroglucinol', 'hyoscine', 'buscopan', 'lactulose', 'macrogol', 'bisacodyl', 'sennosides',
+        'amlodipine', 'nifedipine', 'losartan', 'valsartan', 'telmisartan', 'irbesartan', 'candesartan', 'olmesartan',
+        'perindopril', 'enalapril', 'lisinopril', 'ramipril', 'captopril', 'bisoprolol', 'atenolol', 'metoprolol',
+        'propranolol', 'nebivolol', 'carvedilol', 'furosemide', 'hydrochlorothiazide', 'indapamide', 'spironolactone',
+        'clopidogrel', 'warfarin', 'rivaroxaban', 'apixaban', 'atorvastatin', 'rosuvastatin', 'simvastatin', 'fenofibrate',
+        'metformin', 'metformine', 'gliclazide', 'glimepiride', 'glibenclamide', 'sitagliptin', 'vildagliptin',
+        'empagliflozin', 'dapagliflozin', 'pioglitazone', 'insulin', 'insuline', 'levothyroxine', 'carbimazole',
+        'allopurinol', 'febuxostat', 'colchicine', 'prednisolone', 'prednisone', 'dexamethasone', 'methylprednisolone',
+        'betamethasone', 'hydrocortisone', 'triamcinolone', 'fluticasone', 'budesonide', 'mometasone',
+        'cetirizine', 'levocetirizine', 'loratadine', 'desloratadine', 'fexofenadine', 'bilastine', 'chlorpheniramine',
+        'diphenhydramine', 'promethazine', 'hydroxyzine', 'cyproheptadine', 'cinnarizine', 'betahistine', 'flunarizine',
+        'dextromethorphan', 'bromhexine', 'ambroxol', 'carbocisteine', 'acetylcysteine', 'guaifenesin', 'salbutamol',
+        'terbutaline', 'montelukast', 'theophylline', 'oxymetazoline', 'xylometazoline', 'phenylephrine', 'pseudoephedrine',
+        'tolperisone', 'eperisone', 'baclofen', 'tizanidine', 'thiocolchicoside', 'gabapentin', 'pregabalin',
+        'amitriptyline', 'sertraline', 'fluoxetine', 'escitalopram', 'alprazolam', 'diazepam', 'lorazepam', 'zolpidem',
+        'sildenafil', 'tadalafil', 'finasteride', 'dutasteride', 'tamsulosin', 'alfuzosin', 'progesterone', 'dydrogesterone',
+        'levonorgestrel', 'ethinylestradiol', 'tranexamic', 'exacyl', 'glucosamine', 'chondroitin', 'collagen',
+        'vitamin', 'vitamine', 'multivitamin', 'calcium', 'magnesium', 'zinc', 'iron', 'ferrum', 'folic', 'omega',
+        'probiotic', 'probiotique', 'saccharomyces', 'lactobacillus', 'diosmin', 'hesperidin', 'silymarin', 'curcumin'
+    ]);
+
+    // Block non-drug industrial chemicals & random non-medical words from ever appearing as auto-fix suggestions
+    const BLOCKED_SUGGESTIONS = new Set([
+        'bicolor', 'tricolor', 'benzenol', 'benzene', 'phenol', 'methanol', 'ethanol', 'toluene', 'xylene',
+        'acetone', 'ammonia', 'cyanide', 'arsenic', 'methane', 'ethane', 'propane', 'butane', 'octane',
+        'bachelor', 'bicycle', 'biplane', 'biofuel', 'biogas', 'biology', 'biopsy', 'biopic', 'bionic'
+    ]);
+
+    function isSafeDrugSuggestion(origWord, sugWord, source) {
+        const o = String(origWord || '').trim().toLowerCase();
+        const s = String(sugWord || '').trim().toLowerCase();
+        if (!o || !s || o === s) return false;
+        if (s.length < 4) return false;
+        if (BLOCKED_SUGGESTIONS.has(s)) return false;
+        // Reject multi-word suggestions when original primary is 1 word unless very close
+        const oSingle = o.split(/\s+/)[0];
+        const sSingle = s.split(/\s+/)[0];
+        if (BLOCKED_SUGGESTIONS.has(sSingle)) return false;
+        // Must share at least first 2 letters to prevent wildly unrelated swaps
+        if (oSingle.slice(0, 2) !== sSingle.slice(0, 2)) return false;
+        const dist = levenshtein(oSingle, sSingle);
+        // Tight edit distance: max 1 typo for words < 10 chars, max 2 for long medical words >= 10 chars
+        const maxDist = oSingle.length >= 10 ? 2 : 1;
+        if (dist > maxDist) return false;
+        // For RxNav/KnownDict/LocalStore sources, allow tight pharmacy matches; reject generic Wikipedia guesses!
+        if (source === 'Wikipedia') return false;
+        return true;
+    }
+
+    function findKnownPharmacyTypo(primary) {
+        const low = String(primary || '').trim().toLowerCase();
+        if (low.length < 5) return '';
+        if (KNOWN_PHARMACY_TERMS.has(low)) return '';
+        let best = '';
+        let bestDist = 99;
+        KNOWN_PHARMACY_TERMS.forEach(term => {
+            if (Math.abs(term.length - low.length) > 2) return;
+            if (term.slice(0, 2) !== low.slice(0, 2)) return;
+            const d = levenshtein(low, term);
+            const maxD = low.length >= 9 ? 2 : 1;
+            if (d <= maxD && d < bestDist) {
+                bestDist = d;
+                best = term.charAt(0).toUpperCase() + term.slice(1);
+            }
+        });
+        return best;
+    }
 
     function levenshtein(a, b) {
         const s = String(a || '').toLowerCase();
@@ -391,11 +507,25 @@
         return false;
     }
 
+    function isMedicalWikiResult(results) {
+        if (!Array.isArray(results) || results.length === 0) return false;
+        const medRe = /\b(drug|medication|medicine|pharmaceutical|brand|tablet|capsule|cream|gel|ointment|syrup|antibiotic|vitamin|probiotic|supplement|treatment|therapy|clinical|médicament|pharmacie|comprimé|gélule|sirop|pommade|crème|traitement|antiseptique|analgésique|antibiotique|probiotique|vitamine)\b/i;
+        return results.some(r => medRe.test(`${r?.title || ''} ${String(r?.snippet || '').replace(/<[^>]+>/g, '')}`));
+    }
+
     async function verifyTermOnInternet(info) {
         const term = info.term;
         const primary = info.primary;
         if (!term || term.length < 3) {
             return { status: 'verified', source: 'short', ts: Date.now() };
+        }
+
+        const lowPri = String(primary || '').toLowerCase();
+        const lowTerm = String(term || '').toLowerCase();
+
+        // 0. Instant check against built-in Cambodia / French / ASEAN / Global Pharmacy Dictionary
+        if (KNOWN_PHARMACY_TERMS.has(lowPri) || KNOWN_PHARMACY_TERMS.has(lowTerm.replace(/\s+/g, ''))) {
+            return { status: 'verified', source: 'PharmacyDict', matched: primary, ts: Date.now() };
         }
 
         // 1. If Latin term, check NIH ClinicalTables RxTerms (Official Pharmacy Drug DB)
@@ -406,92 +536,96 @@
             );
             if (Array.isArray(rxData) && Number(rxData[0]) > 0 && Array.isArray(rxData[1]) && rxData[1].length > 0) {
                 const topMatch = String(rxData[1][0] || '').toLowerCase();
-                if (topMatch.includes(primary.toLowerCase())) {
+                if (topMatch.includes(lowPri)) {
                     return { status: 'verified', source: 'RxNorm', matched: rxData[1][0], ts: Date.now() };
                 }
             }
         }
 
-        // 2. Check Wikipedia Search API (Global Brands, Asian/EU Pharmacy Brands, & "Did you mean" Suggestion)
+        // 2. Check Wikipedia Search API (Existence ONLY — NEVER accept random Wikipedia word guesses like "bicolor"!)
         const wikiHost = info.lang === 'km' ? 'km.wikipedia.org' : 'en.wikipedia.org';
-        const wikiUrl = `https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(term)}&srinfo=suggestion|totalhits&srlimit=3&format=json&origin=*`;
+        const wikiUrl = `https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(term)}&srinfo=totalhits&srlimit=3&format=json&origin=*`;
         const wData = await fetchJsonWithTimeout(wikiUrl, 6000);
 
         if (!wData || !wData.query) {
-            // Network/API failed — do NOT falsely mark as non-existent
             return { status: 'error', source: 'network', ts: Date.now() };
         }
 
         const hits = Number(wData.query.searchinfo?.totalhits) || 0;
-        const wikiSuggestion = String(wData.query.searchinfo?.suggestion || '').trim();
         const results = Array.isArray(wData.query.search) ? wData.query.search : [];
-
-        // If Wikipedia gave a direct spelling suggestion & current spelling doesn't cleanly match top results
-        if (wikiSuggestion && wikiSuggestion.toLowerCase() !== term.toLowerCase() && !termMatchesTitleOrSnippet(term, primary, results)) {
-            return {
-                status: 'typo',
-                source: 'Wikipedia',
-                suggestion: wikiSuggestion,
-                term,
-                primary,
-                ts: Date.now()
-            };
-        }
 
         if (hits > 0 && termMatchesTitleOrSnippet(term, primary, results)) {
             return { status: 'verified', source: 'Wikipedia', matched: results[0]?.title || term, ts: Date.now() };
         }
 
-        // 3. Fallback: if multi-word term missed (e.g. "Posen crem" or "Cemol 500"), test primary word alone + CamelCase split
+        // 3. Fallback: test primary word alone or CamelCase split on EN Wikipedia
         const camelSplit = primary.replace(/([a-z])([A-Z])/g, '$1 $2');
-        const altQuery = (term.toLowerCase() !== primary.toLowerCase())
+        const altQuery = (lowTerm !== lowPri)
             ? primary
             : (camelSplit !== primary ? camelSplit : '');
 
         if (altQuery && altQuery.length >= 4) {
             const wAlt = await fetchJsonWithTimeout(
-                `https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(altQuery)}&srinfo=suggestion|totalhits&srlimit=3&format=json&origin=*`,
+                `https://${wikiHost}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(altQuery)}&srinfo=totalhits&srlimit=3&format=json&origin=*`,
                 5500
             );
             if (wAlt && wAlt.query) {
                 const altHits = Number(wAlt.query.searchinfo?.totalhits) || 0;
-                const altSug = String(wAlt.query.searchinfo?.suggestion || '').trim();
                 const altRes = Array.isArray(wAlt.query.search) ? wAlt.query.search : [];
-
                 if (altHits > 0 && termMatchesTitleOrSnippet(altQuery, altQuery.split(' ')[0], altRes)) {
-                    // Primary brand exists, check if the second word had a typo (e.g. "Posen crem" -> suggestion)
-                    if (wikiSuggestion && wikiSuggestion.toLowerCase() !== term.toLowerCase()) {
-                        return { status: 'typo', source: 'Wikipedia', suggestion: wikiSuggestion, term, primary, ts: Date.now() };
-                    }
                     return { status: 'verified', source: 'Wikipedia', matched: altRes[0]?.title || altQuery, ts: Date.now() };
-                }
-                if (altSug && altSug.toLowerCase() !== altQuery.toLowerCase()) {
-                    return { status: 'typo', source: 'Wikipedia', suggestion: altSug, term, primary, ts: Date.now() };
                 }
             }
         }
 
-        // 4. Fallback for Latin pharmaceutical terms: RxNav Spelling Suggestions API
+        // 4. Check French Wikipedia (fr.wikipedia.org) — covers French pharmacy brands sold in Cambodia!
         if (info.lang === 'en' && primary.length >= 4) {
+            const frData = await fetchJsonWithTimeout(
+                `https://fr.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(primary)}&srinfo=totalhits&srlimit=3&format=json&origin=*`,
+                5000
+            );
+            if (frData && frData.query) {
+                const frHits = Number(frData.query.searchinfo?.totalhits) || 0;
+                const frRes = Array.isArray(frData.query.search) ? frData.query.search : [];
+                if (frHits > 0 && termMatchesTitleOrSnippet(primary, primary, frRes) && isMedicalWikiResult(frRes)) {
+                    return { status: 'verified', source: 'FR-Wiki', matched: frRes[0]?.title || primary, ts: Date.now() };
+                }
+            }
+        }
+
+        // 5. Check tight typo suggestion from Known Pharmacy Dictionary first (high accuracy!)
+        if (info.lang === 'en' && primary.length >= 5) {
+            const dictSug = findKnownPharmacyTypo(primary);
+            if (dictSug && isSafeDrugSuggestion(primary, dictSug, 'PharmacyDict')) {
+                return { status: 'typo', source: 'PharmacyDict', suggestion: dictSug, term, primary, ts: Date.now() };
+            }
+        }
+
+        // 6. Fallback: RxNav Spelling Suggestions API (STRICTLY filtered — no industrial chemicals or distant guesses!)
+        if (info.lang === 'en' && primary.length >= 5) {
             const rxSugData = await fetchJsonWithTimeout(
                 `https://rxnav.nlm.nih.gov/REST/spellingsuggestions.json?name=${encodeURIComponent(primary)}`,
                 5000
             );
             const sugs = rxSugData?.suggestionGroup?.suggestionList?.suggestion;
             if (Array.isArray(sugs) && sugs.length > 0) {
-                const topSug = String(sugs[0]).trim();
-                if (topSug.toLowerCase() === primary.toLowerCase()) {
-                    return { status: 'verified', source: 'RxNav', matched: topSug, ts: Date.now() };
+                for (let i = 0; i < Math.min(3, sugs.length); i++) {
+                    const cand = String(sugs[i]).trim();
+                    if (cand.toLowerCase() === lowPri) {
+                        return { status: 'verified', source: 'RxNav', matched: cand, ts: Date.now() };
+                    }
+                    if (isSafeDrugSuggestion(primary, cand, 'RxNav')) {
+                        return { status: 'typo', source: 'RxNav', suggestion: cand, term, primary, ts: Date.now() };
+                    }
                 }
-                return { status: 'typo', source: 'RxNav', suggestion: topSug, term, primary, ts: Date.now() };
             }
         }
 
-        // Not found anywhere on RxNorm / Wikipedia
+        // Not found in RxNorm / PharmacyDict / EN-FR Wikipedia — flag cleanly WITHOUT bogus auto-fix guesses!
         return {
             status: 'not_found',
             source: 'Internet',
-            suggestion: wikiSuggestion || '',
+            suggestion: '',
             term,
             primary,
             ts: Date.now()
@@ -660,39 +794,50 @@
                 });
             }
 
-            // 6. Online Internet Name / Typo Check (Cached Internet Results + Local Store Typo Check)
+            // 6. Online Internet Name / Typo Check (Known Pharmacy Dict + Cached Internet Results + Local Store Typo Check)
             if (rules.web_spell) {
                 const info = extractSearchInfo(p.name);
-                const cached = info.key ? webCache[info.key] : null;
-                const cacheFresh = cached && (Date.now() - (cached.ts || 0) < WEB_CACHE_TTL_MS);
-                const localSug = (info.lang === 'en' && info.primary) ? localTypoMap.get(info.primary.toLowerCase()) : '';
+                const lowPri = String(info.primary || '').toLowerCase();
+                const lowTermCompact = String(info.term || '').toLowerCase().replace(/\s+/g, '');
+                const isKnownBrand = Boolean(lowPri && (KNOWN_PHARMACY_TERMS.has(lowPri) || KNOWN_PHARMACY_TERMS.has(lowTermCompact)));
 
-                if (cacheFresh && (cached.status === 'typo' || cached.status === 'not_found')) {
-                    const isTypo = cached.status === 'typo' && cached.suggestion;
-                    const sugWord = cached.suggestion || localSug || '';
-                    pushOrIgnore('web_spell', p, {
-                        severity: isTypo ? 'medium' : 'critical',
-                        label: isTypo ? '🌐 អាចសរសេរខុសអក្សរ' : '🌐 គ្មានឈ្មោះលើ Internet',
-                        detail: isTypo
-                            ? `ពាក្យស្កេន៖ "${info.term}" • ស្នើកែជា៖ "${sugWord}" (ប្រភព៖ ${cached.source || 'Internet'})`
-                            : `ពាក្យស្កេន៖ "${info.term}" — រកមិនឃើញក្នុងបញ្ជីឱសថ ឬលើ Internet ទេ`,
-                        hint: 'បើឈ្មោះនេះត្រឹមត្រូវតាមប្រអប់ថ្នាំជាក់ស្តែង សូមចុច «✅ ទទួលថាត្រូវ» (ប្រព័ន្ធនឹងតាមអ្នក លែងចាប់ទៀត)',
-                        suggestion: sugWord,
-                        searchTerm: info.term,
-                        primaryTerm: info.primary,
-                        estImpact: 0
-                    });
-                } else if (!cacheFresh && localSug) {
-                    pushOrIgnore('web_spell', p, {
-                        severity: 'medium',
-                        label: '🔤 សង្ស័យខុសអក្សរ (ក្នុងស្តុក)',
-                        detail: `ពាក្យ "${info.primary}" ស្រដៀងនឹង "${localSug}" ដែលមានច្រើនក្នុងស្តុក`,
-                        hint: 'អាចចុច «✨ កែឈ្មោះ» ឬចុច «✅ ទទួលថាត្រូវ» បើឈ្មោះនេះពិតជាត្រឹមត្រូវ',
-                        suggestion: localSug,
-                        searchTerm: info.term,
-                        primaryTerm: info.primary,
-                        estImpact: 0
-                    });
+                if (!isKnownBrand) {
+                    const cached = info.key ? webCache[info.key] : null;
+                    const cacheFresh = cached && (Date.now() - (cached.ts || 0) < WEB_CACHE_TTL_MS);
+                    const localSug = (info.lang === 'en' && info.primary) ? localTypoMap.get(lowPri) : '';
+                    const dictSug = (info.lang === 'en' && info.primary) ? findKnownPharmacyTypo(info.primary) : '';
+
+                    if (cacheFresh && (cached.status === 'typo' || cached.status === 'not_found')) {
+                        const rawCachedSug = (cached.suggestion && isSafeDrugSuggestion(info.primary, cached.suggestion, cached.source)) ? cached.suggestion : '';
+                        const sugWord = rawCachedSug || dictSug || localSug || '';
+                        const isTypo = Boolean(sugWord);
+                        pushOrIgnore('web_spell', p, {
+                            severity: isTypo ? 'medium' : 'critical',
+                            label: isTypo ? '🌐 អាចសរសេរខុសអក្សរ' : '🌐 គ្មានក្នុងបញ្ជីឱសថអន្តរជាតិ',
+                            detail: isTypo
+                                ? `ពាក្យស្កេន៖ "${info.term}" • ស្នើកែជា៖ "${sugWord}" (ប្រភព៖ ${rawCachedSug ? (cached.source || 'RxNav') : (dictSug ? 'បញ្ជីឱសថ' : 'ក្នុងស្តុក')})`
+                                : `ពាក្យស្កេន៖ "${info.term}" — មិនឃើញក្នុងបញ្ជីឱសថអន្តរជាតិ (អាចជាម៉ាកថ្មី/ម៉ាកក្នុងតំបន់ ឬខុសអក្សរ)`,
+                            hint: 'ចុច «🔎 Google (ថ្នាំ)» ដើម្បីផ្ទៀងរូបប្រអប់ថ្នាំ — បើឈ្មោះត្រឹមត្រូវ សូមចុច «✅ ទទួលថាត្រូវ» (ប្រព័ន្ធនឹងតាមអ្នក លែងចាប់ទៀត)',
+                            suggestion: sugWord,
+                            searchTerm: info.term,
+                            primaryTerm: info.primary,
+                            searchLang: info.lang,
+                            estImpact: 0
+                        });
+                    } else if (!cacheFresh && (dictSug || localSug)) {
+                        const sugWord = dictSug || localSug;
+                        pushOrIgnore('web_spell', p, {
+                            severity: 'medium',
+                            label: dictSug ? '💊 សង្ស័យខុសអក្សរឈ្មោះថ្នាំ' : '🔤 សង្ស័យខុសអក្សរ (ក្នុងស្តុក)',
+                            detail: `ពាក្យ "${info.primary}" ស្រដៀងនឹង "${sugWord}"`,
+                            hint: 'អាចចុច «✨ កែឈ្មោះ», «🔎 Google (ថ្នាំ)» ឬ «✅ ទទួលថាត្រូវ» បើឈ្មោះនេះពិតជាត្រឹមត្រូវ',
+                            suggestion: sugWord,
+                            searchTerm: info.term,
+                            primaryTerm: info.primary,
+                            searchLang: info.lang,
+                            estImpact: 0
+                        });
+                    }
                 }
             }
         });
@@ -876,6 +1021,8 @@
             if (isIgnoredIssue(cfg, p.id, 'web_spell', fp)) return; // Respect user's accepted items!
             const info = extractSearchInfo(p.name);
             if (!info.key || info.term.length < 3) return;
+            const lowP = String(info.primary || '').toLowerCase();
+            if (KNOWN_PHARMACY_TERMS.has(lowP) || KNOWN_PHARMACY_TERMS.has(String(info.term || '').toLowerCase().replace(/\s+/g, ''))) return;
             const cached = webCache[info.key];
             if (!forceRefresh && cached && cached.status !== 'error' && (Date.now() - (cached.ts || 0) < WEB_CACHE_TTL_MS)) {
                 return;
@@ -1315,7 +1462,7 @@
                     <div style="font-size:12px; font-weight:800; color:#38bdf8;">
                         ${webScanRunning
                             ? `🌐 កំពុងស្កេនផ្ទៀងផ្ទាត់ឈ្មោះលើ Internet... ${webScanProgress.done} / ${webScanProgress.total} (${pct}%) — "${esc(webScanProgress.currentTerm)}"`
-                            : `🌐 ពិនិត្យឈ្មោះថ្នាំ &amp; អក្សរខុសលើ Internet (RxNorm + Wikipedia) • មានក្នុង Cache ${cachedCount} ពាក្យ`
+                            : `🌐 ពិនិត្យឈ្មោះថ្នាំលើ Internet (បញ្ជីឱសថអាស៊ាន/បារាំង + RxNorm + EN/FR Wiki) • មានក្នុង Cache ${cachedCount} ពាក្យ`
                         }
                     </div>
                     <div style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -1387,7 +1534,8 @@
                     lastDupKey = '';
                 }
 
-                const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(it.searchTerm || p.name || '')}`;
+                const googleSuffix = it.searchLang === 'km' ? ' ឱសថ' : ' medicine';
+                const googleUrl = `https://www.google.com/search?q=${encodeURIComponent(((it.searchTerm || p.name || '').trim()) + googleSuffix)}`;
                 const acceptBtnHtml = isWebSpell
                     ? `<button type="button" class="btn btn-success" style="padding:5px 9px; font-size:11.5px;" onclick="window.ignorePhAuditItem('${escJs(p.id)}','${escJs(it.rule)}','${escJs(it.fp)}','${escJs(p.name)}',true)" title="ទទួលស្គាល់ថាឈ្មោះនេះត្រឹមត្រូវ (ស្កេនលើកក្រោយលែងចាប់ទៀត)">✅ ទទួលថាត្រូវ</button>`
                     : `<button type="button" class="btn btn-outline" style="padding:5px 9px; font-size:11.5px; color:var(--text-muted);" onclick="window.ignorePhAuditItem('${escJs(p.id)}','${escJs(it.rule)}','${escJs(it.fp)}','${escJs(p.name)}',false)" title="មិនបាច់ខ្វល់ — រក្សាទុកតម្លៃនេះ">🙈 ទុកបែបនេះ</button>`;
@@ -1399,7 +1547,7 @@
                         : '');
 
                 const googleBtnHtml = (isWebSpell && !isIgnoredView)
-                    ? `<a href="${googleUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="padding:5px 8px; font-size:11.5px; text-decoration:none; border-color:#38bdf8; color:#38bdf8;" title="បើកឆែកមើលឈ្មោះនេះលើ Google">🔎 Google</a>`
+                    ? `<a href="${googleUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline" style="padding:5px 8px; font-size:11.5px; text-decoration:none; border-color:#38bdf8; color:#38bdf8;" title="បើកឆែកមើលប្រអប់ថ្នាំនេះលើ Google (បន្ថែមពាក្យ medicine អូតូ)">🔎 Google (ថ្នាំ)</a>`
                     : '';
 
                 return `${groupHdrHtml}
