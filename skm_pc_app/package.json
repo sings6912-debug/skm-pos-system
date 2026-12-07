@@ -1,7 +1,7 @@
 {
   "name": "skm-pos-desktop",
   "version": "31.0.0",
-  "description": "SKM INTEGRATE POS & ERP \u2014 Standalone PC Desktop App (Windows/Mac) with Silent Printing",
+  "description": "SKM INTEGRATE POS & ERP — Standalone PC Desktop App (Windows/Mac) with Silent Printing",
   "main": "main.js",
   "author": "SKM INTEGRATE",
   "scripts": {
@@ -22,6 +22,7 @@
     "files": [
       "main.js",
       "preload.js",
+      "support_directory.html",
       "package.json"
     ],
     "extraResources": [
