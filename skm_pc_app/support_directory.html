@@ -30,7 +30,7 @@
     }
 
     .container {
-      max-width: 1060px;
+      max-width: 1080px;
       margin: 0 auto;
       padding: 20px 16px 60px;
     }
@@ -139,7 +139,7 @@
 
     .grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
       gap: 12px;
     }
 
@@ -166,10 +166,22 @@
       font-weight: 700;
     }
 
+    .pc-tag {
+      display: inline-block;
+      margin-top: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #c4b5fd;
+      background: rgba(139, 92, 246, 0.16);
+      border: 1px solid rgba(139, 92, 246, 0.35);
+      padding: 2px 8px;
+      border-radius: 8px;
+    }
+
     .shop-meta {
       font-size: 12px;
       color: var(--muted);
-      margin-top: 2px;
+      margin-top: 4px;
     }
 
     .badge {
@@ -240,7 +252,6 @@
 
     .btn-sm { padding: 6px 9px; font-size: 12px; border-radius: 8px; }
 
-    /* Modal / PIN Overlay */
     .overlay {
       position: fixed;
       inset: 0;
@@ -257,7 +268,7 @@
 
     .modal {
       width: 100%;
-      max-width: 440px;
+      max-width: 450px;
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 18px;
@@ -311,17 +322,18 @@
         <p id="envHint">រក្សាទុកក្នុងឧបករណ៍ — ការពារ Password ដោយ PIN (ណែនាំប្រើលើ skm_pc_app)</p>
       </div>
       <div class="actions-row">
-        <button class="btn btn-primary" onclick="openShopModal()">+ បន្ថែមហាង</button>
+        <button class="btn btn-primary" onclick="openShopModal()">+ បន្ថែមហាង / PC</button>
+        <button class="btn" onclick="openChangePinModal()">🔑 ប្តូរ PIN</button>
         <button class="btn" onclick="exportJson()">Export JSON</button>
         <button class="btn" onclick="document.getElementById('importFile').click()">Import JSON</button>
         <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJson(event)" />
-        <button class="btn" id="lockBtn" onclick="toggleLock()">🔓 ចាក់សោ PIN</button>
+        <button class="btn" id="lockBtn" onclick="toggleLock()">🔓 ដោះសោ PIN</button>
       </div>
     </div>
 
     <div class="toolbar">
-      <input type="text" id="searchInput" class="input" placeholder="ស្វែងរកឈ្មោះហាង, សាខា, AnyDesk ID, ឬកំណត់ចំណាំ..." oninput="renderShops()" />
-      <select id="statusFilter" class="input" style="max-width: 210px;" onchange="renderShops()">
+      <input type="text" id="searchInput" class="input" placeholder="ស្វែងរកឈ្មោះហាង, ទីតាំង PC (Counter / Office), AnyDesk ID, ឬកំណត់ចំណាំ..." oninput="renderShops()" />
+      <select id="statusFilter" class="input" style="max-width: 220px;" onchange="renderShops()">
         <option value="all">ស្ថានភាពទាំងអស់</option>
         <option value="auto">Auto Ready (Unattended)</option>
         <option value="manual">Need Accept</option>
@@ -331,11 +343,11 @@
     <div id="shopsGrid" class="grid"></div>
   </div>
 
-  <!-- PIN Modal -->
+  <!-- PIN Verify Modal -->
   <div id="pinOverlay" class="overlay">
     <div class="modal">
       <h2 id="pinTitle">បញ្ចូល PIN ដើម្បីដោះសោ Password</h2>
-      <p id="pinDesc">PIN លំនាំដើមគឺ <b>1234</b> (អ្នកអាចប្តូរបានបន្ទាប់ពីដោះសោ)</p>
+      <p id="pinDesc">PIN លំនាំដើមគឺ <b>1234</b> (អ្នកអាចចុច «🔑 ប្តូរ PIN» ដើម្បីដូរបាន)</p>
       <div class="field">
         <label for="pinInput">លេខ PIN</label>
         <input type="password" id="pinInput" class="input" maxlength="12" placeholder="បញ្ចូល PIN..." onkeydown="if(event.key==='Enter') submitPin()" />
@@ -347,15 +359,39 @@
     </div>
   </div>
 
-  <!-- Add/Edit Shop Modal -->
+  <!-- Change PIN Modal -->
+  <div id="changePinOverlay" class="overlay">
+    <div class="modal">
+      <h2>🔑 ប្តូរលេខ PIN ការពារ</h2>
+      <p>កំណត់លេខ PIN ថ្មីសម្រាប់មើល Password និងគ្រប់គ្រងបញ្ជីហាង</p>
+      <div class="field">
+        <label for="oldPinInput">PIN បច្ចុប្បន្ន</label>
+        <input type="password" id="oldPinInput" class="input" maxlength="12" placeholder="PIN ចាស់..." />
+      </div>
+      <div class="field">
+        <label for="newPinInput">PIN ថ្មី (យ៉ាងតិច ៤ ខ្ទង់)</label>
+        <input type="password" id="newPinInput" class="input" maxlength="12" placeholder="PIN ថ្មី..." onkeydown="if(event.key==='Enter') saveNewPin()" />
+      </div>
+      <div class="modal-actions">
+        <button class="btn" onclick="closeChangePinModal()">បោះបង់</button>
+        <button class="btn btn-primary" onclick="saveNewPin()">រក្សាទុក PIN ថ្មី</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add/Edit Shop & PC Modal -->
   <div id="shopOverlay" class="overlay">
     <div class="modal">
-      <h2 id="shopModalTitle">បន្ថែមហាងថ្មី</h2>
-      <p>បញ្ចូលព័ត៌មាន AnyDesk របស់ម៉ាស៊ីន POS ហាងអតិថិជន</p>
+      <h2 id="shopModalTitle">បន្ថែមហាង / ម៉ាស៊ីន PC ថ្មី</h2>
+      <p>បញ្ចូលព័ត៌មាន AnyDesk សម្រាប់ហាង ឬ PC នីមួយៗ (ងាយបែងចែកបើមាន PC ច្រើន)</p>
       <input type="hidden" id="editShopId" />
       <div class="field">
-        <label for="shopName">ឈ្មោះហាង *</label>
+        <label for="shopName">ឈ្មោះហាង / សាខា *</label>
         <input type="text" id="shopName" class="input" placeholder="ឧទាហរណ៍៖ SKM Café សាខាទួលគោក" />
+      </div>
+      <div class="field">
+        <label for="pcLabel">ឈ្មោះម៉ាស៊ីន / ទីតាំង PC</label>
+        <input type="text" id="pcLabel" class="input" placeholder="ឧទាហរណ៍៖ Counter 1 (តុគិតលុយ), Office, Kitchen" />
       </div>
       <div class="field">
         <label for="anydeskId">AnyDesk ID (Address) *</label>
@@ -405,8 +441,9 @@
         {
           id: 'shop-1',
           name: 'ហាងគំរូ — SKM Café & Food',
+          pcLabel: 'Counter 1 (តុគិតលុយ)',
           anydeskId: '1848742691',
-          password: '••••••••',
+          password: '',
           mode: 'auto',
           note: 'ម៉ាស៊ីន POS វិនដូ ១១ + ព្រីនធ័រ 80mm'
         }
@@ -424,7 +461,7 @@
       el.textContent = msg;
       el.classList.add('show');
       clearTimeout(showToast._t);
-      showToast._t = setTimeout(() => el.classList.remove('show'), 2400);
+      showToast._t = setTimeout(() => el.classList.remove('show'), 2500);
     }
 
     function isMobileDevice() {
@@ -454,6 +491,7 @@
         document.getElementById('lockBtn').textContent = '🔒 ចាក់សោវិញ';
         const act = pendingAction;
         closePinModal();
+        renderShops();
         showToast('ដោះសោ PIN ជោគជ័យ');
         if (typeof act === 'function') act();
       } else {
@@ -470,6 +508,36 @@
         renderShops();
         showToast('បានចាក់សោ Password វិញ');
       }
+    }
+
+    function openChangePinModal() {
+      document.getElementById('oldPinInput').value = '';
+      document.getElementById('newPinInput').value = '';
+      document.getElementById('changePinOverlay').classList.add('show');
+      setTimeout(() => document.getElementById('oldPinInput').focus(), 50);
+    }
+
+    function closeChangePinModal() {
+      document.getElementById('changePinOverlay').classList.remove('show');
+    }
+
+    function saveNewPin() {
+      const oldPin = document.getElementById('oldPinInput').value.trim();
+      const newPin = document.getElementById('newPinInput').value.trim();
+      if (oldPin !== getSavedPin()) {
+        showToast('PIN បច្ចុប្បន្នមិនត្រឹមត្រូវទេ');
+        return;
+      }
+      if (newPin.length < 4) {
+        showToast('សូមដាក់ PIN ថ្មីយ៉ាងតិច ៤ ខ្ទង់');
+        return;
+      }
+      localStorage.setItem(PIN_KEY, newPin);
+      isUnlocked = true;
+      document.getElementById('lockBtn').textContent = '🔒 ចាក់សោវិញ';
+      closeChangePinModal();
+      renderShops();
+      showToast('បានប្តូរ PIN ថ្មីរួចរាល់');
     }
 
     function cleanId(id) {
@@ -494,25 +562,30 @@
       showToast(`បាន Copy ${label}: ${val}`);
     }
 
-    function triggerAnyDesk(rawId, pass) {
+    async function triggerAnyDesk(rawId, pass) {
       const id = cleanId(rawId);
       if (!id) return;
-      copyText(id, 'AnyDesk ID');
+      await copyText(id, 'AnyDesk ID');
 
       if (isMobileDevice()) {
         showToast('លើ Phone៖ បាន Copy ID — សូមបើក App AnyDesk ដើម្បីភ្ជាប់');
         return;
       }
 
-      // ព្យាយាមបើក AnyDesk តាម protocol anydesk:<id> លើ Desktop/PC
+      if (window.SKMDesktopBridge && typeof window.SKMDesktopBridge.connectAnyDesk === 'function') {
+        const res = await window.SKMDesktopBridge.connectAnyDesk({ id, password: pass || '' });
+        showToast(res?.message || `កំពុងភ្ជាប់ទៅ ${id}...`);
+        return;
+      }
+
       const link = document.createElement('a');
       link.href = `anydesk:${id}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
 
-      if (pass && pass !== '••••••••') {
-        showToast(`កំពុងបើក AnyDesk ទៅ ${id} (Password: ${pass})`);
+      if (pass) {
+        showToast(`បានបើក AnyDesk ទៅ ${id} — Password: ${pass}`);
       }
     }
 
@@ -520,6 +593,7 @@
       const shops = loadShops();
       document.getElementById('editShopId').value = '';
       document.getElementById('shopName').value = '';
+      document.getElementById('pcLabel').value = '';
       document.getElementById('anydeskId').value = '';
       document.getElementById('anydeskPass').value = '';
       document.getElementById('accessMode').value = 'auto';
@@ -528,16 +602,17 @@
       if (editId) {
         const found = shops.find(s => s.id === editId);
         if (found) {
-          document.getElementById('shopModalTitle').textContent = 'កែសម្រួលព័ត៌មានហាង';
+          document.getElementById('shopModalTitle').textContent = 'កែសម្រួលព័ត៌មានហាង / PC';
           document.getElementById('editShopId').value = found.id;
           document.getElementById('shopName').value = found.name;
+          document.getElementById('pcLabel').value = found.pcLabel || '';
           document.getElementById('anydeskId').value = found.anydeskId;
           document.getElementById('anydeskPass').value = found.password || '';
           document.getElementById('accessMode').value = found.mode || 'auto';
           document.getElementById('shopNote').value = found.note || '';
         }
       } else {
-        document.getElementById('shopModalTitle').textContent = 'បន្ថែមហាងថ្មី';
+        document.getElementById('shopModalTitle').textContent = 'បន្ថែមហាង / ម៉ាស៊ីន PC ថ្មី';
       }
       document.getElementById('shopOverlay').classList.add('show');
     }
@@ -548,6 +623,7 @@
 
     function saveShop() {
       const name = document.getElementById('shopName').value.trim();
+      const pcLabel = document.getElementById('pcLabel').value.trim();
       const anydeskId = cleanId(document.getElementById('anydeskId').value);
       const password = document.getElementById('anydeskPass').value.trim();
       const mode = document.getElementById('accessMode').value;
@@ -563,12 +639,13 @@
       if (editId) {
         const idx = shops.findIndex(s => s.id === editId);
         if (idx > -1) {
-          shops[idx] = { ...shops[idx], name, anydeskId, password, mode, note };
+          shops[idx] = { ...shops[idx], name, pcLabel, anydeskId, password, mode, note };
         }
       } else {
         shops.unshift({
           id: 'shop-' + Date.now(),
           name,
+          pcLabel,
           anydeskId,
           password,
           mode,
@@ -579,7 +656,7 @@
       saveShopsToStorage(shops);
       closeShopModal();
       renderShops();
-      showToast('បានរក្សាទុកហាងរួចរាល់');
+      showToast('បានរក្សាទុកហាង / PC រួចរាល់');
     }
 
     function deleteShop(id) {
@@ -587,7 +664,7 @@
         const next = loadShops().filter(s => s.id !== id);
         saveShopsToStorage(next);
         renderShops();
-        showToast('បានលុបហាងចេញពីបញ្ជី');
+        showToast('បានលុបចេញពីបញ្ជី');
       });
     }
 
@@ -614,7 +691,7 @@
           if (!Array.isArray(parsed)) throw new Error('Invalid format');
           saveShopsToStorage(parsed);
           renderShops();
-          showToast(`Import បាន ${parsed.length} ហាង`);
+          showToast(`Import បាន ${parsed.length} ធាតុ`);
         } catch (_) {
           showToast('ឯកសារ JSON មិនត្រឹមត្រូវទេ');
         }
@@ -630,6 +707,7 @@
         const matchStatus = status === 'all' || s.mode === status;
         const matchQ = !q ||
           (s.name || '').toLowerCase().includes(q) ||
+          (s.pcLabel || '').toLowerCase().includes(q) ||
           cleanId(s.anydeskId).toLowerCase().includes(q) ||
           (s.note || '').toLowerCase().includes(q);
         return matchStatus && matchQ;
@@ -637,7 +715,7 @@
 
       const grid = document.getElementById('shopsGrid');
       if (!shops.length) {
-        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:36px;color:#94a3b8;">មិនមានហាងក្នុងបញ្ជីទេ — ចុច «+ បន្ថែមហាង» ដើម្បីបន្ថែម</div>';
+        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:36px;color:#94a3b8;">មិនមានទិន្នន័យក្នុងបញ្ជីទេ — ចុច «+ បន្ថែមហាង / PC» ដើម្បីបន្ថែម</div>';
         return;
       }
 
@@ -649,6 +727,7 @@
             <div class="card-head">
               <div>
                 <h3 class="shop-title">${escapeHtml(s.name)}</h3>
+                ${s.pcLabel ? `<span class="pc-tag">🖥️ ${escapeHtml(s.pcLabel)}</span>` : ''}
                 <div class="shop-meta">ID: ${escapeHtml(cleanId(s.anydeskId))}</div>
               </div>
               <span class="badge ${isAuto ? 'badge-auto' : 'badge-manual'}">
@@ -673,7 +752,7 @@
               <button class="btn btn-sm" onclick="copyText('${escapeJs(cleanId(s.anydeskId))}', 'ID')">📋 Copy ID</button>
               <button class="btn btn-sm" onclick="requirePin(() => copyText('${escapeJs(s.password || '')}', 'Password'))">🔑 Copy Pass</button>
               <button class="btn btn-sm btn-ok span-2" onclick="requirePin(() => triggerAnyDesk('${escapeJs(cleanId(s.anydeskId))}', '${escapeJs(s.password || '')}'))">
-                🚀 ចូល AnyDesk ហាងនេះ
+                🚀 ចូល AnyDesk ម៉ាស៊ីននេះ
               </button>
             </div>
 
@@ -693,7 +772,7 @@
     }
 
     function escapeJs(str) {
-      return String(str || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+      return String(str || '').replace(/\/g, '\\').replace(/'/g, "\'");
     }
 
     if (isMobileDevice()) {

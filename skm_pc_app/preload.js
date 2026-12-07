@@ -8,5 +8,6 @@ contextBridge.exposeInMainWorld('SKMDesktopBridge', {
     printRawIp: (payload) => ipcRenderer.invoke('skm:print-raw-ip', payload),
     openCustomerDisplay: (branch) => ipcRenderer.invoke('skm:open-customer-display', branch),
     openKdsWindow: (branch) => ipcRenderer.invoke('skm:open-kds-window', branch),
+    connectAnyDesk: (payload) => ipcRenderer.invoke('skm:connect-anydesk', payload),
     getAppInfo: () => ipcRenderer.invoke('skm:get-app-info')
 });

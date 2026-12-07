@@ -2,11 +2,12 @@
  * SKM POS Desktop App (Windows / macOS / Linux) — Electron Main Process
  * បង្រួមទាំងប្រព័ន្ធ POS + ម៉ាស៊ីនព្រីនស្វ័យប្រវត្តិ (USB/Windows & LAN IP:9100) + អេក្រង់ទី២ ក្នុង App តែមួយ!
  */
-const { app, BrowserWindow, ipcMain, Menu, screen, dialog, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, screen, dialog, shell, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
+const { spawn } = require('child_process');
 
 const WEB_PORT = 4580;
 const BRIDGE_PORT = 9191;
@@ -72,7 +73,7 @@ function startLocalWebServer() {
         webServer = http.createServer((req, res) => {
             const urlPath = (req.url || '/').split('?')[0];
             let relPath = decodeURIComponent(urlPath === '/' ? '/welcome.html' : urlPath);
-            relPath = path.normalize(relPath).replace(/^(\.\.[/\\])+/, '');
+            relPath = path.normalize(relPath).replace(/^(\.\.[/\])+/, '');
             let fullPath = path.join(webRoot, relPath);
 
             if (!fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
@@ -357,6 +358,10 @@ function buildAppMenu() {
                     accelerator: 'CmdOrCtrl+2',
                     click: () => mainWindow && mainWindow.loadURL(`http://${HOST}:${WEB_PORT}/admin_settings.html?branch=${encodeURIComponent(getBr())}`)
                 },
+                {
+                    label: '🛡️ AnyDesk Support Directory',
+                    click: () => mainWindow && mainWindow.loadURL(`http://${HOST}:${WEB_PORT}/skm_pc_app/support_directory.html`)
+                },
                 { type: 'separator' },
                 {
                     label: '🖥️ បើកអេក្រង់ភ្ញៀវ (Monitor ទី២ / Display)',
@@ -466,7 +471,19 @@ function createMainWindow() {
     });
 }
 
-// 4. IPC Bridge Handlers for Web UI (pos.js & admin_settings.html)
+function findAnyDeskExe() {
+    const candidates = [
+        'C:\\Program Files (x86)\\AnyDesk\\AnyDesk.exe',
+        'C:\\Program Files\\AnyDesk\\AnyDesk.exe',
+        path.join(process.env.LOCALAPPDATA || '', 'AnyDesk', 'AnyDesk.exe')
+    ];
+    for (const p of candidates) {
+        if (p && fs.existsSync(p)) return p;
+    }
+    return 'AnyDesk.exe';
+}
+
+// 4. IPC Bridge Handlers for Web UI (pos.js, admin_settings.html & support_directory.html)
 ipcMain.handle('skm:get-printers', async () => {
     if (!mainWindow) return [];
     try {
@@ -505,6 +522,47 @@ ipcMain.handle('skm:open-kds-window', async (_, branch) => {
 ipcMain.handle('skm:set-branch', async (_, branch) => {
     setSavedBranch(branch);
     return { ok: true, branch: getSavedBranch() };
+});
+
+ipcMain.handle('skm:connect-anydesk', async (_, payload = {}) => {
+    const cleanId = String(payload.id || '').replace(/\s+/g, '');
+    const cleanPass = String(payload.password || '');
+
+    if (!cleanId) {
+        return { ok: false, message: 'មិនមាន AnyDesk ID ត្រឹមត្រូវទេ' };
+    }
+
+    const exePath = findAnyDeskExe();
+
+    try {
+        if (cleanPass) {
+            const child = spawn(exePath, [cleanId, '--with-password'], {
+                detached: true,
+                stdio: ['pipe', 'ignore', 'ignore'],
+                windowsHide: true
+            });
+            child.stdin.write(`${cleanPass}\n`);
+            child.stdin.end();
+            child.unref();
+            return { ok: true, message: `កំពុងភ្ជាប់ Auto ទៅ AnyDesk ID: ${cleanId}` };
+        }
+
+        const child = spawn(exePath, [cleanId], {
+            detached: true,
+            stdio: 'ignore',
+            windowsHide: true
+        });
+        child.unref();
+        return { ok: true, message: `កំពុងបើក AnyDesk ទៅ ID: ${cleanId}` };
+    } catch (err) {
+        if (cleanPass) {
+            try { clipboard.writeText(cleanPass); } catch (_) {}
+        }
+        return {
+            ok: false,
+            message: `បើក AnyDesk CLI មិនបាន (${err.message}) — បាន Copy Password ត្រៀមរួច`
+        };
+    }
 });
 
 ipcMain.handle('skm:get-app-info', async () => ({
