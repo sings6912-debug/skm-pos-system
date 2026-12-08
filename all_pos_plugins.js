@@ -4732,7 +4732,7 @@ window.skmRegisterBundledPlugin('pos', "🏷️ គណនាលក់បញ្�
 window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លាកតម្លៃទំនិញ price_tag.js", function() {
 /* STREAMING_CHUNK:Initializing POS Price Tag Generator Pro V9 (Anti-Auto-Rotate + X/Y Offset + Scannable Code128)... */
 (function() {
-    console.log("🏷️ POS Price Tag Generator Pro V9 (Anti-Auto-Rotate + X/Y Offset + Code128) Initialized!");
+    console.log("🏷️ POS Price Tag Generator Pro V9.1 (Anti-Auto-Rotate + X/Y Offset + Toggle Name/Price/Header + Code128) Initialized!");
 
     let printList = []; // ផ្ទុកទិន្នន័យទំនិញដែលត្រូវព្រីន
     const PREFS_KEY = 'skm_pricetag_prefs_v9';
@@ -4810,6 +4810,9 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
                 offsetX: document.getElementById('skmTagOffsetX')?.value || '0',
                 offsetY: document.getElementById('skmTagOffsetY')?.value || '0',
                 pageMode: document.getElementById('skmTagPageMode')?.value || 'auto',
+                showHeader: document.getElementById('skmTagShowHeaderChk')?.checked !== false,
+                showName: document.getElementById('skmTagShowNameChk')?.checked !== false,
+                showPrice: document.getElementById('skmTagShowPriceChk')?.checked !== false,
                 showBarcode: document.getElementById('skmTagShowBarcodeChk')?.checked !== false,
                 showBorder: document.getElementById('skmTagShowBorderChk')?.checked !== false,
                 header: document.getElementById('skmTagHeaderInput')?.value || ''
@@ -4827,6 +4830,9 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         const offsetX = Math.max(-25, Math.min(25, parseFloat(document.getElementById('skmTagOffsetX')?.value) || 0));
         const offsetY = Math.max(-25, Math.min(25, parseFloat(document.getElementById('skmTagOffsetY')?.value) || 0));
         const pageMode = document.getElementById('skmTagPageMode')?.value || 'auto';
+        const showHeader = document.getElementById('skmTagShowHeaderChk') ? document.getElementById('skmTagShowHeaderChk').checked : true;
+        const showName = document.getElementById('skmTagShowNameChk') ? document.getElementById('skmTagShowNameChk').checked : true;
+        const showPrice = document.getElementById('skmTagShowPriceChk') ? document.getElementById('skmTagShowPriceChk').checked : true;
         const showBarcode = document.getElementById('skmTagShowBarcodeChk') ? document.getElementById('skmTagShowBarcodeChk').checked : true;
         const showBorder = document.getElementById('skmTagShowBorderChk') ? document.getElementById('skmTagShowBorderChk').checked : true;
 
@@ -4864,10 +4870,14 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         const fp = (isTallCard ? 14.5 * s * bcFactor : 15.2 * s * bcFactor).toFixed(1) + 'px';
         const fc = (isTallCard ? 6.5 * s : 7.0 * s).toFixed(1) + 'px';
         const pad = Math.max(0.4, Number(((showBarcode ? 0.9 : 1.3) * s).toFixed(1))) + 'mm';
-        const bcMmNum = Math.max(3.6, Math.min(12.0, Number((cardH * (isTallCard ? 0.24 : 0.29)).toFixed(1))));
+        const visibleRows = (showHeader ? 1 : 0) + (showName ? 1 : 0) + (showPrice ? 1 : 0);
+        const bcRatio = isTallCard
+            ? (visibleRows === 0 ? 0.42 : visibleRows === 1 ? 0.34 : visibleRows === 2 ? 0.28 : 0.24)
+            : (visibleRows === 0 ? 0.48 : visibleRows === 1 ? 0.40 : visibleRows === 2 ? 0.34 : 0.29);
+        const bcMmNum = Math.max(3.6, Math.min(18.0, Number((cardH * bcRatio).toFixed(1))));
         const bcH = bcMmNum + 'mm';
 
-        return { sizeVal, pageW, pageH, safePageW, safePageH, cardW, cardH, rotateDeg, marginMm, offsetX, offsetY, pageMode, showBarcode, showBorder, isTallCard, fh, fn, fp, fc, pad, bcMmNum, bcH };
+        return { sizeVal, pageW, pageH, safePageW, safePageH, cardW, cardH, rotateDeg, marginMm, offsetX, offsetY, pageMode, showHeader, showName, showPrice, showBarcode, showBorder, isTallCard, fh, fn, fp, fc, pad, bcMmNum, bcH };
     }
 
     function escTag(s) {
@@ -4912,6 +4922,9 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         const savedOffX = prefs.offsetX !== undefined ? prefs.offsetX : '0';
         const savedOffY = prefs.offsetY !== undefined ? prefs.offsetY : '0';
         const savedPageMode = prefs.pageMode || 'auto';
+        const savedShowHeader = prefs.showHeader !== false;
+        const savedShowName = prefs.showName !== false;
+        const savedShowPrice = prefs.showPrice !== false;
         const savedShowBc = prefs.showBarcode !== false;
         const savedShowBorder = prefs.showBorder !== false;
         const savedCustomW = prefs.customW || '50';
@@ -4934,8 +4947,8 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
                     <div style="display:flex; align-items:center; gap:12px;">
                         <div style="width: 40px; height: 40px; background: rgba(245, 158, 11, 0.14); border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 20px;">🏷️</div>
                         <div>
-                            <h3 style="color:var(--text-main, var(--text-dark, #1e293b)); margin:0; font-size:16px; font-weight:900;">ព្រីនស្លាកតម្លៃ & បារកូដ (Ultimate Batch V9)</h3>
-                            <div style="font-size:11px; color:var(--text-muted, #64748b); font-weight:700;">មិនឱ្យ Chrome បង្វិលអូតូ • សារ៉េ X/Y mm • បារកូដ Code 128</div>
+                            <h3 style="color:var(--text-main, var(--text-dark, #1e293b)); margin:0; font-size:16px; font-weight:900;">ព្រីនស្លាកតម្លៃ & បារកូដ (Ultimate Batch V9.1)</h3>
+                            <div style="font-size:11px; color:var(--text-muted, #64748b); font-weight:700;">មិនឱ្យ Chrome បង្វិលអូតូ • លាក់/បង្ហាញឈ្មោះ & តម្លៃ • បារកូដ Code 128</div>
                         </div>
                     </div>
                     <div onclick="document.getElementById('skmPriceTagModal').classList.remove('skm-show'); setTimeout(() => document.getElementById('skmPriceTagModal').style.display='none', 300);" style="color: var(--text-muted, #9ca3af); font-size: 16px; cursor: pointer; width: 32px; height: 32px; border-radius: 50%; background: var(--store-bg, #f1f5f9); display: flex; align-items: center; justify-content: center; font-weight: bold;">✕</div>
@@ -5007,12 +5020,24 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
                                 </select>
                                 <button type="button" onclick="window.quickRotatePriceTag()" title="ចុចបង្វិល 90 ដឺក្រេភ្លាមៗ" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:none; border-radius:8px; padding:0 12px; font-weight:800; cursor:pointer; font-family:'Battambang'; font-size:12px; white-space:nowrap;">🔄 +90°</button>
                             </div>
-                            <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:2px;">
-                                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; font-weight:800; user-select:none;">
+                            <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:2px;">
+                                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:12px; font-weight:800; user-select:none;">
+                                    <input type="checkbox" id="skmTagShowHeaderChk" ${savedShowHeader ? 'checked' : ''} onchange="window.updateTagLivePreview()" style="width:15px; height:15px; accent-color:#f59e0b; cursor:pointer;">
+                                    <span>🏪 ឈ្មោះហាង</span>
+                                </label>
+                                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:12px; font-weight:800; user-select:none;">
+                                    <input type="checkbox" id="skmTagShowNameChk" ${savedShowName ? 'checked' : ''} onchange="window.updateTagLivePreview()" style="width:15px; height:15px; accent-color:#8b5cf6; cursor:pointer;">
+                                    <span>📝 ឈ្មោះទំនិញ</span>
+                                </label>
+                                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:12px; font-weight:800; user-select:none;">
+                                    <input type="checkbox" id="skmTagShowPriceChk" ${savedShowPrice ? 'checked' : ''} onchange="window.updateTagLivePreview()" style="width:15px; height:15px; accent-color:#ec4899; cursor:pointer;">
+                                    <span>💲 តម្លៃ</span>
+                                </label>
+                                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:12px; font-weight:800; user-select:none;">
                                     <input type="checkbox" id="skmTagShowBarcodeChk" ${savedShowBc ? 'checked' : ''} onchange="window.updateTagLivePreview()" style="width:15px; height:15px; accent-color:#10b981; cursor:pointer;">
                                     <span>📊 បារកូដ Code 128</span>
                                 </label>
-                                <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:12px; font-weight:800; user-select:none;">
+                                <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:12px; font-weight:800; user-select:none;">
                                     <input type="checkbox" id="skmTagShowBorderChk" ${savedShowBorder ? 'checked' : ''} onchange="window.updateTagLivePreview()" style="width:15px; height:15px; accent-color:#0ea5e9; cursor:pointer;">
                                     <span>🔲 ស៊ុមបួនជ្រុង</span>
                                 </label>
@@ -5126,6 +5151,15 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
             ? `font-size:${fN}px; font-weight:800; color:#000; line-height:1.12; overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; word-break:break-word;`
             : `font-size:${fN}px; font-weight:800; color:#000; line-height:1.12; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;`;
 
+        const headerBlock = cfg.showHeader
+            ? `<div style="font-size:${fH}px; font-weight:900; color:#000; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escTag(header)}</div>`
+            : '';
+        const nameBlock = cfg.showName
+            ? `<div style="${nameStyle}">${escTag(sample.name)}</div>`
+            : '';
+        const priceBlock = cfg.showPrice
+            ? `<div style="font-size:${fP}px; font-weight:900; color:#000; line-height:1.0;">$${escTag(sample.price)}</div>`
+            : '';
         const bcBlock = cfg.showBarcode
             ? `<div style="width:100%; margin:1px auto 0; line-height:0;">${renderTagBarcodeSvg(sample.code, bcPreviewPx + 'px')}</div>`
             : '';
@@ -5135,9 +5169,9 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         stage.innerHTML = `
             <div style="width:${boxW}px; height:${boxH}px; background:#ffffff; border:1px solid #94a3b8; border-radius:4px; box-shadow:0 3px 10px rgba(0,0,0,0.18); display:flex; align-items:center; justify-content:center; overflow:hidden; position:relative;">
                 <div style="width:${cW}px; height:${cH}px; flex-shrink:0; transform:translate(${shiftX}px, ${shiftY}px) rotate(${cfg.rotateDeg}deg); transform-origin:center center; border:${borderCss}; border-radius:2px; padding:2px 3px; box-sizing:border-box; display:flex; flex-direction:column; justify-content:space-evenly; text-align:center; background:#fff; color:#000; overflow:hidden;">
-                    <div style="font-size:${fH}px; font-weight:900; color:#000; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escTag(header)}</div>
-                    <div style="${nameStyle}">${escTag(sample.name)}</div>
-                    <div style="font-size:${fP}px; font-weight:900; color:#000; line-height:1.0;">$${escTag(sample.price)}</div>
+                    ${headerBlock}
+                    ${nameBlock}
+                    ${priceBlock}
                     ${bcBlock}
                     <div style="font-size:${fC}px; font-family:monospace; font-weight:700; color:#000; line-height:1.05; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escTag(sample.code)}</div>
                 </div>
@@ -5332,8 +5366,18 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
 
         const borderRule = cfg.showBorder ? '1px solid #000000' : 'none';
 
+        const headerHtml = cfg.showHeader
+            ? `<div style="font-size: ${cfg.fh}; font-weight: 900; color: #000000; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escTag(header)}</div>`
+            : '';
+
         let tagsHtml = '';
         printList.forEach(item => {
+            const nameHtml = cfg.showName
+                ? `<div style="${nameCss}">${escTag(item.name)}</div>`
+                : '';
+            const priceHtml = cfg.showPrice
+                ? `<div style="font-size: ${cfg.fp}; font-weight: 900; color: #000000; line-height: 1.02;">$${escTag(item.price)}</div>`
+                : '';
             const barcodeHtml = cfg.showBarcode
                 ? `<div class="tag-barcode">${renderTagBarcodeSvg(item.code, cfg.bcH)}</div>`
                 : '';
@@ -5342,9 +5386,9 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
                 tagsHtml += `
                     <div class="tag-page">
                         <div class="tag-card">
-                            <div style="font-size: ${cfg.fh}; font-weight: 900; color: #000000; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escTag(header)}</div>
-                            <div style="${nameCss}">${escTag(item.name)}</div>
-                            <div style="font-size: ${cfg.fp}; font-weight: 900; color: #000000; line-height: 1.02;">$${escTag(item.price)}</div>
+                            ${headerHtml}
+                            ${nameHtml}
+                            ${priceHtml}
                             ${barcodeHtml}
                             <div style="font-size: ${cfg.fc}; font-family: monospace; color: #000000; font-weight: 700; line-height: 1.08; letter-spacing: 0.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${codeLabel}</div>
                         </div>
