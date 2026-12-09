@@ -1327,8 +1327,24 @@
                 <div id="pVariantsBundleSection" style="display: none; margin-top: 14px; margin-bottom: 14px; padding: 14px; border-radius: 12px; border: 1px dashed #ec4899; background: rgba(236, 72, 153, 0.06);">
                     <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
                         <strong style="color: #ec4899; font-size: 13.5px;">🎭 ជម្រើសតម្លៃតាមរូប / Variant (នីមួយៗមានតម្លៃផ្សេងគ្នា)</strong>
-                        <button type="button" class="btn btn-outline" style="padding: 4px 10px; font-size: 12px; border-color: #ec4899; color: #ec4899;" onclick="window.addProductVariantRow()">+ បន្ថែមតម្លៃ</button>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-outline" style="padding: 4px 10px; font-size: 12px; border-color: #8b5cf6; color: #8b5cf6;" onclick="window.toggleVariantPasteBox()">📋 Paste ទាំងអស់</button>
+                            <button type="button" class="btn btn-outline" style="padding: 4px 10px; font-size: 12px; border-color: #ec4899; color: #ec4899;" onclick="window.addProductVariantRow()">+ បន្ថែមតម្លៃ</button>
+                        </div>
                     </div>
+
+                    <!-- 📋 SMART BULK PASTE BOX (Collapsible) -->
+                    <div id="pVariantPasteBox" style="display: none; margin-bottom: 12px; padding: 10px; border-radius: 10px; background: rgba(139, 92, 246, 0.08); border: 1px solid rgba(139, 92, 246, 0.35);">
+                        <div style="font-size: 12px; font-weight: 700; color: #8b5cf6; margin-bottom: 6px;">📋 Paste បញ្ជីតម្លៃទាំងអស់នៅទីនេះ (បំបែកចូល ឈ្មោះ / $ / ៛ / ចំនួន &amp; Bundle ស្វ័យប្រវត្តិ)៖</div>
+                        <textarea id="pVariantPasteInput" class="form-control" rows="6" placeholder="ឧ.&#10;• #08 Asaka Karin: $5.00 (20,000៛)&#10;• #03 Kocho Shinobu (មាន 2): $3.50 (14,000៛)&#10;តម្លៃយកទាំងអស់ ១៤ រូប: $28.00 (112,000៛)" style="width: 100%; font-size: 12.5px; line-height: 1.45; margin-bottom: 8px; resize: vertical;"></textarea>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            <button type="button" class="btn btn-primary" style="flex: 1.4; min-width: 130px; padding: 7px 10px; font-size: 12px; background: #8b5cf6; border-color: #8b5cf6;" onclick="window.parseAndApplyVariantText(false)">⚡ បំបែកដាក់អូតូ</button>
+                            <button type="button" class="btn btn-outline" style="flex: 1; min-width: 100px; padding: 7px 10px; font-size: 12px;" onclick="window.parseAndApplyVariantText(true)">➕ បន្ថែមលើចាស់</button>
+                            <button type="button" class="btn btn-outline" style="padding: 7px 10px; font-size: 12px;" onclick="window.pullDescToVariantPaste()" title="ទាញអត្ថបទពីប្រអប់ការពណ៌នាមកបំបែក">📥 ពីការពណ៌នា</button>
+                            <button type="button" class="btn btn-outline" style="padding: 7px 10px; font-size: 12px;" onclick="window.toggleVariantPasteBox(false)">✕</button>
+                        </div>
+                    </div>
+
                     <div id="pVariantRowsContainer" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;"></div>
                     <div style="border-top: 1px dashed rgba(236, 72, 153, 0.35); padding-top: 10px;">
                         <label style="display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 13px; cursor: pointer; margin-bottom: 8px;">
@@ -1482,7 +1498,7 @@
     <script src="config.js"></script>
     <script src="theme.js"></script>
     <script src="auth.js"></script>
-    <script src="inventory.js?v=12.31"></script>
+    <script src="inventory.js?v=12.32"></script>
     <script src="pos.js?v=12.42"></script>
     <script src="finance.js?v=12.49"></script>
     <script src="customer.js"></script>

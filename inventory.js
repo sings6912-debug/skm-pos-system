@@ -72,6 +72,7 @@ function parseCSVLineSafe(line) {
 
 // ==========================================
 // 🎭 VARIANTS & BUNDLE HELPERS (Default OFF — Admin Settings Tab 9: pfVariantSets)
+// Supports: Direct Edit, Move Up/Down (▲/▼), & Smart 1-Paste Auto-Split
 // ==========================================
 window.isVariantSetsFeatureEnabled = function() {
     return Boolean(window.sysSettings && window.sysSettings.proFeatures && window.sysSettings.proFeatures.variantSets === true);
@@ -82,21 +83,248 @@ window.toggleProductBundleInputs = function(checked) {
     if (box) box.style.display = checked ? 'flex' : 'none';
 };
 
+window.refreshVariantRowIndices = function() {
+    const rows = document.querySelectorAll('#pVariantRowsContainer .skm-var-row');
+    rows.forEach((row, idx) => {
+        const badge = row.querySelector('.var-idx-badge');
+        if (badge) badge.textContent = '#' + (idx + 1);
+        const upBtn = row.querySelector('.var-btn-up');
+        const dnBtn = row.querySelector('.var-btn-down');
+        if (upBtn) {
+            upBtn.disabled = (idx === 0);
+            upBtn.style.opacity = (idx === 0) ? '0.35' : '1';
+        }
+        if (dnBtn) {
+            dnBtn.disabled = (idx === rows.length - 1);
+            dnBtn.style.opacity = (idx === rows.length - 1) ? '0.35' : '1';
+        }
+    });
+};
+
+window.moveProductVariantRow = function(btn, dir) {
+    const row = btn && btn.closest ? btn.closest('.skm-var-row') : null;
+    const container = document.getElementById('pVariantRowsContainer');
+    if (!row || !container) return;
+    if (dir < 0 && row.previousElementSibling) {
+        container.insertBefore(row, row.previousElementSibling);
+    } else if (dir > 0 && row.nextElementSibling) {
+        container.insertBefore(row.nextElementSibling, row);
+    }
+    window.refreshVariantRowIndices();
+};
+
+window.removeProductVariantRow = function(btn) {
+    const row = btn && btn.closest ? btn.closest('.skm-var-row') : null;
+    if (row) row.remove();
+    window.refreshVariantRowIndices();
+};
+
 window.addProductVariantRow = function(v = {}) {
     const container = document.getElementById('pVariantRowsContainer');
     if (!container) return;
     const row = document.createElement('div');
     row.className = 'skm-var-row';
-    row.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center; background:rgba(0,0,0,0.06); padding:8px; border-radius:8px;';
+    row.style.cssText = 'display:flex; flex-direction:column; gap:6px; background:rgba(0,0,0,0.05); border:1px solid rgba(236,72,153,0.22); padding:8px; border-radius:10px;';
     const escAttr = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const priceVal = (v.price !== undefined && v.price !== '' && v.price !== null) ? escAttr(v.price) : '';
+    const rielVal = (v.riel !== undefined && v.riel !== '' && v.riel !== null) ? escAttr(v.riel) : '';
+    const qtyVal = (v.qty !== undefined && v.qty !== '' && v.qty !== null) ? escAttr(v.qty) : '1';
+
     row.innerHTML = `
-        <input type="text" class="form-control var-name" placeholder="ឈ្មោះ (ឧ. Gojo)" value="${escAttr(v.name || '')}" style="flex:2; min-width:110px;">
-        <input type="number" step="0.01" class="form-control var-price" placeholder="តម្លៃ $" value="${v.price !== undefined && v.price !== '' ? escAttr(v.price) : ''}" style="width:90px;">
-        <input type="number" class="form-control var-riel" placeholder="តម្លៃ ៛" value="${v.riel !== undefined && v.riel !== '' ? escAttr(v.riel) : ''}" style="width:95px;">
-        <input type="number" min="0" class="form-control var-qty" placeholder="ចំនួន" value="${v.qty !== undefined && v.qty !== '' ? escAttr(v.qty) : 1}" style="width:72px;">
-        <button type="button" class="btn btn-danger" style="padding:6px 10px;" onclick="this.parentElement.remove()">✕</button>
+        <div style="display:flex; gap:5px; align-items:center;">
+            <span class="var-idx-badge" style="font-size:11px; font-weight:800; color:#ec4899; min-width:24px; text-align:center;">#1</span>
+            <input type="text" class="form-control var-name" placeholder="ឈ្មោះ (ឧ. #01 Gojo)" value="${escAttr(v.name || '')}" style="flex:1; min-width:0; padding:6px 8px; font-size:13px;">
+            <button type="button" class="btn btn-outline var-btn-up" title="ឡើងលើ" style="padding:5px 8px; font-size:11px; min-width:30px;" onclick="window.moveProductVariantRow(this, -1)">▲</button>
+            <button type="button" class="btn btn-outline var-btn-down" title="ចុះក្រោម" style="padding:5px 8px; font-size:11px; min-width:30px;" onclick="window.moveProductVariantRow(this, 1)">▼</button>
+            <button type="button" class="btn btn-danger" title="លុបជួរនេះ" style="padding:5px 8px; font-size:11px; min-width:30px;" onclick="window.removeProductVariantRow(this)">✕</button>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr 0.72fr; gap:6px; padding-left:29px;">
+            <div>
+                <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:2px;">តម្លៃ ($)</label>
+                <input type="number" step="0.01" class="form-control var-price" placeholder="0.00" value="${priceVal}" style="width:100%; padding:6px 8px; font-size:13px;">
+            </div>
+            <div>
+                <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:2px;">តម្លៃ (៛)</label>
+                <input type="number" class="form-control var-riel" placeholder="0" value="${rielVal}" style="width:100%; padding:6px 8px; font-size:13px;">
+            </div>
+            <div>
+                <label style="font-size:10.5px; color:var(--text-muted); display:block; margin-bottom:2px;">ចំនួន</label>
+                <input type="number" min="0" class="form-control var-qty" placeholder="1" value="${qtyVal}" style="width:100%; padding:6px 8px; font-size:13px;">
+            </div>
+        </div>
     `;
     container.appendChild(row);
+    window.refreshVariantRowIndices();
+};
+
+window.toggleVariantPasteBox = function(forceState) {
+    const box = document.getElementById('pVariantPasteBox');
+    if (!box) return;
+    const show = (typeof forceState === 'boolean') ? forceState : (box.style.display === 'none');
+    box.style.display = show ? 'block' : 'none';
+    if (show) {
+        const ta = document.getElementById('pVariantPasteInput');
+        if (ta) setTimeout(() => ta.focus(), 50);
+    }
+};
+
+window.pullDescToVariantPaste = function() {
+    const descEl = document.getElementById('pDesc');
+    const ta = document.getElementById('pVariantPasteInput');
+    if (!descEl || !ta) return;
+    const txt = (descEl.value || '').trim();
+    if (!txt) {
+        if (typeof window.showToast === 'function') window.showToast('⚠️ ប្រអប់ការពណ៌នាទទេ — សូម Paste អត្ថបទផ្ទាល់!', true);
+        return;
+    }
+    ta.value = txt;
+    window.parseAndApplyVariantText(false);
+};
+
+window.skmNormalizeKhmerDigits = function(str) {
+    const map = { '០':'0','១':'1','២':'2','៣':'3','៤':'4','៥':'5','៦':'6','៧':'7','៨':'8','៩':'9' };
+    return String(str == null ? '' : str).replace(/[០-៩]/g, ch => map[ch] || ch);
+};
+
+window.parseVariantBulkText = function(rawText) {
+    const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
+    const lines = String(rawText || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const variants = [];
+    let bundle = null;
+
+    const isRetailSummaryLine = (s) => /(តម្លៃលក់រាយសរុប|តម្លៃរាយសរុប|សរុបលក់រាយ|លក់រាយសរុប|តម្លៃសរុបរាយ|retail\s*total|sub\s*total)/i.test(s);
+    const isBundleLine = (s) => /(យកទាំងអស់|ទាំងអស់|ទាំងសំណុំ|តម្លៃសំណុំ|ឈុតទាំងអស់|bundle|full\s*set|take\s*all)/i.test(s);
+
+    lines.forEach(origLine => {
+        const normLine = window.skmNormalizeKhmerDigits(origLine);
+        if (isRetailSummaryLine(normLine)) return;
+
+        // Extract USD price: $5.00, $ 3.5, 5.00$, 5 USD
+        let usd = 0;
+        const usdM = normLine.match(/\$\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)|([0-9]+(?:,[0-9]{3})*(?:\.[0-9]+)?)\s*(?:\$|usd)/i);
+        if (usdM) {
+            usd = parseFloat((usdM[1] || usdM[2] || '0').replace(/,/g, '')) || 0;
+        }
+
+        // Extract KHR price: 20,000៛, 20000 ៛, 112,000 រៀល, 112000 KHR
+        let riel = 0;
+        const rielM = normLine.match(/([0-9]+(?:,[0-9]{3})*)\s*(?:៛|រៀល|khr)/i);
+        if (rielM) {
+            riel = parseFloat((rielM[1] || '0').replace(/,/g, '')) || 0;
+        }
+
+        // Skip header/title lines that have neither USD nor KHR price
+        if (usd <= 0 && riel <= 0) return;
+
+        if (usd > 0 && riel <= 0) riel = Math.round(usd * rate);
+        if (riel > 0 && usd <= 0) usd = Number((riel / rate).toFixed(2));
+
+        // Check if this is the Bundle line
+        if (isBundleLine(normLine)) {
+            let labelPart = origLine.split(/[:：]/)[0].trim();
+            labelPart = labelPart.replace(/^[•\-*▪–—]+\s*/, '').replace(/^តម្លៃ\s*/i, '').trim() || 'យកទាំងអស់';
+            let setQty = 0;
+            const qtyM = window.skmNormalizeKhmerDigits(labelPart).match(/(\d+)\s*(?:រូប|តួ|ឈុត|គ្រាប់|ដប|ប្រអប់|pcs|items|figures)?/i);
+            if (qtyM) setQty = parseInt(qtyM[1], 10) || 0;
+            bundle = { label: labelPart, price: usd, riel: Math.round(riel), setQty: setQty };
+            return;
+        }
+
+        // Parse regular Variant line
+        let leftPart = origLine;
+        const colonIdx = origLine.search(/[:：]/);
+        if (colonIdx !== -1) {
+            leftPart = origLine.slice(0, colonIdx);
+        } else {
+            // Strip price tokens if no colon
+            leftPart = origLine
+                .replace(/\$\s*[0-9០-៩,]+(?:\.[0-9០-៩]+)?/g, '')
+                .replace(/[0-9០-៩,]+(?:\.[0-9០-៩]+)?\s*(?:\$|usd)/gi, '')
+                .replace(/\(?\s*[0-9០-៩,]+\s*(?:៛|រៀល|khr)\s*\)?/gi, '');
+        }
+
+        leftPart = leftPart.replace(/^[•\-*▪–—]+\s*/, '').trim();
+
+        // Extract quantity from patterns like (មាន 2), (មាន ៣), (x3), (×2), (qty 2), (2 រូប)
+        let qty = 1;
+        const normLeft = window.skmNormalizeKhmerDigits(leftPart);
+        const qtyPatterns = [
+            /\(\s*(?:មាន|qty|x|×)?\s*(\d+)\s*(?:រូប|តួ|គ្រាប់|pcs)?\s*\)/i,
+            /(?:មាន|qty|x|×)\s*(\d+)\s*$/i
+        ];
+        for (const pat of qtyPatterns) {
+            const qm = normLeft.match(pat);
+            if (qm && qm[1]) {
+                qty = Math.max(1, parseInt(qm[1], 10) || 1);
+                break;
+            }
+        }
+        // Clean qty tag from display name
+        let cleanName = leftPart
+            .replace(/\(\s*(?:មាន|qty|x|×)?\s*[0-9០-៩]+\s*(?:រូប|តួ|គ្រាប់|pcs)?\s*\)/gi, '')
+            .replace(/\s+(?:x|×)[0-9០-៩]+\s*$/i, '')
+            .trim();
+
+        variants.push({
+            name: cleanName || ('ជម្រើស ' + (variants.length + 1)),
+            price: usd,
+            riel: Math.round(riel),
+            qty: qty
+        });
+    });
+
+    // If bundle detected without explicit setQty, sum variant quantities
+    if (bundle && (!bundle.setQty || bundle.setQty <= 0)) {
+        const sumVarQty = variants.reduce((acc, v) => acc + (parseInt(v.qty) || 1), 0);
+        bundle.setQty = Math.max(1, sumVarQty || 14);
+    }
+
+    return { variants, bundle };
+};
+
+window.parseAndApplyVariantText = function(appendMode = false) {
+    const ta = document.getElementById('pVariantPasteInput');
+    const raw = ta ? ta.value.trim() : '';
+    if (!raw) {
+        if (typeof window.showToast === 'function') window.showToast('⚠️ សូម Paste បញ្ជីតម្លៃចូលប្រអប់ជាមុនសិន!', true);
+        return;
+    }
+
+    const parsed = window.parseVariantBulkText(raw);
+    if (parsed.variants.length === 0 && !parsed.bundle) {
+        if (typeof window.showToast === 'function') window.showToast('⚠️ រកមិនឃើញបន្ទាត់តម្លៃ ($ ឬ ៛) ទេ — សូមពិនិត្យទម្រង់អត្ថបទ!', true);
+        return;
+    }
+
+    const container = document.getElementById('pVariantRowsContainer');
+    if (container && !appendMode) {
+        container.innerHTML = '';
+    }
+    parsed.variants.forEach(v => window.addProductVariantRow(v));
+
+    if (parsed.bundle) {
+        const chk = document.getElementById('pBundleEnabled');
+        if (chk) {
+            chk.checked = true;
+            window.toggleProductBundleInputs(true);
+        }
+        if (document.getElementById('pBundleLabel')) document.getElementById('pBundleLabel').value = parsed.bundle.label || 'យកទាំងអស់';
+        if (document.getElementById('pBundlePrice')) document.getElementById('pBundlePrice').value = parsed.bundle.price;
+        if (document.getElementById('pBundleRiel')) document.getElementById('pBundleRiel').value = parsed.bundle.riel;
+        if (document.getElementById('pBundleSetQty')) document.getElementById('pBundleSetQty').value = parsed.bundle.setQty || 14;
+    }
+
+    // If stock qty is currently 0 or empty, auto-fill total qty from variants
+    const pQtyEl = document.getElementById('pQty');
+    if (pQtyEl && (!pQtyEl.value || parseInt(pQtyEl.value) <= 0) && parsed.variants.length > 0) {
+        const totalQty = parsed.variants.reduce((sum, v) => sum + (parseInt(v.qty) || 1), 0);
+        pQtyEl.value = totalQty;
+    }
+
+    window.toggleVariantPasteBox(false);
+    if (typeof window.showToast === 'function') {
+        window.showToast(`✅ បំបែកបាន ${parsed.variants.length} ជម្រើស${parsed.bundle ? ' + សំណុំ Bundle' : ''} — អាចកែប្រែ ឬរំកិល ▲▼ បាន!`);
+    }
 };
 
 window.populateVariantBundleModal = function(prod = null) {
@@ -107,6 +335,10 @@ window.populateVariantBundleModal = function(prod = null) {
         return;
     }
     section.style.display = 'block';
+    window.toggleVariantPasteBox(false);
+    const pasteTa = document.getElementById('pVariantPasteInput');
+    if (pasteTa) pasteTa.value = '';
+
     const container = document.getElementById('pVariantRowsContainer');
     if (container) container.innerHTML = '';
 
