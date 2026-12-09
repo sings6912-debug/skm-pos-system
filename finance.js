@@ -909,9 +909,29 @@ window.updateEditInvoiceItemQty = function(idx, newQty) {
 };
 
 window.removeEditInvoiceItem = function(idx) {
-    if (!window.currentEditingInvoice) return;
-    window.currentEditingInvoice.items.splice(idx, 1);
-    window.renderEditingInvoiceItems();
+    if (!window.currentEditingInvoice || !Array.isArray(window.currentEditingInvoice.items)) return;
+    const item = window.currentEditingInvoice.items[idx];
+    if (!item) return;
+
+    const itemName = item.name || item.title || 'ទំនិញនេះ';
+    const qty = parseInt(item.cartQty !== undefined ? item.cartQty : (item.qty || item.quantity || 1)) || 1;
+
+    const doRemove = () => {
+        if (!window.currentEditingInvoice || !Array.isArray(window.currentEditingInvoice.items)) return;
+        if (!window.currentEditingInvoice.items[idx]) return;
+        window.currentEditingInvoice.items.splice(idx, 1);
+        window.renderEditingInvoiceItems();
+        if (typeof window.showToast === 'function') {
+            window.showToast(`🗑️ បានដក "${itemName}" ចេញពីវិក្កយបត្រ`);
+        }
+    };
+
+    const msg = `⚠️ តើអ្នកពិតជាចង់លុប "${itemName}" (x${qty}) ចេញពីវិក្កយបត្រនេះមែនទេ?`;
+    if (typeof window.ksMsg === 'function') {
+        window.ksMsg(msg, 'បញ្ជាក់ការលុបទំនិញ', true, doRemove);
+    } else if (confirm(msg)) {
+        doRemove();
+    }
 };
 
 window.addItemToEditingInvoice = function(explicitProdId) {
