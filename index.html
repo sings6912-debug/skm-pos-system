@@ -1323,6 +1323,38 @@
                 <div class="form-row" style="margin-top: 15px;">
                     <div><label>ចំនួនស្តុក (Qty)</label><input type="number" id="pQty" class="form-control" value="0" style="width: 100%;"></div>
                 </div>
+                <!-- 🎭 VARIANTS & BUNDLE SECTION (Visible ONLY when Admin Settings Tab 9 -> pfVariantSets is ON) -->
+                <div id="pVariantsBundleSection" style="display: none; margin-top: 14px; margin-bottom: 14px; padding: 14px; border-radius: 12px; border: 1px dashed #ec4899; background: rgba(236, 72, 153, 0.06);">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px;">
+                        <strong style="color: #ec4899; font-size: 13.5px;">🎭 ជម្រើសតម្លៃតាមរូប / Variant (នីមួយៗមានតម្លៃផ្សេងគ្នា)</strong>
+                        <button type="button" class="btn btn-outline" style="padding: 4px 10px; font-size: 12px; border-color: #ec4899; color: #ec4899;" onclick="window.addProductVariantRow()">+ បន្ថែមតម្លៃ</button>
+                    </div>
+                    <div id="pVariantRowsContainer" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;"></div>
+                    <div style="border-top: 1px dashed rgba(236, 72, 153, 0.35); padding-top: 10px;">
+                        <label style="display: flex; align-items: center; gap: 8px; font-weight: bold; font-size: 13px; cursor: pointer; margin-bottom: 8px;">
+                            <input type="checkbox" id="pBundleEnabled" onchange="window.toggleProductBundleInputs(this.checked)" style="width: 18px; height: 18px; accent-color: #ec4899;">
+                            <span>📦 បើកតម្លៃយកទាំងសំណុំ / Bundle (ឧ. យកទាំងអស់ ១៤ រូប = $28)</span>
+                        </label>
+                        <div id="pBundleFieldsBox" style="display: none; gap: 8px; flex-wrap: wrap; align-items: end;">
+                            <div style="flex: 2; min-width: 145px;">
+                                <label style="font-size: 11.5px;">ឈ្មោះសំណុំ (Label)</label>
+                                <input type="text" id="pBundleLabel" class="form-control" placeholder="ឧ. យកទាំងអស់ ១៤ រូប" style="width: 100%;">
+                            </div>
+                            <div style="flex: 1; min-width: 85px;">
+                                <label style="font-size: 11.5px;">តម្លៃសំណុំ ($)</label>
+                                <input type="number" step="0.01" id="pBundlePrice" class="form-control" placeholder="28.00" style="width: 100%;">
+                            </div>
+                            <div style="flex: 1; min-width: 90px;">
+                                <label style="font-size: 11.5px;">តម្លៃសំណុំ (៛)</label>
+                                <input type="number" id="pBundleRiel" class="form-control" placeholder="112000" style="width: 100%;">
+                            </div>
+                            <div style="width: 90px;">
+                                <label style="font-size: 11.5px;">ចំនួនក្នុងសំណុំ</label>
+                                <input type="number" min="1" id="pBundleSetQty" class="form-control" placeholder="14" value="14" style="width: 100%;">
+                            </div>
+                        </div>
+                    </div>
+                </div>
                 <div><label>ការពណ៌នា</label><textarea id="pDesc" class="form-control" style="height: 60px; resize:none; width: 100%;"></textarea></div>
                 <div style="margin-top: 15px;">
                     <label>រូបភាព (URL ឬ ចុចអាប់ឡូត)</label>
@@ -1450,11 +1482,11 @@
     <script src="config.js"></script>
     <script src="theme.js"></script>
     <script src="auth.js"></script>
-    <script src="inventory.js?v=12.30"></script>
-    <script src="pos.js?v=12.41"></script>
-    <script src="finance.js?v=12.50"></script>
+    <script src="inventory.js?v=12.31"></script>
+    <script src="pos.js?v=12.42"></script>
+    <script src="finance.js?v=12.49"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.52"></script>
+    <script src="main.js?v=12.53"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>
@@ -2760,6 +2792,5 @@
             }, { passive: true });
         })();
     </script>
-   <script src="variant_sets_addon.js" defer></script>
 </body>
 </html>

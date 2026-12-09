@@ -69,6 +69,94 @@ function parseCSVLineSafe(line) {
 }
 
 
+
+// ==========================================
+// 🎭 VARIANTS & BUNDLE HELPERS (Default OFF — Admin Settings Tab 9: pfVariantSets)
+// ==========================================
+window.isVariantSetsFeatureEnabled = function() {
+    return Boolean(window.sysSettings && window.sysSettings.proFeatures && window.sysSettings.proFeatures.variantSets === true);
+};
+
+window.toggleProductBundleInputs = function(checked) {
+    const box = document.getElementById('pBundleFieldsBox');
+    if (box) box.style.display = checked ? 'flex' : 'none';
+};
+
+window.addProductVariantRow = function(v = {}) {
+    const container = document.getElementById('pVariantRowsContainer');
+    if (!container) return;
+    const row = document.createElement('div');
+    row.className = 'skm-var-row';
+    row.style.cssText = 'display:flex; gap:6px; flex-wrap:wrap; align-items:center; background:rgba(0,0,0,0.06); padding:8px; border-radius:8px;';
+    const escAttr = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    row.innerHTML = `
+        <input type="text" class="form-control var-name" placeholder="ឈ្មោះ (ឧ. Gojo)" value="${escAttr(v.name || '')}" style="flex:2; min-width:110px;">
+        <input type="number" step="0.01" class="form-control var-price" placeholder="តម្លៃ $" value="${v.price !== undefined && v.price !== '' ? escAttr(v.price) : ''}" style="width:90px;">
+        <input type="number" class="form-control var-riel" placeholder="តម្លៃ ៛" value="${v.riel !== undefined && v.riel !== '' ? escAttr(v.riel) : ''}" style="width:95px;">
+        <input type="number" min="0" class="form-control var-qty" placeholder="ចំនួន" value="${v.qty !== undefined && v.qty !== '' ? escAttr(v.qty) : 1}" style="width:72px;">
+        <button type="button" class="btn btn-danger" style="padding:6px 10px;" onclick="this.parentElement.remove()">✕</button>
+    `;
+    container.appendChild(row);
+};
+
+window.populateVariantBundleModal = function(prod = null) {
+    const section = document.getElementById('pVariantsBundleSection');
+    if (!section) return;
+    if (!window.isVariantSetsFeatureEnabled()) {
+        section.style.display = 'none';
+        return;
+    }
+    section.style.display = 'block';
+    const container = document.getElementById('pVariantRowsContainer');
+    if (container) container.innerHTML = '';
+
+    const vars = (prod && Array.isArray(prod.variants)) ? prod.variants : [];
+    vars.forEach(v => window.addProductVariantRow(v));
+
+    const b = (prod && prod.bundle && typeof prod.bundle === 'object') ? prod.bundle : null;
+    const chk = document.getElementById('pBundleEnabled');
+    if (chk) {
+        chk.checked = Boolean(b);
+        window.toggleProductBundleInputs(Boolean(b));
+    }
+    if (document.getElementById('pBundleLabel')) document.getElementById('pBundleLabel').value = b?.label || '';
+    if (document.getElementById('pBundlePrice')) document.getElementById('pBundlePrice').value = (b && b.price !== undefined) ? b.price : '';
+    if (document.getElementById('pBundleRiel')) document.getElementById('pBundleRiel').value = (b && b.riel !== undefined) ? b.riel : '';
+    if (document.getElementById('pBundleSetQty')) document.getElementById('pBundleSetQty').value = b?.setQty || 14;
+};
+
+window.collectVariantBundleFromModal = function(existingProd = null) {
+    if (!window.isVariantSetsFeatureEnabled()) {
+        return {
+            variants: (existingProd && Array.isArray(existingProd.variants)) ? existingProd.variants : [],
+            bundle: (existingProd && existingProd.bundle && typeof existingProd.bundle === 'object') ? existingProd.bundle : null
+        };
+    }
+    const variants = [];
+    document.querySelectorAll('#pVariantRowsContainer .skm-var-row').forEach(row => {
+        const name = (row.querySelector('.var-name')?.value || '').trim();
+        const price = parseFloat(row.querySelector('.var-price')?.value) || 0;
+        const riel = parseFloat(row.querySelector('.var-riel')?.value) || 0;
+        const qtyRaw = row.querySelector('.var-qty')?.value;
+        const qty = (qtyRaw === '' || qtyRaw === undefined) ? 1 : Math.max(0, parseInt(qtyRaw) || 0);
+        if (name || price > 0 || riel > 0) {
+            variants.push({ name: name || 'Variant', price, riel, qty });
+        }
+    });
+
+    let bundle = null;
+    if (document.getElementById('pBundleEnabled')?.checked) {
+        const label = (document.getElementById('pBundleLabel')?.value || '').trim() || 'យកទាំងអស់';
+        const price = parseFloat(document.getElementById('pBundlePrice')?.value) || 0;
+        const riel = parseFloat(document.getElementById('pBundleRiel')?.value) || 0;
+        const setQty = Math.max(1, parseInt(document.getElementById('pBundleSetQty')?.value) || 14);
+        if (price > 0 || riel > 0) {
+            bundle = { label, price, riel, setQty };
+        }
+    }
+    return { variants, bundle };
+};
+
 // អថេរសម្រាប់កំណត់ការបែងចែកទំព័រ (Pagination)
 window.invCurrentPage = 1;
 window.invItemsPerPage = 20; // លំនាំដើមបង្ហាញ ២០ ក្នុងមួយទំព័រ
@@ -176,6 +264,7 @@ window.renderInventory = function() {
                 let rielStr = pRiel > 0 ? `<span style="font-size:var(--fs-11); color:var(--text-muted);">| ${pRiel.toLocaleString()} ៛</span>` : '';
                 let conditionBadge = (window.sysSettings.condition && p.condition) ? `<span style="font-size:10px; background:rgba(255,255,255,0.12); padding:1px 5px; border-radius:4px; margin-left:4px;">${p.condition}</span>` : '';
                 let expFmt = (window.sysSettings.expiry && p.expiry) ? (window.formatDateDMY ? window.formatDateDMY(p.expiry) : p.expiry) : '';
+                let varBadge = (window.isVariantSetsFeatureEnabled() && ((Array.isArray(p.variants) && p.variants.length) || p.bundle)) ? `<div style="font-size:11px; color:#ec4899; font-weight:bold; margin-top:2px;">🎭 ${p.variants?.length || 0} ជម្រើស${p.bundle ? ` • សំណុំ $${Number(p.bundle.price||0).toFixed(2).replace(/\.00$/,'')}` : ''}</div>` : '';
 
                 if (isCompact) {
                     let compactExpiry = expFmt ? `<div class="inv-c-exp">📅 ${expFmt}</div>` : '';
@@ -195,7 +284,7 @@ window.renderInventory = function() {
                                 <span class="p-price">${window.fMoney(p.price)}</span>
                                 ${compactCost}
                             </div>
-                            ${compactExpiry}
+                            ${varBadge}${compactExpiry}
                             <div class="inv-c-foot">
                                 <div class="qty-control" style="border-color:${sCol}">
                                     <button class="qty-btn" onclick="window.updateQty('${p.id}', -1)">-</button>
@@ -209,7 +298,7 @@ window.renderInventory = function() {
                 } else {
                     let actionBtns = enableEdit ? `<div class="card-actions"><button class="btn btn-outline" onclick="window.editProduct('${p.id}')">${d.btnEdit || '✏️ កែប្រែ'}</button><button class="btn btn-danger" onclick="window.deleteProduct('${p.id}')">🗑️</button></div>` : ''; 
                     let expiryBadge = expFmt ? `<div style="font-size:11px; color:var(--warning); margin-top:2px;">📅 ផុតកំណត់: ${expFmt}</div>` : '';
-                    finalHtml += `<div class="product-card"><div class="media-container" onclick="if(window.openImageZoom) window.openImageZoom(this.querySelector('img').src)" style="cursor:zoom-in;">${p.category?`<div class="badge-cat">${p.category}</div>`:''}<img src="${img}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK;"></div><div class="product-info"><div class="p-title">${p.name} ${conditionBadge}</div><div style="font-size: var(--fs-11); color: var(--primary); margin-bottom: 4px; font-family: monospace;">Barcode: ${p.customId||p.id}</div><div style="font-size: var(--fs-12); color: var(--text-muted); margin-bottom: 8px; line-height: 1.3; flex-grow: 1;">${p.description || p.desc || d.noDesc || 'មិនមានការពណ៌នា'}</div><div class="p-finances"><div style="display:${showCost ? 'block':'none'}">ដើម: <span class="p-cost">${window.fMoney(p.cost)}</span></div><div>${d.lblSellShort || 'លក់:'} <span class="p-price">${window.fMoney(p.price)} ${rielStr} <small style="color:var(--text-muted); font-size:var(--fs-11);">/ ${p.unit||'ឯកតា'}</small></span></div></div>${expiryBadge}<div class="qty-control" style="border-color:${sCol}"><button class="qty-btn" onclick="window.updateQty('${p.id}', -1)">-</button><span class="qty-val" style="color:${sCol}">${pQty} <small style="font-size:var(--fs-11);">${p.unit||'ឯកតា'}</small></span><button class="qty-btn" onclick="window.updateQty('${p.id}', 1)">+</button></div>${actionBtns}</div></div>`;
+                    finalHtml += `<div class="product-card"><div class="media-container" onclick="if(window.openImageZoom) window.openImageZoom(this.querySelector('img').src)" style="cursor:zoom-in;">${p.category?`<div class="badge-cat">${p.category}</div>`:''}<img src="${img}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK;"></div><div class="product-info"><div class="p-title">${p.name} ${conditionBadge}</div><div style="font-size: var(--fs-11); color: var(--primary); margin-bottom: 4px; font-family: monospace;">Barcode: ${p.customId||p.id}</div><div style="font-size: var(--fs-12); color: var(--text-muted); margin-bottom: 8px; line-height: 1.3; flex-grow: 1;">${p.description || p.desc || d.noDesc || 'មិនមានការពណ៌នា'}</div><div class="p-finances"><div style="display:${showCost ? 'block':'none'}">ដើម: <span class="p-cost">${window.fMoney(p.cost)}</span></div><div>${d.lblSellShort || 'លក់:'} <span class="p-price">${window.fMoney(p.price)} ${rielStr} <small style="color:var(--text-muted); font-size:var(--fs-11);">/ ${p.unit||'ឯកតា'}</small></span></div></div>${varBadge}${expiryBadge}<div class="qty-control" style="border-color:${sCol}"><button class="qty-btn" onclick="window.updateQty('${p.id}', -1)">-</button><span class="qty-val" style="color:${sCol}">${pQty} <small style="font-size:var(--fs-11);">${p.unit||'ឯកតា'}</small></span><button class="qty-btn" onclick="window.updateQty('${p.id}', 1)">+</button></div>${actionBtns}</div></div>`;
                 }
             });
             finalHtml += `</div>`; 
@@ -350,6 +439,7 @@ window.openProductModal = function() {
         if(document.getElementById('pExpiry')) document.getElementById('pExpiry').value = '';
     }
 
+    if (typeof window.populateVariantBundleModal === 'function') window.populateVariantBundleModal(null);
     if (typeof window.updateCategories === 'function') window.updateCategories();
     document.getElementById('productModal').style.display = 'flex'; 
 };
@@ -449,6 +539,8 @@ window.saveProduct = async function() {
     const customIdInput = document.getElementById('pCustomId').value.trim();
     let expiryVal = document.getElementById('pExpiry') ? document.getElementById('pExpiry').value : '';
     const descVal = document.getElementById('pDesc') ? document.getElementById('pDesc').value.trim() : '';
+    const existingProd = id ? (window.inventory || []).find(p => p && String(p.id) === String(id)) : null;
+    const vb = typeof window.collectVariantBundleFromModal === 'function' ? window.collectVariantBundleFromModal(existingProd) : { variants: [], bundle: null };
 
     const data = { 
         id: id ? id : 'P_' + Date.now(), 
@@ -464,10 +556,14 @@ window.saveProduct = async function() {
         description: descVal,
         image: document.getElementById('pImage').value,
         condition: document.getElementById('pCondition') ? document.getElementById('pCondition').value || '' : '',
-        expiry: (window.sysSettings && window.sysSettings.expiry) ? expiryVal : ''
+        expiry: (window.sysSettings && window.sysSettings.expiry) ? expiryVal : '',
+        variants: vb.variants,
+        bundle: vb.bundle
     }; 
     
-    if(!data.name || (data.price <= 0 && data.riel <= 0)) {
+    const hasVariantPrice = Array.isArray(data.variants) && data.variants.some(v => (parseFloat(v.price) || 0) > 0 || (parseFloat(v.riel) || 0) > 0);
+    const hasBundlePrice = Boolean(data.bundle && ((parseFloat(data.bundle.price) || 0) > 0 || (parseFloat(data.bundle.riel) || 0) > 0));
+    if(!data.name || (data.price <= 0 && data.riel <= 0 && !hasVariantPrice && !hasBundlePrice)) {
         if(typeof window.ksMsg === 'function') return window.ksMsg("សូមបញ្ចូលឈ្មោះ និងតម្លៃលក់ (យ៉ាងហោចណាស់ ដុល្លារ ឬ រៀល)!"); 
         return;
     }
@@ -494,12 +590,13 @@ window.saveProduct = async function() {
     
     window.closeModal(); 
     window.renderInventory();
+    if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
 
     // បញ្ជូនទៅ Supabase Cloud
     if (window.supabaseClient && navigator.onLine) {
         try {
             const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
-            const { error } = await window.supabaseClient.from('pos_products').upsert({
+            const cloudPayload = {
                 id: data.id,
                 branch_id: branchId,
                 name: data.name,
@@ -514,8 +611,18 @@ window.saveProduct = async function() {
                 image: data.image,
                 description: data.description,
                 custom_id: data.customId,
+                variants: data.variants || [],
+                bundle: data.bundle || null,
                 updated_at: new Date().toISOString()
-            });
+            };
+            let { error } = await window.supabaseClient.from('pos_products').upsert(cloudPayload);
+            if (error && /column|schema cache/i.test(error.message || '')) {
+                console.warn('⚠️ pos_products missing variants/bundle columns — retrying without them. Run pos_products_variants_bundle.sql in Supabase!');
+                delete cloudPayload.variants;
+                delete cloudPayload.bundle;
+                const retry = await window.supabaseClient.from('pos_products').upsert(cloudPayload);
+                error = retry.error;
+            }
 
             if (error) {
                 console.error("🔥 Supabase Error:", error);
@@ -576,6 +683,7 @@ window.editProduct = function(id) {
         if(document.getElementById('pExpiry')) document.getElementById('pExpiry').value = '';
     }
 
+    if (typeof window.populateVariantBundleModal === 'function') window.populateVariantBundleModal(p);
     document.getElementById('modalTitle').innerText = 'កែប្រែទំនិញ'; 
     if (typeof window.updateCategories === 'function') window.updateCategories();
     document.getElementById('productModal').style.display = 'flex'; 
