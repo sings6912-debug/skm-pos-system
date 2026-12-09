@@ -1,15 +1,15 @@
 /**
- * SKM POS - Complete Variants & Bundle Addon (v2)
+ * SKM POS - Complete Variants & Bundle Addon (v3 - Self-Healing & Order-Independent)
  * - Strictly Default OFF per branch until enabled in Admin Settings (Tab 9: pfVariantSets).
- * - Automatically injects the toggle switch into Admin Settings Tab 9 if not already present in HTML.
- * - Automatically injects Variant rows & Bundle inputs into #productModal when enabled.
- * - Opens a clean Variant + Bundle picker when clicking a product with variants/bundle on POS.
- * - Deducts stock accurately on checkout and preserves standard single-price products untouched.
+ * - Automatically injects & syncs `#pfVariantSets` in Admin Settings Tab 9.
+ * - Automatically injects `#pVariantsBundleSection` into `#productModal` and toggles visibility live.
+ * - Opens Variant + Bundle picker on POS when clicking a product with variants/bundle.
+ * - Deducts stock on checkout and preserves standard single-price products untouched.
  */
 (function () {
     'use strict';
-    if (window.__SKM_VARIANT_SETS_COMPLETE_V2__) return;
-    window.__SKM_VARIANT_SETS_COMPLETE_V2__ = true;
+    if (window.__SKM_VARIANT_SETS_COMPLETE_V3__) return;
+    window.__SKM_VARIANT_SETS_COMPLETE_V3__ = true;
 
     function getBranchId() {
         try {
@@ -29,6 +29,16 @@
             }
         } catch (e) {}
         return {};
+    }
+
+    function setVariantSetsEnabledFlag(val) {
+        const sys = getSysSettings();
+        if (!sys.proFeatures || typeof sys.proFeatures !== 'object') sys.proFeatures = {};
+        sys.proFeatures.variantSets = Boolean(val);
+        window.sysSettings = sys;
+        try {
+            localStorage.setItem(`ks2_${getBranchId()}_sys_settings`, JSON.stringify(sys));
+        } catch (_) {}
     }
 
     function isEnabled() {
@@ -51,45 +61,36 @@
     // A. ADMIN SETTINGS TAB 9 TOGGLE INTEGRATION (Default OFF)
     // ========================================================================
     function ensureAdminToggleUi() {
-        const chk = document.getElementById('pfVariantSets');
-        if (chk) {
-            if (!chk.__skmBound) {
-                chk.__skmBound = true;
-                chk.addEventListener('change', () => {
-                    const sys = getSysSettings();
-                    if (!sys.proFeatures) sys.proFeatures = {};
-                    sys.proFeatures.variantSets = chk.checked === true;
-                    localStorage.setItem(`ks2_${getBranchId()}_sys_settings`, JSON.stringify(sys));
-                });
-            }
-            return;
-        }
-
         const tab9 = document.getElementById('tab-pro');
         if (!tab9) return;
-        const firstGroupBody = tab9.querySelector('.t9-group[data-t9-cat="retail"] .t9-group-body') || tab9.querySelector('.t9-group-body');
-        if (!firstGroupBody) return;
 
-        const row = document.createElement('div');
-        row.className = 'toggle-row';
-        row.setAttribute('data-t9-item', '');
-        row.innerHTML = `
-            <div>
-                <div>🎭 តម្លៃតាមជម្រើសរាយ (Variants) &amp; សំណុំ Bundle (ឧ. ១៤ រូប = $28) <span class="t9-badge-new">ថ្មី</span><span class="t9-badge-off">Default OFF</span></div>
-                <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កំណត់តម្លៃ និងស្តុកតាមរូប/Variant នីមួយៗ + តម្លៃយកទាំងសំណុំ លើទំនិញតែមួយ (បើកតែសាខាដែលត្រូវការ)</div>
-            </div>
-            <input type="checkbox" id="pfVariantSets" style="width:20px; height:20px; accent-color:#ec4899; cursor:pointer;">
-        `;
-        firstGroupBody.insertBefore(row, firstGroupBody.firstChild);
+        let chk = document.getElementById('pfVariantSets');
+        if (!chk) {
+            const firstGroupBody = tab9.querySelector('.t9-group[data-t9-cat="retail"] .t9-group-body') || tab9.querySelector('.t9-group-body');
+            if (!firstGroupBody) return;
 
-        const newChk = document.getElementById('pfVariantSets');
-        if (newChk) {
-            newChk.checked = isEnabled();
-            newChk.addEventListener('change', () => {
-                const sys = getSysSettings();
-                if (!sys.proFeatures) sys.proFeatures = {};
-                sys.proFeatures.variantSets = newChk.checked === true;
-                localStorage.setItem(`ks2_${getBranchId()}_sys_settings`, JSON.stringify(sys));
+            const row = document.createElement('div');
+            row.className = 'toggle-row';
+            row.setAttribute('data-t9-item', '');
+            row.innerHTML = `
+                <div>
+                    <div>🎭 តម្លៃតាមជម្រើសរាយ (Variants) &amp; សំណុំ Bundle (ឧ. ១៤ រូប = $28) <span class="t9-badge-new">ថ្មី</span><span class="t9-badge-off">Default OFF</span></div>
+                    <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">កំណត់តម្លៃ និងស្តុកតាមរូប/Variant នីមួយៗ + តម្លៃយកទាំងសំណុំ លើទំនិញតែមួយ (បើកតែសាខាដែលត្រូវការ)</div>
+                </div>
+                <input type="checkbox" id="pfVariantSets" style="width:20px; height:20px; accent-color:#ec4899; cursor:pointer;">
+            `;
+            firstGroupBody.insertBefore(row, firstGroupBody.firstChild);
+            chk = document.getElementById('pfVariantSets');
+        }
+
+        if (chk && !chk.__skmVarV3Bound) {
+            chk.__skmVarV3Bound = true;
+            chk.checked = isEnabled();
+            chk.addEventListener('change', () => {
+                setVariantSetsEnabledFlag(chk.checked);
+                if (typeof window.refreshTab9UIState === 'function') {
+                    try { window.refreshTab9UIState(); } catch (_) {}
+                }
             });
         }
     }
@@ -364,17 +365,17 @@
         ensureAdminToggleUi();
         ensureProductModalUi();
 
-        if (typeof window.openProductModal === 'function' && !window.openProductModal.__skmVarV2) {
+        if (typeof window.openProductModal === 'function' && !window.openProductModal.__skmVarV3) {
             const orig = window.openProductModal;
             window.openProductModal = function () {
                 const r = orig.apply(this, arguments);
                 syncProductModalForFeature(null);
                 return r;
             };
-            window.openProductModal.__skmVarV2 = true;
+            window.openProductModal.__skmVarV3 = true;
         }
 
-        if (typeof window.editProduct === 'function' && !window.editProduct.__skmVarV2) {
+        if (typeof window.editProduct === 'function' && !window.editProduct.__skmVarV3) {
             const orig = window.editProduct;
             window.editProduct = function (id) {
                 const r = orig.apply(this, arguments);
@@ -382,10 +383,10 @@
                 syncProductModalForFeature(p || null);
                 return r;
             };
-            window.editProduct.__skmVarV2 = true;
+            window.editProduct.__skmVarV3 = true;
         }
 
-        if (typeof window.saveProduct === 'function' && !window.saveProduct.__skmVarV2) {
+        if (typeof window.saveProduct === 'function' && !window.saveProduct.__skmVarV3) {
             const orig = window.saveProduct;
             window.saveProduct = async function () {
                 const vb = readVariantsAndBundle();
@@ -414,10 +415,10 @@
                 }
                 return r;
             };
-            window.saveProduct.__skmVarV2 = true;
+            window.saveProduct.__skmVarV3 = true;
         }
 
-        if (typeof window.addToCart === 'function' && !window.addToCart.__skmVarV2) {
+        if (typeof window.addToCart === 'function' && !window.addToCart.__skmVarV3) {
             const orig = window.addToCart;
             window.addToCart = function (id) {
                 if (isEnabled()) {
@@ -429,10 +430,10 @@
                 }
                 return orig.apply(this, arguments);
             };
-            window.addToCart.__skmVarV2 = true;
+            window.addToCart.__skmVarV3 = true;
         }
 
-        if (typeof window.checkout === 'function' && !window.checkout.__skmVarV2) {
+        if (typeof window.checkout === 'function' && !window.checkout.__skmVarV3) {
             const orig = window.checkout;
             window.checkout = function (status) {
                 if (isEnabled() && status !== 'preorder') {
@@ -440,12 +441,12 @@
                 }
                 return orig.apply(this, arguments);
             };
-            window.checkout.__skmVarV2 = true;
+            window.checkout.__skmVarV3 = true;
         }
     }
 
-    const t = setInterval(hookAll, 450);
-    setTimeout(() => clearInterval(t), 15000);
+    // Keep checking periodically so dynamically loaded tabs/scripts always get hooked
+    setInterval(hookAll, 600);
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', hookAll);
     } else {
