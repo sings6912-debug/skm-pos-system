@@ -42,7 +42,7 @@
     const DEFAULT_RESTAURANT_CFG = {
         enabled: false,
         stockMode: 'all_except_drinks', // 'all_except_drinks' | 'by_category' | 'tracked_all'
-        unlimitedCategories: 'ម្ហូប, អាហារ, មីហឹរ, បាយ, ស៊ុប, សម្ល, ក្លែម, អាំង, ឆា, កាហ្វេ, តែ, Food, Meal, Noodle, Soup, Coffee, Tea, Seafood',
+        unlimitedCategories: 'ម្ហូប, អាហារ, បាយ, ស៊ុប, សម្ល, ក្លែម, អាំង, ឆា, កាហ្វេ, តែ, Food, Meal, Soup, Coffee, Tea, Seafood',
         trackedDrinkCategories: 'ភេសជ្ជៈ, ស្រាបៀរ, ទឹកសុទ្ធ, ទឹកក្រូច, ស្រា, Beer, Drink, Drinks, Beverage, Water, Can, Bottle, Retail',
         unlimitedItemIds: [],
         soldOutIds: [],
@@ -225,23 +225,9 @@
             const cloudObj = (window.sysSettings && window.sysSettings.restaurantProCfg && typeof window.sysSettings.restaurantProCfg === 'object')
                 ? window.sysSettings.restaurantProCfg
                 : null;
-            const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
-            const isPureSpicy = pf.spicyNoodlePro === true && pf.restaurantPro !== true;
-            const baseDef = isPureSpicy
-                ? Object.assign({}, DEFAULT_RESTAURANT_CFG, {
-                    showBtnMarket: false,
-                    vipHourlyRate: 0,
-                    quickKitchenTags: 'អត់ផ្សិត, អត់បន្លែ, អត់ស្ពៃ, អត់គីមឈី, ទឹកស៊ុបដាច់, ខ្ចប់ទៅផ្ទះ, ធ្វើមុន, អត់ប៊ីចេង',
-                    quickExtrasList: '🥚 ពងទា:0.50:ម្ហូប, 🍜 មីថែម:0.75:ម្ហូប, 🧊 ទឹកកក ១ ធុង:1.00:ភេសជ្ជៈ, 🥤 ទឹកសុទ្ធ:0.50:ភេសជ្ជៈ'
-                })
-                : DEFAULT_RESTAURANT_CFG;
             const merged = (cloudObj && Number(cloudObj._updatedAt || 0) >= Number(localObj._updatedAt || 0))
-                ? Object.assign({}, baseDef, localObj, cloudObj)
-                : Object.assign({}, baseDef, localObj);
-            if (isPureSpicy) {
-                merged.showBtnMarket = false;
-                merged.vipHourlyRate = 0;
-            }
+                ? Object.assign({}, DEFAULT_RESTAURANT_CFG, localObj, cloudObj)
+                : Object.assign({}, DEFAULT_RESTAURANT_CFG, localObj);
             return merged;
         } catch (e) {
             return Object.assign({}, DEFAULT_RESTAURANT_CFG);
@@ -387,8 +373,8 @@
     window.isDineInOpenBillEnabled = function() {
         try {
             const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
-            // Single Source of Truth: MUST be explicitly turned ON in Admin Settings -> Tab 9 (pf.restaurantPro OR pf.spicyNoodlePro)
-            if (pf.restaurantPro !== true && pf.spicyNoodlePro !== true) return false;
+            // Single Source of Truth: MUST be explicitly turned ON in Admin Settings -> Tab 9 (pf.restaurantPro)
+            if (pf.restaurantPro !== true) return false;
             const cfg = diLoadCfg();
             // Active when restaurantPro is ON unless Admin/Manager explicitly paused it via Floor Plan header toggle
             if (cfg.enabled === false) return false;
@@ -399,7 +385,7 @@
     window.toggleDineInOpenBillMode = function() {
         if (!diIsMgrOrAdmin()) return diToast('⛔ មានតែ Admin ឬ Manager ប៉ុណ្ណោះអាចបិទ/បើកម៉ូដអាហារដ្ឋានបាន!', true);
         const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
-        if (pf.restaurantPro !== true && pf.spicyNoodlePro !== true) return diToast('⛔ សូមបើកមុខងារ «អាហារដ្ឋាន Pro» ឬ «ហាងមីហឹរ Pro» ក្នុង Admin Settings (Tab 9 -> 9.3) ជាមុនសិន!', true);
+        if (pf.restaurantPro !== true) return diToast('⛔ សូមបើកមុខងារ «អាហារដ្ឋាន Pro» ក្នុង Admin Settings (Tab 9 -> 9.3) ជាមុនសិន!', true);
         const next = !window.isDineInOpenBillEnabled();
         try { localStorage.setItem(DI_ENABLED_KEY(), String(next)); } catch (e) {}
         const curCfg = diLoadCfg();
@@ -984,10 +970,8 @@
             const itemModeBadge = (it.isTakeaway || it.orderMode === 'takeaway')
                 ? '<span style="display:inline-block;border:1.5px solid #000;padding:0 4px;font-size:11px;font-weight:900;margin-left:4px;">🛍️ ខ្ចប់</span>'
                 : (it.orderMode === 'delivery' ? '<span style="display:inline-block;border:1.5px solid #000;padding:0 4px;font-size:11px;font-weight:900;margin-left:4px;">🛵 ដឹក</span>' : '');
-            const spBadge = (it.spicyLevel !== undefined && it.spicyLevel !== '')
-                ? `<span style="display:inline-block;border:2px solid #000;background:#000;color:#fff;padding:1px 6px;font-size:12.5px;font-weight:900;margin-left:4px;">🌶️ កម្រិត ${diEsc(it.spicyLevel)}</span>`
-                : '';
-            const cleanDispName = String(it.baseName || it.name || it.itemName || 'Item').replace(/\s*\[🌶️[^\]]*\]/g, '');
+            const spBadge = '';
+            const cleanDispName = String(it.baseName || it.name || it.itemName || 'Item');
             const modLbl = (it.modifierLabel && !String(it.kitchenNote || '').includes(it.modifierLabel) && !cleanDispName.includes(it.modifierLabel)) ? diEsc(it.modifierLabel) : '';
             const sub = [modLbl, it.kitchenNote ? `${diEsc(it.kitchenNote)}` : '', it.note ? `${diEsc(it.note)}` : ''].filter(Boolean).join(' • ');
             return `<tr>
@@ -1171,12 +1155,10 @@
             const baseNote = c.kitchenNote || combinedRoundNote || '';
             return {
                 uid: 'SI_' + nowTs + '_' + idx + '_' + Math.random().toString(36).slice(2, 5),
-                id: (c.isSpicyBowl && c.baseProdId) ? c.baseProdId : c.id,
+                id: c.id,
                 baseProdId: c.baseProdId || c.id,
                 name: c.name,
                 baseName: c.baseName || c.name,
-                spicyLevel: c.spicyLevel !== undefined ? c.spicyLevel : '',
-                isSpicyBowl: Boolean(c.isSpicyBowl),
                 price: unitP,
                 riel: isFreeItem ? 0 : (Number(c.riel) || Math.round((unitP + modEx) * (window.cartRate || 4000))),
                 unit: c.unit || '',
@@ -3064,7 +3046,7 @@
                 const r = _origFpRender.apply(this, arguments);
                 const pf = (window.sysSettings && window.sysSettings.proFeatures) ? window.sysSettings.proFeatures : {};
                 const aCtrl = document.getElementById('skmFpAdminControls');
-                if ((pf.restaurantPro === true || pf.spicyNoodlePro === true) && aCtrl && !document.getElementById('skmDiModeToggleBtn')) {
+                if (pf.restaurantPro === true && aCtrl && !document.getElementById('skmDiModeToggleBtn')) {
                     const isOn = window.isDineInOpenBillEnabled();
                     const wrap = document.createElement('span');
                     wrap.style.cssText = 'display:inline-flex; gap:5px; flex-wrap:wrap;';
@@ -3207,7 +3189,7 @@
             window.toggleCartSummary.__skmDiAccordionHooked = true;
         }
 
-        // 8. Re-mount Restaurant/Spicy toolbar buttons after syncAdvancedPosButtons()
+        // 8. Re-mount Restaurant toolbar buttons after syncAdvancedPosButtons()
         if (typeof window.syncAdvancedPosButtons === 'function' && !window.syncAdvancedPosButtons.__skmDiToolbarHooked) {
             const _origSyncAdv = window.syncAdvancedPosButtons;
             window.syncAdvancedPosButtons = function() {
