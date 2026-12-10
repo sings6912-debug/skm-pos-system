@@ -1,22 +1,6 @@
-// Clean internal tags ([SLIP_URL:...], [KDS:...]) from notes for display/print/CSV
-window.cleanOrderNoteForDisplay = function(note, forReceipt = false) {
-    if (!note) return '';
-    let s = String(note)
-        .replace(/\[KDS:(PREP|READY)\]/g, '')
-        .replace(/\[SLIP_URL:[^\]]+\]/g, forReceipt ? '' : '📸 [មាន Slip]')
-        .replace(/\s{2,}/g, ' ')
-        .trim();
-    return s;
-};
-
 /**
  * finance.js - គ្រប់គ្រងវិក្កយបត្រ ការចំណាយ និងការទូទាត់ប្រាក់ (Invoices, Expenses & Settle Debt)
  */
-
-function getFinI18n() {
-    const lang = localStorage.getItem('app_lang') || 'km';
-    return (window.sysI18n && (window.sysI18n[lang] || window.sysI18n.km)) || {};
-}
 
 // ជំនួយការសម្រាប់បង្ហាញសារជូនដំណឹងដោយសុវត្ថិភាព
 function notifyFinanceUser(msg, title = 'ជូនដំណឹង', isError = false) {
@@ -53,32 +37,12 @@ async function syncInvoiceToCloud(inv) {
             paid_amount: parseFloat(inv.paidUsd || inv.paidAmount || 0),
             status: inv.status || 'unpaid',
             seller: inv.seller || inv.cashier || '',
-            order_data: (inv.items || []).map(it => { if (!it || typeof it !== 'object') return it; const { image: _img, ...rest } = it; return rest; }),
+            order_data: inv.items || [],
             note: inv.note || '',
             timestamp: inv.timestamp || Date.now()
         });
     } catch (e) {
         console.warn("Cloud Invoice Sync Warning:", e);
-    }
-}
-
-
-async function syncProductsQtyToCloud(itemIds) {
-    if (!window.supabaseClient || !navigator.onLine || !window.inventory) return;
-    try {
-        const bId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
-        const uniqueIds = [...new Set((itemIds || []).map(x => String(x)))];
-        for (const pid of uniqueIds) {
-            const realItem = window.inventory.find(p => p && String(p.id) === pid);
-            if (realItem) {
-                await window.supabaseClient.from('pos_products')
-                    .update({ qty: Math.max(0, parseFloat(realItem.qty) || 0), updated_at: new Date().toISOString() })
-                    .eq('id', String(realItem.id))
-                    .eq('branch_id', bId);
-            }
-        }
-    } catch (err) {
-        console.warn("Cloud Product Qty Sync Warning:", err);
     }
 }
 
@@ -128,7 +92,6 @@ window.changeInvoicePage = function(page) {
 };
 
 window.renderUnpaid = function() {
-    const d = getFinI18n();
     const tableBody = document.getElementById('unpaidTable') || document.querySelector('#mainUnpaidTable tbody');
     const pageContainer = document.getElementById('invoicePagination');
     if (!tableBody) return;
@@ -214,7 +177,7 @@ window.renderUnpaid = function() {
     });
 
     if (filtered.length === 0) {
-        tableBody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:20px;">${d.noInvRecords || 'មិនមានទិន្នន័យវិក្កយបត្រទេ'}</td></tr>`;
+        tableBody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:20px;">មិនមានទិន្នន័យវិក្កយបត្រទេ</td></tr>`;
         if(pageContainer) pageContainer.innerHTML = '';
         const paidEl = document.getElementById('summaryInvoicePaid');
         const unpaidEl = document.getElementById('summaryInvoiceUnpaid');
@@ -265,43 +228,42 @@ window.renderUnpaid = function() {
 
         let statusBadge = '';
         if (status === 'paid') {
-            statusBadge = `<span class="badge" style="background:rgba(16,185,129,0.15); color:#10b981; padding:4px 8px; border-radius:12px; font-weight:bold;">${d.stPaid || 'ទូទាត់រួច'}</span>`;
+            statusBadge = '<span class="badge" style="background:rgba(16,185,129,0.15); color:#10b981; padding:4px 8px; border-radius:12px; font-weight:bold;">ទូទាត់រួច</span>';
         } else if (status === 'ready') {
-            statusBadge = `<span class="badge" style="background:rgba(56,189,248,0.15); color:#0284c7; padding:4px 8px; border-radius:12px; font-weight:bold;">${d.stReady || 'រួចរាល់'}</span>`;
+            statusBadge = '<span class="badge" style="background:rgba(56,189,248,0.15); color:#0284c7; padding:4px 8px; border-radius:12px; font-weight:bold;">រួចរាល់</span>';
         } else if (status === 'preorder') {
-            statusBadge = `<span class="badge" style="background:rgba(139,92,246,0.15); color:#8b5cf6; padding:4px 8px; border-radius:12px; font-weight:bold;">${d.stPreorder || 'កក់មុន'}</span>`;
+            statusBadge = '<span class="badge" style="background:rgba(139,92,246,0.15); color:#8b5cf6; padding:4px 8px; border-radius:12px; font-weight:bold;">កក់មុន</span>';
         } else {
-            statusBadge = `<span class="badge" style="background:rgba(245,158,11,0.15); color:#f59e0b; padding:4px 8px; border-radius:12px; font-weight:bold;">${d.stUnpaid || 'រង់ចាំទូទាត់'}</span>`;
+            statusBadge = '<span class="badge" style="background:rgba(245,158,11,0.15); color:#f59e0b; padding:4px 8px; border-radius:12px; font-weight:bold;">រង់ចាំទូទាត់</span>';
         }
 
         let actionButtons = `<div style="display: flex; gap: 4px; justify-content: center; align-items: center; flex-wrap: wrap;">`;
-        actionButtons += `<button class="btn btn-outline" style="padding: 4px 7px; font-size: 11px;" onclick="window.viewInvoiceDetails('${invId}')" title="មើលលម្អិត">${d.btnViewShort || '👁️ មើល'}</button>`;
+        actionButtons += `<button class="btn btn-outline" style="padding: 4px 7px; font-size: 11px;" onclick="window.viewInvoiceDetails('${invId}')" title="មើលលម្អិត">👁️ មើល</button>`;
         
         if (window.currentRole === 'admin' || window.currentRole === 'manager' || status !== 'paid') {
-            actionButtons += `<button class="btn btn-warning" style="padding: 4px 7px; font-size: 11px;" onclick="window.openInvoiceEditModal('${invId}')" title="កែប្រែវិក្កយបត្រ ឬការកុម្ម៉ង់">${d.btnEdit || '✏️ កែប្រែ'}</button>`;
+            actionButtons += `<button class="btn btn-warning" style="padding: 4px 7px; font-size: 11px;" onclick="window.openInvoiceEditModal('${invId}')" title="កែប្រែវិក្កយបត្រ ឬការកុម្ម៉ង់">✏️ កែប្រែ</button>`;
         }
 
         if (status !== 'paid') {
-            actionButtons += `<button class="btn btn-success" style="padding: 4px 7px; font-size: 11px;" onclick="window.openDebtPaymentModal('${invId}')" title="ទូទាត់ប្រាក់">${d.btnPayShort || '💸 ទូទាត់'}</button>`;
+            actionButtons += `<button class="btn btn-success" style="padding: 4px 7px; font-size: 11px;" onclick="window.openDebtPaymentModal('${invId}')" title="ទូទាត់ប្រាក់">💸 ទូទាត់</button>`;
             if (status !== 'ready') {
-                actionButtons += `<button class="btn btn-primary" style="padding: 4px 7px; font-size: 11px; background:#0284c7; color: #fff; border: none;" onclick="window.notifyCustomerOrderDone('${invId}')" title="ប្រាប់ភ្ញៀវថារួចរាល់">${d.btnReadyShort || '📢 រួចរាល់'}</button>`;
+                actionButtons += `<button class="btn btn-primary" style="padding: 4px 7px; font-size: 11px; background:#0284c7; color: #fff; border: none;" onclick="window.notifyCustomerOrderDone('${invId}')" title="ប្រាប់ភ្ញៀវថារួចរាល់">📢 រួចរាល់</button>`;
             }
         }
 
         const isNoteDone = (inv.note || '').includes('[✅ រួចរាល់]');
         if (isNoteDone) {
-            actionButtons += `<button class="btn" style="padding: 4px 7px; font-size: 11px; background:#64748b; color: #fff; border: none;" onclick="window.markAsDone('${invId}')" title="ដកចំណាំចេញវិញ">${d.btnUndoDone || '❌ ដកចេញ'}</button>`;
+            actionButtons += `<button class="btn" style="padding: 4px 7px; font-size: 11px; background:#64748b; color: #fff; border: none;" onclick="window.markAsDone('${invId}')" title="ដកចំណាំចេញវិញ">❌ ដកចេញ</button>`;
         } else {
-            actionButtons += `<button class="btn" style="padding: 4px 7px; font-size: 11px; background:#10b981; color: #fff; border: none;" onclick="window.markAsDone('${invId}')" title="កត់ចំណាំថាធ្វើរួច">${d.btnMarkDone || '✅ ធ្វើរួច'}</button>`;
+            actionButtons += `<button class="btn" style="padding: 4px 7px; font-size: 11px; background:#10b981; color: #fff; border: none;" onclick="window.markAsDone('${invId}')" title="កត់ចំណាំថាធ្វើរួច">✅ ធ្វើរួច</button>`;
         }
 
         if (window.currentRole === 'admin' || window.currentRole === 'manager') {
-            actionButtons += `<button class="btn btn-danger" style="padding: 4px 7px; font-size: 11px; background:#ef4444; color: #fff; border: none;" onclick="window.deleteInvoiceRecord('${invId}')" title="លុបចោល">${d.btnDelete || '🗑️ លុប'}</button>`;
+            actionButtons += `<button class="btn btn-danger" style="padding: 4px 7px; font-size: 11px; background:#ef4444; color: #fff; border: none;" onclick="window.deleteInvoiceRecord('${invId}')" title="លុបចោល">🗑️ លុប</button>`;
         }
         actionButtons += `</div>`;
 
-        const cleanUnpaidNote = window.cleanOrderNoteForDisplay(inv.note, false);
-        const safeNote = cleanUnpaidNote ? (window.escapeHTML ? window.escapeHTML(cleanUnpaidNote) : cleanUnpaidNote) : '';
+        const safeNote = inv.note ? (window.escapeHTML ? window.escapeHTML(inv.note) : inv.note) : '';
         const noteTag = safeNote ? `<br><small style="color:#0284c7; font-weight:bold;">📝 ${safeNote}</small>` : '';
 
         const row = document.createElement('tr');
@@ -327,9 +289,9 @@ window.renderUnpaid = function() {
         if (window.invListItemsPerPage === 'all' || totalItems <= window.invListItemsPerPage) {
             pageContainer.innerHTML = '';
         } else {
-            let pageHtml = `<button class="btn btn-outline" ${window.invListCurrentPage === 1 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : `onclick="window.changeInvoicePage(${window.invListCurrentPage - 1})"`}>${d.btnPrevPage || '◀ មុន'}</button>`;
+            let pageHtml = `<button class="btn btn-outline" ${window.invListCurrentPage === 1 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : `onclick="window.changeInvoicePage(${window.invListCurrentPage - 1})"`}>◀ មុន</button>`;
             pageHtml += `<span style="font-weight:bold; font-size:var(--fs-14);">ទំព័រ ${window.invListCurrentPage} នៃ ${totalPages} <small style="color:var(--text-muted); font-weight:normal;">(សរុប ${totalItems} វិក្កយបត្រ)</small></span>`;
-            pageHtml += `<button class="btn btn-outline" ${window.invListCurrentPage === totalPages ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : `onclick="window.changeInvoicePage(${window.invListCurrentPage + 1})"`}>${d.btnNextPage || 'បន្ទាប់ ▶'}</button>`;
+            pageHtml += `<button class="btn btn-outline" ${window.invListCurrentPage === totalPages ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : `onclick="window.changeInvoicePage(${window.invListCurrentPage + 1})"`}>បន្ទាប់ ▶</button>`;
             pageContainer.innerHTML = pageHtml;
         }
     }
@@ -360,8 +322,7 @@ window.notifyCustomerOrderDone = async function(invId) {
     await syncInvoiceToCloud(inv);
 
     const shopName = window.shopName || localStorage.getItem(window.getBranchKey('shop_name')) || 'ហាងរបស់យើង';
-    const cleanReadyNote = window.cleanOrderNoteForDisplay(inv.note, true);
-    const noteLine = cleanReadyNote ? `\n📝 ចំណាំ៖ ${cleanReadyNote}` : '';
+    const noteLine = inv.note ? `\n📝 ចំណាំ៖ ${inv.note}` : '';
     const message = `🎉 សួស្តី ${inv.customerName || inv.customer || 'អតិថិជន'}!\n\nការកុម្ម៉ង់លេខ [${invId}] របស់អ្នកនៅហាង "${shopName}" ត្រូវបានរៀបចំរួចរាល់ហើយ! 🛍️${noteLine}\n\n💵 សរុបទឹកប្រាក់៖ $${parseFloat(inv.totalAmount || inv.total || 0).toFixed(2)}\nសូមអញ្ជើញមកទទួលទំនិញ ឬរង់ចាំការដឹកជញ្ជូន។ អរគុណច្រើន! 🙏`;
 
     try {
@@ -378,7 +339,7 @@ window.notifyCustomerOrderDone = async function(invId) {
         }
     } catch(e) { console.warn("Telegram error:", e); }
 
-    setTimeout(() => { if (typeof window.touchCloudSync === 'function') window.touchCloudSync(); else if (typeof window.saveData === 'function') window.saveData(window.userAccounts); }, 100);
+    setTimeout(() => { if (typeof window.saveData === 'function') window.saveData(window.userAccounts); }, 100);
 
     if (typeof window.showToast === 'function') {
         window.showToast(`✅ ការកុម្ម៉ង់ ${invId} បានរៀបចំរួចរាល់!`);
@@ -478,16 +439,25 @@ window.processDebtPayment = async function() {
     if (inv.paidUsd >= (total - 0.01)) {
         inv.status = 'paid';
         if (wasPreorder && Array.isArray(inv.items) && window.inventory) {
+            const parentsToSyncPre = [];
             inv.items.forEach(item => {
                 if (!item || !item.id) return;
-                const realItem = window.inventory.find(p => p && String(p.id) === String(item.id));
-                if (realItem) {
-                    const q = parseInt(item.cartQty !== undefined ? item.cartQty : item.qty) || 1;
-                    realItem.qty = Math.max(0, (parseFloat(realItem.qty) || 0) - q);
+                const q = parseInt(item.cartQty !== undefined ? item.cartQty : item.qty) || 1;
+                if (typeof window.skmApplyItemStockDelta === 'function') {
+                    const resD = window.skmApplyItemStockDelta(item, -q);
+                    if (resD && resD.changed && resD.parent) parentsToSyncPre.push(resD.parent);
+                } else {
+                    const realItem = window.inventory.find(p => p && String(p.id) === String(item.id));
+                    if (realItem) {
+                        realItem.qty = Math.max(0, (parseFloat(realItem.qty) || 0) - q);
+                        parentsToSyncPre.push(realItem);
+                    }
                 }
             });
             localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
-            await syncProductsQtyToCloud(inv.items.map(it => it && it.id).filter(Boolean));
+            if (parentsToSyncPre.length > 0 && typeof window.skmSyncProductsToCloud === 'function') {
+                await window.skmSyncProductsToCloud(parentsToSyncPre);
+            }
         }
     }
 
@@ -500,7 +470,7 @@ window.processDebtPayment = async function() {
         window.logAction('update', inv.customer || inv.customerName, 0, `បានទូទាត់ប្រាក់ $${totalPaidNow.toFixed(2)} សម្រាប់វិក្កយបត្រ ${inv.id || inv.invoiceNo || 'ចាស់'}`, window.activeUser);
     }
 
-    setTimeout(() => { if (typeof window.touchCloudSync === 'function') window.touchCloudSync(); else if (typeof window.saveData === 'function') window.saveData(window.userAccounts); }, 100);
+    setTimeout(() => { if (typeof window.saveData === 'function') window.saveData(window.userAccounts); }, 100);
 
     document.getElementById('debtPaymentModal').style.display = 'none';
     notifyFinanceUser("✅ បានកត់ត្រាការទូទាត់ប្រាក់ជោគជ័យ!", "ជោគជ័យ");
@@ -512,288 +482,6 @@ window.processDebtPayment = async function() {
 
 window.currentEditingInvoice = null;
 window.originalEditingInvoiceItems = [];
-
-// =========================================================================
-// ✏️ SMART SEARCHABLE PRODUCT PICKER FOR EDIT INVOICE MODAL (v12.49)
-// =========================================================================
-window._editInvSearchHighlightIdx = -1;
-window._editInvFilteredMatches = [];
-
-function _escEditInvHtml(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-}
-
-function _ensureEditInvSearchStyles() {
-    if (document.getElementById('skm-edit-inv-search-style')) return;
-    const st = document.createElement('style');
-    st.id = 'skm-edit-inv-search-style';
-    st.innerHTML = `
-        .skm-edit-inv-search-wrap { position: relative; flex: 1; min-width: 0; }
-        .skm-edit-inv-search-clear {
-            position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-            background: rgba(148,163,184,0.22); color: var(--text-muted, #94a3b8);
-            border: none; width: 24px; height: 24px; border-radius: 50%;
-            cursor: pointer; font-size: 12px; font-weight: 800;
-            display: none; align-items: center; justify-content: center; padding: 0;
-        }
-        .skm-edit-inv-search-clear:hover { background: var(--danger, #ef4444); color: #fff; }
-        .skm-edit-inv-dropdown {
-            display: none; position: absolute; top: calc(100% + 5px); left: 0; right: 0;
-            max-height: 270px; overflow-y: auto; z-index: 2500;
-            background: var(--bg-card, #1e293b); color: var(--text-main, #f8fafc);
-            border: 1.5px solid var(--primary, #10b981); border-radius: 10px;
-            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
-        }
-        .skm-edit-inv-opt {
-            padding: 9px 12px; cursor: pointer; display: flex; justify-content: space-between;
-            align-items: center; gap: 10px; border-bottom: 1px solid var(--border, rgba(148,163,184,0.18));
-            transition: background 0.12s ease;
-        }
-        .skm-edit-inv-opt:last-child { border-bottom: none; }
-        .skm-edit-inv-opt:hover, .skm-edit-inv-opt.is-active {
-            background: rgba(16, 185, 129, 0.16);
-        }
-        .skm-edit-inv-opt-name {
-            font-weight: 800; font-size: 13.5px; color: var(--text-main, #f8fafc);
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        }
-        .skm-edit-inv-opt-sub {
-            font-size: 11px; color: var(--text-muted, #94a3b8); margin-top: 2px;
-            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-        }
-        .skm-edit-inv-opt-meta {
-            text-align: right; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 2px;
-        }
-        .skm-edit-inv-opt-price { font-weight: 900; font-size: 13.5px; color: var(--success, #10b981); }
-        .skm-edit-inv-opt-stock { font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; }
-        .skm-edit-inv-dd-footer {
-            padding: 7px 12px; font-size: 11px; text-align: center;
-            color: var(--text-muted, #94a3b8); background: rgba(0,0,0,0.08);
-        }
-    `;
-    document.head.appendChild(st);
-}
-
-function _ensureEditInvSearchBoxMounted() {
-    _ensureEditInvSearchStyles();
-    const existingInp = document.getElementById('editInvProductSearch');
-    if (existingInp) return existingInp;
-
-    // Fallback auto-upgrade in case an older cached index.html still has plain <select id="editInvAddItemSelect">
-    const sel = document.getElementById('editInvAddItemSelect');
-    if (!sel || !sel.parentElement) return null;
-    const host = sel.parentElement;
-    host.classList.add('skm-edit-inv-search-wrap');
-    sel.style.display = 'none';
-
-    const inp = document.createElement('input');
-    inp.type = 'text';
-    inp.id = 'editInvProductSearch';
-    inp.className = 'form-control';
-    inp.autocomplete = 'off';
-    inp.placeholder = '🔍 វាយឈ្មោះទំនិញ ឬស្កេនបាកូដដើម្បីស្វែងរក...';
-    inp.style.cssText = 'width:100%; padding-right:36px;';
-    inp.setAttribute('oninput', 'window.filterEditInvProducts(this.value)');
-    inp.setAttribute('onfocus', 'window.filterEditInvProducts(this.value)');
-    inp.setAttribute('onkeydown', 'window.handleEditInvSearchKey(event)');
-
-    const clr = document.createElement('button');
-    clr.type = 'button';
-    clr.id = 'editInvSearchClearBtn';
-    clr.className = 'skm-edit-inv-search-clear';
-    clr.title = 'សម្អាត';
-    clr.textContent = '✕';
-    clr.setAttribute('onclick', 'window.clearEditInvProductSearch()');
-
-    const dd = document.createElement('div');
-    dd.id = 'editInvSearchResults';
-    dd.className = 'skm-edit-inv-dropdown';
-
-    host.insertBefore(inp, sel);
-    host.insertBefore(clr, sel);
-    host.insertBefore(dd, sel);
-    return inp;
-}
-
-window.clearEditInvProductSearch = function() {
-    const inp = document.getElementById('editInvProductSearch');
-    const clr = document.getElementById('editInvSearchClearBtn');
-    const sel = document.getElementById('editInvAddItemSelect');
-    if (inp) { inp.value = ''; inp.focus(); }
-    if (clr) clr.style.display = 'none';
-    if (sel) sel.value = '';
-    window._editInvSearchHighlightIdx = -1;
-    window.filterEditInvProducts('');
-};
-
-window.hideEditInvSearchDropdown = function() {
-    const dd = document.getElementById('editInvSearchResults');
-    if (dd) dd.style.display = 'none';
-};
-
-window.filterEditInvProducts = function(rawQuery) {
-    const dd = document.getElementById('editInvSearchResults');
-    const clr = document.getElementById('editInvSearchClearBtn');
-    const sel = document.getElementById('editInvAddItemSelect');
-    if (!dd) return;
-
-    const q = String(rawQuery || '').trim().toLowerCase();
-    if (clr) clr.style.display = q ? 'inline-flex' : 'none';
-    if (!q && sel) sel.value = '';
-
-    const products = window.inventory || JSON.parse(localStorage.getItem(window.getBranchKey('inv_pro'))) || [];
-    const allowZero = Boolean(
-        (window.sysSettings && window.sysSettings.preorder) ||
-        (window.currentEditingInvoice && String(window.currentEditingInvoice.status || '').toLowerCase() === 'preorder')
-    );
-
-    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
-    const matched = [];
-    for (let i = 0; i < products.length; i++) {
-        const p = products[i];
-        if (!p) continue;
-        const pQty = parseFloat(p.qty) || 0;
-        if (!allowZero && pQty <= 0) continue;
-
-        if (tokens.length > 0) {
-            const hay = `${p.name || ''} ${p.customId || ''} ${p.id || ''} ${p.category || ''}`.toLowerCase();
-            let ok = true;
-            for (let t = 0; t < tokens.length; t++) {
-                if (!hay.includes(tokens[t])) { ok = false; break; }
-            }
-            if (!ok) continue;
-        }
-        matched.push(p);
-    }
-
-    // Prioritize exact barcode/prefix matches when searching
-    if (q) {
-        matched.sort((a, b) => {
-            const aCode = String(a.customId || a.id || '').toLowerCase();
-            const bCode = String(b.customId || b.id || '').toLowerCase();
-            if (aCode === q && bCode !== q) return -1;
-            if (bCode === q && aCode !== q) return 1;
-            const aStarts = String(a.name || '').toLowerCase().startsWith(q) ? 0 : 1;
-            const bStarts = String(b.name || '').toLowerCase().startsWith(q) ? 0 : 1;
-            return aStarts - bStarts;
-        });
-    }
-
-    const MAX_SHOW = 40;
-    const sliced = matched.slice(0, MAX_SHOW);
-    window._editInvFilteredMatches = sliced;
-    window._editInvSearchHighlightIdx = sliced.length > 0 ? 0 : -1;
-
-    if (sliced.length === 0) {
-        dd.innerHTML = `<div style="padding:14px; text-align:center; color:var(--text-muted,#94a3b8); font-size:13px;">❌ រកមិនឃើញទំនិញ "${_escEditInvHtml(rawQuery)}" ទេ</div>`;
-        dd.style.display = 'block';
-        return;
-    }
-
-    const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || (window.currentEditingInvoice && window.currentEditingInvoice.rate) || window.cartRate || 4000;
-    let html = sliced.map((p, idx) => {
-        const unitUsd = parseFloat(p.price) > 0 ? parseFloat(p.price) : ((parseFloat(p.riel) || 0) / rate);
-        const qtyVal = parseFloat(p.qty) || 0;
-        const stockStyle = qtyVal <= 0
-            ? 'background:rgba(239,68,68,0.16); color:#ef4444;'
-            : (qtyVal <= 5 ? 'background:rgba(245,158,11,0.18); color:#f59e0b;' : 'background:rgba(16,185,129,0.15); color:#10b981;');
-        const subMeta = [p.customId ? `កូដ: ${p.customId}` : '', p.category || ''].filter(Boolean).join(' • ');
-        return `<div class="skm-edit-inv-opt${idx === 0 && q ? ' is-active' : ''}" data-idx="${idx}" onmousedown="event.preventDefault(); window.pickEditInvProduct('${_escEditInvHtml(p.id)}')">
-            <div style="min-width:0; flex:1;">
-                <div class="skm-edit-inv-opt-name">${_escEditInvHtml(p.name || 'ទំនិញ')}</div>
-                ${subMeta ? `<div class="skm-edit-inv-opt-sub">${_escEditInvHtml(subMeta)}</div>` : ''}
-            </div>
-            <div class="skm-edit-inv-opt-meta">
-                <span class="skm-edit-inv-opt-price">$${unitUsd.toFixed(2)}</span>
-                <span class="skm-edit-inv-opt-stock" style="${stockStyle}">ស្តុក: ${qtyVal}</span>
-            </div>
-        </div>`;
-    }).join('');
-
-    if (matched.length > MAX_SHOW) {
-        html += `<div class="skm-edit-inv-dd-footer">បង្ហាញ ${MAX_SHOW} / ${matched.length} មុខ — សូមវាយអក្សរបន្ថែមដើម្បីស្វែងរកកាន់តែច្បាស់</div>`;
-    }
-    dd.innerHTML = html;
-    dd.style.display = 'block';
-};
-
-window.handleEditInvSearchKey = function(e) {
-    const dd = document.getElementById('editInvSearchResults');
-    const list = window._editInvFilteredMatches || [];
-    if (e.key === 'Escape') {
-        window.hideEditInvSearchDropdown();
-        return;
-    }
-    if (e.key === 'ArrowDown') {
-        if (!list.length) return;
-        e.preventDefault();
-        window._editInvSearchHighlightIdx = (window._editInvSearchHighlightIdx + 1) % list.length;
-        _refreshEditInvDropdownHighlight();
-        return;
-    }
-    if (e.key === 'ArrowUp') {
-        if (!list.length) return;
-        e.preventDefault();
-        window._editInvSearchHighlightIdx = (window._editInvSearchHighlightIdx - 1 + list.length) % list.length;
-        _refreshEditInvDropdownHighlight();
-        return;
-    }
-    if (e.key === 'Enter') {
-        e.preventDefault();
-        const inp = document.getElementById('editInvProductSearch');
-        const q = (inp ? inp.value : '').trim().toLowerCase();
-        if (!q && (!dd || dd.style.display === 'none')) return;
-
-        // 1. Exact barcode/SKU match (for USB/Bluetooth barcode scanners)
-        if (q) {
-            const products = window.inventory || JSON.parse(localStorage.getItem(window.getBranchKey('inv_pro'))) || [];
-            const exact = products.find(p => p && (
-                String(p.customId || '').trim().toLowerCase() === q ||
-                String(p.id || '').trim().toLowerCase() === q
-            ));
-            if (exact) {
-                window.pickEditInvProduct(exact.id);
-                return;
-            }
-        }
-        // 2. Highlighted or top search match
-        const pickIdx = window._editInvSearchHighlightIdx >= 0 ? window._editInvSearchHighlightIdx : 0;
-        if (list[pickIdx]) {
-            window.pickEditInvProduct(list[pickIdx].id);
-        }
-    }
-};
-
-function _refreshEditInvDropdownHighlight() {
-    const dd = document.getElementById('editInvSearchResults');
-    if (!dd) return;
-    const opts = dd.querySelectorAll('.skm-edit-inv-opt');
-    opts.forEach((el, i) => {
-        const active = i === window._editInvSearchHighlightIdx;
-        el.classList.toggle('is-active', active);
-        if (active) el.scrollIntoView({ block: 'nearest' });
-    });
-}
-
-window.pickEditInvProduct = function(productId) {
-    if (!productId) return;
-    const sel = document.getElementById('editInvAddItemSelect');
-    if (sel) sel.value = String(productId);
-    window.addItemToEditingInvoice(productId);
-};
-
-if (!window._skmEditInvOutsideClickBound) {
-    window._skmEditInvOutsideClickBound = true;
-    document.addEventListener('click', function(e) {
-        const dd = document.getElementById('editInvSearchResults');
-        const inp = document.getElementById('editInvProductSearch');
-        const clr = document.getElementById('editInvSearchClearBtn');
-        if (!dd || dd.style.display === 'none') return;
-        if (e.target !== inp && e.target !== clr && !dd.contains(e.target)) {
-            dd.style.display = 'none';
-        }
-    });
-}
 
 window.openInvoiceEditModal = function(invId) {
     let invoices = window.invoices || JSON.parse(localStorage.getItem(window.getBranchKey('invoices_pro'))) || [];
@@ -816,30 +504,42 @@ window.openInvoiceEditModal = function(invId) {
     document.getElementById('editInvName').value = inv.customer || inv.customerName || '';
     document.getElementById('editInvPhone').value = inv.phone || inv.customerPhone || '';
 
-    const searchInp = _ensureEditInvSearchBoxMounted();
-    if (searchInp) searchInp.value = '';
-    const clrBtn = document.getElementById('editInvSearchClearBtn');
-    if (clrBtn) clrBtn.style.display = 'none';
-    window.hideEditInvSearchDropdown();
-    window._editInvFilteredMatches = [];
-    window._editInvSearchHighlightIdx = -1;
-
     const addSelect = document.getElementById('editInvAddItemSelect');
     if (addSelect) {
         let products = window.inventory || JSON.parse(localStorage.getItem(window.getBranchKey('inv_pro'))) || [];
         addSelect.innerHTML = '<option value="">-- ជ្រើសរើសទំនិញបន្ថែម --</option>';
         const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || inv.rate || window.cartRate || 4000;
+        const varSetsOn = Boolean(window.sysSettings && window.sysSettings.proFeatures && window.sysSettings.proFeatures.variantSets === true);
+        const allowPre = Boolean(window.sysSettings && window.sysSettings.preorder);
         products.forEach(p => {
-            if (p && (parseFloat(p.qty) > 0 || (window.sysSettings && window.sysSettings.preorder))) {
+            if (!p) return;
+            const hasVars = varSetsOn && ((Array.isArray(p.variants) && p.variants.length > 0) || p.bundle);
+            if (hasVars) {
+                (p.variants || []).forEach((v, idx) => {
+                    if (!v) return;
+                    const vQty = v.qty !== undefined && v.qty !== null ? (parseInt(v.qty) || 0) : (parseInt(p.qty) || 0);
+                    if (vQty > 0 || allowPre) {
+                        const vUsd = parseFloat(v.price) > 0 ? parseFloat(v.price) : ((parseFloat(v.riel) || 0) / rate);
+                        const vKey = `${p.id}__VAR__${v.vid || idx}`;
+                        addSelect.innerHTML += `<option value="${vKey}">🎭 ${p.name} (${v.name}) — $${vUsd.toFixed(2)} | សល់: ${vQty}</option>`;
+                    }
+                });
+                if (p.bundle && typeof p.bundle === 'object') {
+                    const setQty = Math.max(1, parseInt(p.bundle.setQty) || 14);
+                    const bUsd = parseFloat(p.bundle.price) > 0 ? parseFloat(p.bundle.price) : ((parseFloat(p.bundle.riel) || 0) / rate);
+                    if ((parseInt(p.qty) || 0) >= setQty || allowPre) {
+                        addSelect.innerHTML += `<option value="${p.id}__BUNDLE">📦 ${p.name} [${p.bundle.label || ('សំណុំ ' + setQty)}] — $${bUsd.toFixed(2)} | ស្តុក: ${p.qty}</option>`;
+                    }
+                }
+            } else if (parseFloat(p.qty) > 0 || allowPre) {
                 const unitUsd = parseFloat(p.price) > 0 ? parseFloat(p.price) : ((parseFloat(p.riel) || 0) / rate);
-                addSelect.innerHTML += `<option value="${_escEditInvHtml(p.id)}">${_escEditInvHtml(p.name)} ($${unitUsd.toFixed(2)} | ស្តុក: ${p.qty})</option>`;
+                addSelect.innerHTML += `<option value="${p.id}">${p.name} ($${unitUsd.toFixed(2)} | ស្តុក: ${p.qty})</option>`;
             }
         });
     }
 
     window.renderEditingInvoiceItems();
     modal.style.display = 'flex';
-    if (searchInp) setTimeout(() => searchInp.focus(), 80);
 };
 
 window.renderEditingInvoiceItems = function() {
@@ -866,7 +566,7 @@ window.renderEditingInvoiceItems = function() {
 
         const tr = document.createElement('tr');
         tr.innerHTML = `
-            <td><b>${_escEditInvHtml(it.name || it.title)}</b><br><small style="color:#888;">$${price.toFixed(2)}</small></td>
+            <td><b>${it.name || it.title}</b><br><small style="color:#888;">$${price.toFixed(2)}</small></td>
             <td style="text-align: center;">
                 <input type="number" min="1" value="${qty}" class="form-control" style="width: 70px; text-align: center; margin: auto;" onchange="window.updateEditInvoiceItemQty(${idx}, this.value)">
             </td>
@@ -883,6 +583,27 @@ window.renderEditingInvoiceItems = function() {
     if (totalPreview) totalPreview.innerText = `$${grandTotal.toFixed(2)}`;
 };
 
+function getEditingItemAvailableStock(item) {
+    if (!item || !window.inventory) return null;
+    if (item.skmVariantMeta && item.skmVariantMeta.parentId) {
+        const parent = window.inventory.find(p => p && String(p.id) === String(item.skmVariantMeta.parentId));
+        if (!parent) return null;
+        const found = (typeof window.skmFindVariantInProduct === 'function')
+            ? window.skmFindVariantInProduct(parent, item)
+            : { variant: Array.isArray(parent.variants) ? parent.variants[item.skmVariantMeta.variantIndex] : null };
+        if (found.variant && found.variant.qty !== undefined && found.variant.qty !== null) return Math.max(0, parseInt(found.variant.qty) || 0);
+        return Math.max(0, parseInt(parent.qty) || 0);
+    }
+    if (item.skmBundleMeta && item.skmBundleMeta.parentId) {
+        const parent = window.inventory.find(p => p && String(p.id) === String(item.skmBundleMeta.parentId));
+        if (!parent) return null;
+        const setQty = Math.max(1, parseInt(item.skmBundleMeta.deductQty || parent.bundle?.setQty) || 14);
+        return Math.floor(Math.max(0, parseInt(parent.qty) || 0) / setQty);
+    }
+    const realItem = window.inventory.find(i => i && String(i.id) === String(item.id));
+    return realItem ? Math.max(0, parseFloat(realItem.qty) || 0) : null;
+}
+
 window.updateEditInvoiceItemQty = function(idx, newQty) {
     if (!window.currentEditingInvoice || !window.currentEditingInvoice.items[idx]) return;
     const val = parseInt(newQty) || 1;
@@ -890,16 +611,18 @@ window.updateEditInvoiceItemQty = function(idx, newQty) {
     const isPreorderInv = String(window.currentEditingInvoice.status || '').toLowerCase() === 'preorder';
 
     if (window.inventory && !isPreorderInv && !(window.sysSettings && window.sysSettings.preorder)) {
-        const realItem = window.inventory.find(i => i && String(i.id) === String(item.id));
+        const availNow = getEditingItemAvailableStock(item);
         const origQtyInInv = (window.originalEditingInvoiceItems || [])
             .filter(orig => orig && String(orig.id) === String(item.id))
             .reduce((sum, orig) => sum + (parseInt(orig.cartQty !== undefined ? orig.cartQty : orig.qty) || 1), 0);
 
-        const maxAllowed = (realItem ? (parseFloat(realItem.qty) || 0) : 0) + origQtyInInv;
-        if (realItem && val > maxAllowed) {
-            notifyFinanceUser(`⚠️ ស្តុកមិនគ្រប់គ្រាន់ទេ! (អាចដាក់បានច្រើនបំផុតត្រឹម ${maxAllowed})`, 'ស្តុកមិនគ្រប់', true);
-            window.renderEditingInvoiceItems();
-            return;
+        if (availNow !== null) {
+            const maxAllowed = availNow + origQtyInInv;
+            if (val > maxAllowed) {
+                notifyFinanceUser(`⚠️ ស្តុកមិនគ្រប់គ្រាន់ទេ! (អាចដាក់បានច្រើនបំផុតត្រឹម ${maxAllowed})`, 'ស្តុកមិនគ្រប់', true);
+                window.renderEditingInvoiceItems();
+                return;
+            }
         }
     }
 
@@ -909,100 +632,100 @@ window.updateEditInvoiceItemQty = function(idx, newQty) {
 };
 
 window.removeEditInvoiceItem = function(idx) {
-    if (!window.currentEditingInvoice || !Array.isArray(window.currentEditingInvoice.items)) return;
-    const item = window.currentEditingInvoice.items[idx];
-    if (!item) return;
-
-    const itemName = item.name || item.title || 'ទំនិញនេះ';
-    const qty = parseInt(item.cartQty !== undefined ? item.cartQty : (item.qty || item.quantity || 1)) || 1;
-
-    const doRemove = () => {
-        if (!window.currentEditingInvoice || !Array.isArray(window.currentEditingInvoice.items)) return;
-        if (!window.currentEditingInvoice.items[idx]) return;
-        window.currentEditingInvoice.items.splice(idx, 1);
-        window.renderEditingInvoiceItems();
-        if (typeof window.showToast === 'function') {
-            window.showToast(`🗑️ បានដក "${itemName}" ចេញពីវិក្កយបត្រ`);
-        }
-    };
-
-    const msg = `⚠️ តើអ្នកពិតជាចង់លុប "${itemName}" (x${qty}) ចេញពីវិក្កយបត្រនេះមែនទេ?`;
-    if (typeof window.ksMsg === 'function') {
-        window.ksMsg(msg, 'បញ្ជាក់ការលុបទំនិញ', true, doRemove);
-    } else if (confirm(msg)) {
-        doRemove();
-    }
+    if (!window.currentEditingInvoice) return;
+    window.currentEditingInvoice.items.splice(idx, 1);
+    window.renderEditingInvoiceItems();
 };
 
-window.addItemToEditingInvoice = function(explicitProdId) {
+window.addItemToEditingInvoice = function() {
     const select = document.getElementById('editInvAddItemSelect');
-    const searchInp = document.getElementById('editInvProductSearch');
-    let targetProdId = explicitProdId ? String(explicitProdId) : (select && select.value ? String(select.value) : '');
+    if (!select || !select.value) return;
 
-    if (!targetProdId) {
-        const list = window._editInvFilteredMatches || [];
-        const pickIdx = window._editInvSearchHighlightIdx >= 0 ? window._editInvSearchHighlightIdx : 0;
-        if (searchInp && searchInp.value.trim() && list[pickIdx]) {
-            targetProdId = String(list[pickIdx].id);
-        }
-    }
-    if (!targetProdId) {
-        if (searchInp) {
-            searchInp.focus();
-            window.filterEditInvProducts(searchInp.value || '');
-        }
-        return;
-    }
-
+    const selVal = String(select.value);
     let products = window.inventory || JSON.parse(localStorage.getItem(window.getBranchKey('inv_pro'))) || [];
-    const p = products.find(prod => prod && String(prod.id) === targetProdId);
-    if (!p) return;
-
+    const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.currentEditingInvoice.rate || window.cartRate || 4000;
     const isPreorderInv = String(window.currentEditingInvoice.status || '').toLowerCase() === 'preorder';
-    const origQtyInInv = (window.originalEditingInvoiceItems || [])
-        .filter(orig => orig && String(orig.id) === String(p.id))
-        .reduce((sum, orig) => sum + (parseInt(orig.cartQty !== undefined ? orig.cartQty : orig.qty) || 1), 0);
-    const maxAllowed = (parseFloat(p.qty) || 0) + origQtyInInv;
+    const allowPre = Boolean(window.sysSettings && window.sysSettings.preorder);
+
+    let itemToPush = null;
+    if (selVal.includes('__VAR__')) {
+        const [parentId, varKey] = selVal.split('__VAR__');
+        const parent = products.find(prod => prod && String(prod.id) === parentId);
+        if (!parent || !Array.isArray(parent.variants)) return;
+        let vIdx = parent.variants.findIndex(v => v && String(v.vid || '') === varKey);
+        if (vIdx === -1 && /^\d+$/.test(varKey)) vIdx = parseInt(varKey, 10);
+        const v = parent.variants[vIdx];
+        if (!v) return;
+        const vUsd = parseFloat(v.price) > 0 ? parseFloat(v.price) : ((parseFloat(v.riel) || 0) / rate);
+        const vRiel = parseFloat(v.riel) > 0 ? parseFloat(v.riel) : Math.round(vUsd * rate);
+        itemToPush = {
+            id: selVal,
+            name: `${parent.name} (${v.name})`,
+            category: parent.category || '',
+            unit: parent.unit || 'ឯកតា',
+            cost: parseFloat(parent.cost) || 0,
+            price: vUsd,
+            riel: vRiel,
+            cartQty: 1,
+            qty: 1,
+            skmVariantMeta: { parentId: parent.id, vid: v.vid || '', variantName: v.name || '', variantIndex: vIdx, deductQty: 1 }
+        };
+    } else if (selVal.endsWith('__BUNDLE')) {
+        const parentId = selVal.replace(/__BUNDLE$/, '');
+        const parent = products.find(prod => prod && String(prod.id) === parentId);
+        if (!parent || !parent.bundle) return;
+        const setQty = Math.max(1, parseInt(parent.bundle.setQty) || 14);
+        const bUsd = parseFloat(parent.bundle.price) > 0 ? parseFloat(parent.bundle.price) : ((parseFloat(parent.bundle.riel) || 0) / rate);
+        const bRiel = parseFloat(parent.bundle.riel) > 0 ? parseFloat(parent.bundle.riel) : Math.round(bUsd * rate);
+        itemToPush = {
+            id: selVal,
+            name: `${parent.name} [${parent.bundle.label || ('សំណុំ ' + setQty + ' រូប')}]`,
+            category: parent.category || '',
+            unit: 'សំណុំ',
+            cost: (parseFloat(parent.cost) || 0) * setQty,
+            price: bUsd,
+            riel: bRiel,
+            cartQty: 1,
+            qty: 1,
+            skmBundleMeta: { parentId: parent.id, deductQty: setQty }
+        };
+    } else {
+        const p = products.find(prod => prod && String(prod.id) === selVal);
+        if (!p) return;
+        const unitUsd = parseFloat(p.price) > 0 ? parseFloat(p.price) : ((parseFloat(p.riel) || 0) / rate);
+        const { image: _stripImg, ...cleanP } = p;
+        itemToPush = { ...cleanP, price: unitUsd, cartQty: 1, qty: 1 };
+    }
 
     if (!window.currentEditingInvoice.items) window.currentEditingInvoice.items = [];
-    const existing = window.currentEditingInvoice.items.find(i => i && String(i.id) === String(p.id));
+    const existing = window.currentEditingInvoice.items.find(i => i && String(i.id) === String(itemToPush.id));
     const currentNewQty = existing ? (parseInt(existing.cartQty !== undefined ? existing.cartQty : existing.qty) || 1) : 0;
+    const origQtyInInv = (window.originalEditingInvoiceItems || [])
+        .filter(orig => orig && String(orig.id) === String(itemToPush.id))
+        .reduce((sum, orig) => sum + (parseInt(orig.cartQty !== undefined ? orig.cartQty : orig.qty) || 1), 0);
+    const availNow = getEditingItemAvailableStock(itemToPush);
+    const maxAllowed = (availNow !== null ? availNow : 99999) + origQtyInInv;
 
-    if (!isPreorderInv && !(window.sysSettings && window.sysSettings.preorder) && (currentNewQty + 1) > maxAllowed) {
+    if (!isPreorderInv && !allowPre && (currentNewQty + 1) > maxAllowed) {
         return notifyFinanceUser("⚠️ ទំនិញនេះអស់ពីស្តុកហើយ!", "អស់ស្តុក", true);
     }
-
-    const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.currentEditingInvoice.rate || window.cartRate || 4000;
-    const unitUsd = parseFloat(p.price) > 0 ? parseFloat(p.price) : ((parseFloat(p.riel) || 0) / rate);
 
     if (existing) {
         existing.cartQty = currentNewQty + 1;
         existing.qty = existing.cartQty;
     } else {
-        const { image: _stripPImg, ...cleanP } = p;
-        window.currentEditingInvoice.items.push({ ...cleanP, price: unitUsd, cartQty: 1, qty: 1 });
+        window.currentEditingInvoice.items.push(itemToPush);
     }
 
-    if (select) select.value = '';
-    if (searchInp) {
-        searchInp.value = '';
-        searchInp.focus();
-    }
-    const clrBtn = document.getElementById('editInvSearchClearBtn');
-    if (clrBtn) clrBtn.style.display = 'none';
-    window.hideEditInvSearchDropdown();
-    window._editInvFilteredMatches = [];
-    window._editInvSearchHighlightIdx = -1;
-
-    if (typeof window.playBeep === 'function') window.playBeep();
-    if (typeof window.showToast === 'function') window.showToast(`✅ បានបន្ថែម "${p.name}" ចូលវិក្កយបត្រ!`);
+    select.value = '';
+    const srchEl = document.getElementById('editInvProductSearch');
+    if (srchEl) srchEl.value = '';
     window.renderEditingInvoiceItems();
 };
 
 window.closeInvoiceEditModal = function() {
     const modal = document.getElementById('invoiceEditModal');
     if (modal) modal.style.display = 'none';
-    window.hideEditInvSearchDropdown();
     window.currentEditingInvoice = null;
     window.originalEditingInvoiceItems = [];
 };
@@ -1023,12 +746,15 @@ window.saveInvoiceChanges = async function() {
     const origInv = invoices[invIndex];
     const isPreorder = String(origInv.status || '').toLowerCase() === 'preorder';
 
+    const editedParentsToSync = [];
     if (!isPreorder && window.inventory && Array.isArray(window.inventory)) {
         const oldQtyMap = {};
+        const itemSampleMap = {};
         (origInv.items || []).forEach(it => {
             if (!it || !it.id) return;
             const q = parseInt(it.cartQty !== undefined ? it.cartQty : (it.qty || 1)) || 0;
             oldQtyMap[it.id] = (oldQtyMap[it.id] || 0) + q;
+            if (!itemSampleMap[it.id]) itemSampleMap[it.id] = it;
         });
 
         const newQtyMap = {};
@@ -1036,25 +762,35 @@ window.saveInvoiceChanges = async function() {
             if (!it || !it.id) return;
             const q = parseInt(it.cartQty !== undefined ? it.cartQty : (it.qty || 1)) || 0;
             newQtyMap[it.id] = (newQtyMap[it.id] || 0) + q;
+            if (!itemSampleMap[it.id]) itemSampleMap[it.id] = it;
         });
 
         const allItemIds = new Set([...Object.keys(oldQtyMap), ...Object.keys(newQtyMap)]);
         allItemIds.forEach(itemId => {
             const oldQ = oldQtyMap[itemId] || 0;
             const newQ = newQtyMap[itemId] || 0;
-            const diff = newQ - oldQ; 
+            const diff = newQ - oldQ; // >0 means deduct more, <0 means restore
             if (diff !== 0) {
-                const realItem = window.inventory.find(p => p && String(p.id) === String(itemId));
-                if (realItem) {
-                    realItem.qty = Math.max(0, (parseFloat(realItem.qty) || 0) - diff);
-                    if (typeof window.logAction === 'function') {
-                        window.logAction(
-                            'update',
-                            realItem.name,
-                            Math.abs(diff),
-                            diff > 0 ? `កាត់ស្តុកបន្ថែមពីការកែវិក្កយបត្រ ${invId}` : `បង្វិលស្តុកពីការកែវិក្កយបត្រ ${invId}`,
-                            window.activeUser
-                        );
+                const sample = itemSampleMap[itemId] || { id: itemId };
+                if (typeof window.skmApplyItemStockDelta === 'function') {
+                    const resD = window.skmApplyItemStockDelta(sample, -diff);
+                    if (resD && resD.changed && resD.parent) {
+                        editedParentsToSync.push(resD.parent);
+                        if (typeof window.logAction === 'function') {
+                            window.logAction(
+                                'update',
+                                sample.name || resD.parent.name,
+                                resD.absUnits || Math.abs(diff),
+                                diff > 0 ? `កាត់ស្តុកបន្ថែមពីការកែវិក្កយបត្រ ${invId}` : `បង្វិលស្តុកពីការកែវិក្កយបត្រ ${invId}`,
+                                window.activeUser
+                            );
+                        }
+                    }
+                } else {
+                    const realItem = window.inventory.find(p => p && String(p.id) === String(itemId));
+                    if (realItem) {
+                        realItem.qty = Math.max(0, (parseFloat(realItem.qty) || 0) - diff);
+                        editedParentsToSync.push(realItem);
                     }
                 }
             }
@@ -1063,7 +799,9 @@ window.saveInvoiceChanges = async function() {
         if (typeof window.getBranchKey === 'function') {
             localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
         }
-        await syncProductsQtyToCloud(Array.from(allItemIds));
+        if (editedParentsToSync.length > 0 && typeof window.skmSyncProductsToCloud === 'function') {
+            await window.skmSyncProductsToCloud(editedParentsToSync);
+        }
     }
 
     const newName = document.getElementById('editInvName').value.trim() || 'អតិថិជនទូទៅ';
@@ -1081,7 +819,7 @@ window.saveInvoiceChanges = async function() {
     await syncInvoiceToCloud(window.currentEditingInvoice);
 
     if (typeof window.setAutoRegisterCustomer === 'function') window.setAutoRegisterCustomer(newName, newPhone);
-    setTimeout(() => { if (typeof window.touchCloudSync === 'function') window.touchCloudSync(); else if (typeof window.saveData === 'function') window.saveData(window.userAccounts); }, 100);
+    setTimeout(() => { if (typeof window.saveData === 'function') window.saveData(window.userAccounts); }, 100);
 
     notifyFinanceUser("✅ វិក្កយបត្រ និងចំនួនស្តុកត្រូវបានធ្វើបច្ចុប្បន្នភាពជោគជ័យ!", "ជោគជ័យ");
     
@@ -1109,15 +847,24 @@ window.deleteInvoiceRecord = function(invId) {
                 const inv = invoices[invIndex];
                 const isPreorder = String(inv?.status || '').toLowerCase() === 'preorder';
 
+                const restoredParentsToSync = [];
                 if (!isPreorder && inv && Array.isArray(inv.items) && window.inventory) {
                     inv.items.forEach(item => {
                         if (item && item.id) {
-                            const realItem = window.inventory.find(p => p && String(p.id) === String(item.id));
                             const returnQty = parseInt(item.cartQty !== undefined ? item.cartQty : item.qty) || 1;
-                            if (realItem) {
-                                realItem.qty = (parseFloat(realItem.qty) || 0) + returnQty;
-                                if (typeof window.logAction === 'function') {
-                                    window.logAction('update', realItem.name, returnQty, `បង្វិលស្តុកពីការលុបវិក្កយបត្រ ${invId}`, window.activeUser);
+                            if (typeof window.skmApplyItemStockDelta === 'function') {
+                                const resR = window.skmApplyItemStockDelta(item, +returnQty);
+                                if (resR && resR.changed && resR.parent) {
+                                    restoredParentsToSync.push(resR.parent);
+                                    if (typeof window.logAction === 'function') {
+                                        window.logAction('update', item.name || resR.parent.name, resR.absUnits || returnQty, `បង្វិលស្តុកពីការលុបវិក្កយបត្រ ${invId}`, window.activeUser);
+                                    }
+                                }
+                            } else {
+                                const realItem = window.inventory.find(p => p && String(p.id) === String(item.id));
+                                if (realItem) {
+                                    realItem.qty = (parseFloat(realItem.qty) || 0) + returnQty;
+                                    restoredParentsToSync.push(realItem);
                                 }
                             }
                         }
@@ -1125,44 +872,20 @@ window.deleteInvoiceRecord = function(invId) {
                     if (typeof window.getBranchKey === 'function') {
                         localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
                     }
+                    if (restoredParentsToSync.length > 0 && typeof window.skmSyncProductsToCloud === 'function') {
+                        await window.skmSyncProductsToCloud(restoredParentsToSync);
+                    }
                 }
             }
 
-            let deletedInvTracker = JSON.parse(localStorage.getItem('deleted_invoices_tracker')) || [];
-            if (!deletedInvTracker.includes(targetId)) {
-                deletedInvTracker.push(targetId);
-                localStorage.setItem('deleted_invoices_tracker', JSON.stringify(deletedInvTracker));
-            }
-
-            const deletedInvObj = invIndex !== -1 ? invoices[invIndex] : null;
             invoices = invoices.filter((i, idx) => String(i?.id || i?.invoiceNo || `ORD-${idx}`).trim().toLowerCase() !== targetId);
             window.invoices = invoices;
             localStorage.setItem(branchKey, JSON.stringify(invoices));
             
             if (window.supabaseClient && navigator.onLine) {
                 const bId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
-                const { error: delOrdErr } = await window.supabaseClient.from('pos_orders').delete().eq('id', invId).eq('branch_id', bId);
-                if (delOrdErr) console.error("Supabase Invoice Delete Error:", delOrdErr);
-
-                // បាញ់ស្តុកដែលបានបង្វិលត្រឡប់ទៅ pos_products លើ Cloud ផងដែរ
-                const wasPreorder = String(deletedInvObj?.status || '').toLowerCase() === 'preorder';
-                if (!wasPreorder && deletedInvObj && Array.isArray(deletedInvObj.items) && window.inventory) {
-                    for (const item of deletedInvObj.items) {
-                        if (item && item.id) {
-                            const realItem = window.inventory.find(p => p && String(p.id) === String(item.id));
-                            if (realItem) {
-                                await window.supabaseClient.from('pos_products')
-                                    .update({ qty: parseFloat(realItem.qty) || 0, updated_at: new Date().toISOString() })
-                                    .eq('id', String(realItem.id))
-                                    .eq('branch_id', bId);
-                            }
-                        }
-                    }
-                }
-
-                if (typeof window.touchCloudSync === 'function') {
-                    await window.touchCloudSync();
-                } else if (typeof window.saveData === 'function') {
+                await window.supabaseClient.from('pos_orders').delete().eq('id', invId).eq('branch_id', bId);
+                if (typeof window.saveData === 'function') {
                     await window.saveData(window.userAccounts);
                 }
             }
@@ -1271,9 +994,8 @@ window.viewInvoiceDetails = function(invId) {
     const safeSeller = window.escapeHTML ? window.escapeHTML(inv.seller || inv.cashier || 'N/A') : (inv.seller || inv.cashier || 'N/A');
 
     itemsHtml += `<div style="font-size: 12px; color: #555; margin-top: 8px; text-align: left;">អតិថិជន៖ <b>${safeCustName}</b> (${safeCustPhone})</div>`;
-    const cleanViewNote = window.cleanOrderNoteForDisplay(inv.note, false);
-    if (cleanViewNote) {
-        const safeNote = window.escapeHTML ? window.escapeHTML(cleanViewNote) : cleanViewNote;
+    if (inv.note) {
+        const safeNote = window.escapeHTML ? window.escapeHTML(inv.note) : inv.note;
         itemsHtml += `<div style="font-size: 12px; color: #000; background: #f1f5f9; border-left: 3px solid #0284c7; padding: 5px 8px; margin-top: 5px; text-align: left; font-weight: bold;">📝 ចំណាំ៖ ${safeNote}</div>`;
     }
     itemsHtml += `<div style="font-size: 12px; color: #555; margin-top: 4px; text-align: left;">អ្នកលក់៖ ${safeSeller}</div></div>`;
@@ -1315,9 +1037,8 @@ window.reprintInvoice = function() {
     receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left;">កាលបរិច្ឆេទ: ${inv.date || inv.createdAt || 'N/A'}</p>`;
     receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left;">លេខវិក្កយបត្រ: ${inv.id || inv.invoiceNo || window.currentActiveInvoiceId}</p>`;
     receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left;">អតិថិជន: <b>${window.escapeHTML ? window.escapeHTML(inv.customerName || inv.customer || 'ទូទៅ') : (inv.customerName || inv.customer || 'ទូទៅ')}</b> ${inv.phone || inv.customerPhone ? '('+(window.escapeHTML ? window.escapeHTML(inv.phone || inv.customerPhone) : (inv.phone || inv.customerPhone))+')':''}</p>`;
-    const cleanPrintNote = window.cleanOrderNoteForDisplay(inv.note, true);
-    if (cleanPrintNote) {
-        receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left; font-weight:bold;">ចំណាំ: ${window.escapeHTML ? window.escapeHTML(cleanPrintNote) : cleanPrintNote}</p>`;
+    if (inv.note) {
+        receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left; font-weight:bold;">ចំណាំ: ${window.escapeHTML ? window.escapeHTML(inv.note) : inv.note}</p>`;
     }
     receiptHTML += `<div style="border-bottom: 1px dashed #000; margin: 5px 0;"></div></div>`;
 
@@ -1334,47 +1055,14 @@ window.reprintInvoice = function() {
         receiptHTML += `<tr><td style="padding-bottom: 4px; font-size: 11px;">$${p.toFixed(2)}</td><td style="text-align:center; padding-bottom: 4px; font-size: 11px;">${q}</td><td style="text-align:right; font-weight:bold; padding-bottom: 4px;">$${lineTotal.toFixed(2)}</td></tr>`;
     });
 
-    const repTotalUsd = parseFloat(inv.totalAmount || inv.total || 0);
-    const repTotalRiel = inv.totalRiel > 0 ? Math.round(inv.totalRiel) : Math.round(repTotalUsd * rate);
-    const repDisc = parseFloat(inv.discount || 0);
-    const repTax = parseFloat(inv.taxRate || 0);
-    const repPaid = parseFloat(inv.paidUsd || inv.paidAmount || 0);
-    const repStatus = String(inv.status || 'unpaid').toLowerCase();
-
     receiptHTML += `</tbody></table><div style="border-bottom: 1px dashed #000; margin: 5px 0;"></div>`;
     receiptHTML += `<table style="width:100%; font-size: 12px; margin-top: 5px;">`;
-    if (repDisc > 0) receiptHTML += `<tr><td>បញ្ចុះតម្លៃ:</td><td style="text-align:right;">-${inv.discountType === '%' ? `${repDisc}%` : `$${repDisc.toFixed(2)}`}</td></tr>`;
-    if (repTax > 0) receiptHTML += `<tr><td>VAT (${repTax}%):</td><td style="text-align:right;">បូកបញ្ចូល</td></tr>`;
-    receiptHTML += `<tr><td style="font-weight:bold; font-size:14px; padding-top:4px;">សរុបប្រាក់:</td><td style="text-align:right; font-weight:bold; font-size:14px; padding-top:4px;">$${repTotalUsd.toFixed(2)}</td></tr>`;
-    if (repTotalRiel > 0) receiptHTML += `<tr><td></td><td style="text-align:right; font-weight:bold; font-size:13px;">${repTotalRiel.toLocaleString()} ៛</td></tr>`;
-    if (repStatus === 'paid' && (parseFloat(inv.receivedUsd || 0) > 0 || parseFloat(inv.receivedRiel || 0) > 0)) {
-        let rParts = [];
-        if (parseFloat(inv.receivedUsd || 0) > 0) rParts.push(`$${parseFloat(inv.receivedUsd).toFixed(2)}`);
-        if (parseFloat(inv.receivedRiel || 0) > 0) rParts.push(`${Math.round(inv.receivedRiel).toLocaleString()} ៛`);
-        receiptHTML += `<tr><td style="padding-top:4px;">ប្រាក់ទទួល:</td><td style="text-align:right; padding-top:4px;">${rParts.join(' | ')}</td></tr>`;
-        if (parseFloat(inv.changeUsd || 0) > 0 || parseFloat(inv.changeRiel || 0) > 0) {
-            receiptHTML += `<tr><td>ប្រាក់អាប់:</td><td style="text-align:right;">$${parseFloat(inv.changeUsd || 0).toFixed(2)} | ${Math.round(inv.changeRiel || 0).toLocaleString()} ៛</td></tr>`;
-        }
-    } else if (repStatus !== 'paid' && repPaid > 0) {
-        const repRem = Math.max(0, repTotalUsd - repPaid);
-        receiptHTML += `<tr><td style="padding-top:4px;">បានទូទាត់/កក់មុន:</td><td style="text-align:right; padding-top:4px;">$${repPaid.toFixed(2)}</td></tr>`;
-        receiptHTML += `<tr><td style="font-weight:bold;">ប្រាក់នៅខ្វះ:</td><td style="text-align:right; font-weight:bold;">$${repRem.toFixed(2)}</td></tr>`;
-    }
+    receiptHTML += `<tr><td style="font-weight:bold; font-size:14px; padding-top:4px;">សរុបប្រាក់:</td><td style="text-align:right; font-weight:bold; font-size:14px; padding-top:4px;">$${parseFloat(inv.totalAmount || inv.total || 0).toFixed(2)}</td></tr>`;
     receiptHTML += `</table>`;
-
-    const rCfg = typeof window.getActiveReceiptConfig === 'function' ? window.getActiveReceiptConfig() : { qrPx: 150 };
-    const repBakongId = (window.sysSettings && window.sysSettings.bakongId) ? String(window.sysSettings.bakongId).trim() : '';
-    const repBakongName = (window.sysSettings && window.sysSettings.bakongName) ? window.sysSettings.bakongName : (window.shopName || 'SKM SHOP');
-    const repQrSrc = (repBakongId && navigator.onLine && repTotalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
-        ? window.getBakongQrImageUrl(repBakongId, repBakongName, repTotalUsd, 'USD')
-        : (window.shopQR || localStorage.getItem(window.getBranchKey('shop_qr')) || '');
-    if (repQrSrc) {
-        receiptHTML += `<div style="text-align:center; margin-top: 10px; border-top: 1px dashed #000; padding-top: 10px;"><p style="font-size:12px; margin-bottom:5px; font-weight:bold;">${repBakongId && navigator.onLine && repTotalUsd > 0 ? 'ស្កេន Bakong KHQR (លោតលុយអូតូ)' : 'ស្កេនទូទាត់ប្រាក់ (Scan to Pay)'}</p><img class="receipt-qr" src="${repQrSrc}" style="width: ${rCfg.qrPx}px; height: ${rCfg.qrPx}px; object-fit: contain;"></div>`;
-    }
-
+    
     let footerText = (window.sysSettings && window.sysSettings.receiptFooter) ? String(window.sysSettings.receiptFooter).replace(/\n/g, '<br>') : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។';
     if (window.escapeHTML) footerText = window.escapeHTML(footerText).replace(/\n/g, '<br>');
-    receiptHTML += `<p style="text-align:center; font-size:10px; margin-top: 10px;">(Rate: 1$ = ${rate}៛)</p><p style="text-align:center; font-size:12px; margin-top: 5px; font-weight:bold;">${footerText}</p>`;
+    receiptHTML += `<p style="text-align:center; font-size:12px; margin-top: 15px; font-weight:bold;">${footerText}</p>`;
 
     if (typeof window.executePrint === 'function') {
         window.executePrint(receiptHTML);
@@ -1449,7 +1137,7 @@ window.exportInvoicesCSV = function() {
         
         const c = `"${(inv.customerName || inv.customer || '').replace(/"/g, '""')}"`;
         const p = `"${(inv.customerPhone || inv.phone || '').replace(/"/g, '""')}"`;
-        const n = `"${window.cleanOrderNoteForDisplay(inv.note, false).replace(/"/g, '""')}"`;
+        const n = `"${(inv.note || '').replace(/"/g, '""')}"`;
         
         let itemsStr = '';
         if (inv.items && Array.isArray(inv.items)) {
@@ -1669,9 +1357,7 @@ window.saveExpense = async function() {
     }
 
     // ៣. ធ្វើបច្ចុប្បន្នភាពម៉ោង Sync រួមនៅលើ branch_store
-    if (typeof window.touchCloudSync === 'function') {
-        await window.touchCloudSync();
-    } else if (typeof window.saveData === 'function') {
+    if (typeof window.saveData === 'function') {
         await window.saveData(window.userAccounts);
     }
     
@@ -1683,7 +1369,6 @@ window.saveExpense = async function() {
 };
 
 window.renderExpenses = function() {
-    const d = getFinI18n();
     const searchVal = document.getElementById('searchExpense') ? document.getElementById('searchExpense').value.toLowerCase() : '';
     const dateFrom = document.getElementById('expenseDateFrom')?.value;
     const dateTo = document.getElementById('expenseDateTo')?.value;
@@ -1731,7 +1416,7 @@ window.renderExpenses = function() {
     });
 
     if (filtered.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:20px;">${d.noExpRecords || 'មិនមានទិន្នន័យចំណាយទេ'}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:20px;">មិនមានទិន្នន័យចំណាយទេ</td></tr>`;
         const sumDisplay = document.querySelector('td[style*="color: var(--danger)"] b') || document.getElementById('sumExpenseDisplay') || document.getElementById('summaryTotalExpense');
         if (sumDisplay) sumDisplay.innerText = '$0.00';
         if (pageContainer) pageContainer.innerHTML = '';
@@ -1784,9 +1469,9 @@ window.renderExpenses = function() {
         if (window.expItemsPerPage === 'all' || totalItems <= window.expItemsPerPage) {
             pageContainer.innerHTML = '';
         } else {
-            let pageHtml = `<button class="btn btn-outline" ${window.expCurrentPage === 1 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : `onclick="window.changeExpensePage(${window.expCurrentPage - 1})"`}>${d.btnPrevPage || '◀ មុន'}</button>`;
+            let pageHtml = `<button class="btn btn-outline" ${window.expCurrentPage === 1 ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : `onclick="window.changeExpensePage(${window.expCurrentPage - 1})"`}>◀ មុន</button>`;
             pageHtml += `<span style="font-weight:bold; font-size:var(--fs-14);">ទំព័រ ${window.expCurrentPage} នៃ ${totalPages} <small style="color:var(--text-muted); font-weight:normal;">(សរុប ${totalItems} កំណត់ត្រា)</small></span>`;
-            pageHtml += `<button class="btn btn-outline" ${window.expCurrentPage === totalPages ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : `onclick="window.changeExpensePage(${window.expCurrentPage + 1})"`}>${d.btnNextPage || 'បន្ទាប់ ▶'}</button>`;
+            pageHtml += `<button class="btn btn-outline" ${window.expCurrentPage === totalPages ? 'disabled style="opacity:0.5; cursor:not-allowed;"' : `onclick="window.changeExpensePage(${window.expCurrentPage + 1})"`}>បន្ទាប់ ▶</button>`;
             pageContainer.innerHTML = pageHtml;
         }
     }
@@ -1817,14 +1502,13 @@ window.deleteExpense = function(id) {
 
         if (window.supabaseClient && navigator.onLine) {
             try {
-                const { error } = await window.supabaseClient.from('pos_expenses').delete().eq('id', String(id)).eq('branch_id', branchId);
-                if (error) console.error("Supabase Expense Delete Error:", error);
+                await window.supabaseClient.from('pos_expenses').delete().eq('id', String(id)).eq('branch_id', branchId);
             } catch (err) {
                 console.error("Failed to delete expense from cloud:", err);
             }
         }
         
-        if (typeof window.touchCloudSync === 'function') await window.touchCloudSync(); else if (typeof window.saveData === 'function') await window.saveData(window.userAccounts);
+        if (typeof window.saveData === 'function') await window.saveData(window.userAccounts);
         window.renderExpenses();
         if(typeof window.renderDashboard === 'function') window.renderDashboard();
         
@@ -1868,7 +1552,12 @@ window.markAsDone = async function(invId) {
             console.error("Error updating note to cloud:", e);
         }
     }
-    if (typeof window.touchCloudSync === 'function') window.touchCloudSync(); else if (typeof window.saveData === 'function') window.saveData(window.userAccounts);
+    if (typeof window.saveData === 'function') window.saveData(window.userAccounts);
 };
 
-// បានបិទ Auto-Push Local Expenses ពេលបើកទំព័រ ដើម្បីការពារកុំឱ្យទិន្នន័យដែលលុបលើឧបករណ៍ផ្សេងលោតត្រឡប់ឡើង Cloud វិញ
+// ដំណើរការ Sync ទិន្នន័យចំណាយចាស់ៗដែលមានក្នុងម៉ាស៊ីនទៅកាន់ Cloud ដោយស្វ័យប្រវត្តិពេលបើកទំព័រ
+setTimeout(() => {
+    if (typeof window.syncLocalExpensesToCloud === 'function') {
+        window.syncLocalExpensesToCloud();
+    }
+}, 2500);

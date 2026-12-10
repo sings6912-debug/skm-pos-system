@@ -1358,7 +1358,7 @@
                             </div>
                             <div style="flex: 1; min-width: 85px;">
                                 <label style="font-size: 11.5px;">តម្លៃសំណុំ ($)</label>
-                                <input type="number" step="0.01" id="pBundlePrice" class="form-control" placeholder="28.00" style="width: 100%;">
+                                <input type="number" step="0.01" id="pBundlePrice" class="form-control" placeholder="28.00" oninput="window.autoCalcBundleRiel && window.autoCalcBundleRiel(this)" style="width: 100%;">
                             </div>
                             <div style="flex: 1; min-width: 90px;">
                                 <label style="font-size: 11.5px;">តម្លៃសំណុំ (៛)</label>
@@ -1498,11 +1498,11 @@
     <script src="config.js"></script>
     <script src="theme.js"></script>
     <script src="auth.js"></script>
-    <script src="inventory.js?v=12.32"></script>
-    <script src="pos.js?v=12.42"></script>
-    <script src="finance.js?v=12.49"></script>
+    <script src="inventory.js?v=12.34"></script>
+    <script src="pos.js?v=12.44"></script>
+    <script src="finance.js?v=12.50"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.53"></script>
+    <script src="main.js?v=12.54"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>
@@ -2362,7 +2362,7 @@
         window.verifyAndSaveLicense = window.verifyNewLicense;
     </script>
     <!-- All-In-One POS Plugins (Loaded from GitHub Pages - 0 Supabase Egress) -->
-    <script id="skm-root-pos-plugins" src="all_pos_plugins.js?v=12.48" defer></script>
+    <script id="skm-root-pos-plugins" src="all_pos_plugins.js?v=12.49" defer></script>
     <script id="skm-pro-erp-addons" src="pro_erp_addons.js?v=12.47" defer></script>
     <script id="skm-pos-advanced-suite" src="pos_advanced_suite.js?v=12.8" defer></script>
     <script id="skm-pwa-installer" src="pwa_app_installer.js" defer></script>

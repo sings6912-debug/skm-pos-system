@@ -1,6 +1,6 @@
 // pwabuilder-sw.js
-// ⚡ ធ្វើបច្ចុប្បន្នភាពទៅ v39 ដើម្បីបង្ខំឱ្យ Browser សម្អាត Cache ចាស់ៗចោល
-const CACHE_NAME = "skm-integrate-pos-offline-v40";
+// ⚡ ធ្វើបច្ចុប្បន្នភាពទៅ v6 ដើម្បីបង្ខំឱ្យ Browser សម្អាត Cache ចាស់ៗចោល
+const CACHE_NAME = "skm-integrate-pos-offline-v7";
 
 // បញ្ជីឯកសារទាំងអស់ក្នុងប្រព័ន្ធដែលត្រូវរក្សាទុកសម្រាប់ប្រើប្រាស់ពេលគ្មានអ៊ីនធឺណិត (Offline Mode)
 const FILES_TO_CACHE = [
@@ -23,19 +23,7 @@ const FILES_TO_CACHE = [
   "./main.js",
   "./manifest.json",
   "./logo.png",
-  "./logo1.png",
-  "./all_pos_plugins.js",
-  "./all_menu_plugins.js",
-  "./all_luxury_themes.js",
-  "./display.html",
-  "./kds.html",
-  "./master_branches.html",
-  "./pro_erp_addons.js",
-  "./menu_pro_addons.js",
-  "./pos_advanced_suite.js",
-  "./anti_fraud_audit.js",
-  "./expiry_imei_pro.js",
-  "./pwa_app_installer.js"
+  "./logo1.png"
 ];
 
 // ១. ដំណាក់កាល Install: ដោនឡូដ និងផ្ទុកឯកសារទាំងអស់ចូល Cache
@@ -77,9 +65,7 @@ self.addEventListener("fetch", (evt) => {
   if (
     evt.request.method !== "GET" ||
     reqUrl.includes("supabase.co") ||
-    reqUrl.includes("api.telegram.org") ||
-    reqUrl.includes("127.0.0.1") ||
-    reqUrl.includes("localhost:9191")
+    reqUrl.includes("api.telegram.org")
   ) {
     return;
   }
@@ -110,11 +96,4 @@ self.addEventListener("fetch", (evt) => {
         });
       })
   );
-});
-
-// ៤. គាំទ្រសារ SKIP_WAITING ដើម្បីអាប់ដេត Service Worker ភ្លាមៗពេលមានកំណែថ្មី
-self.addEventListener("message", (evt) => {
-  if (evt.data && evt.data.type === "SKIP_WAITING") {
-    self.skipWaiting();
-  }
 });

@@ -3542,10 +3542,23 @@ window.skmRegisterBundledPlugin('pos', "⚠️ កត់ត្រាទំនិ
             const clearBtn = document.getElementById('skmBtnClearProd');
             if (prodId) {
                 const inv = window.inventory || [];
-                const prod = inv.find(p => String(p.id) === String(prodId) || String(p.customId) === String(prodId));
+                let prod = null, vStock = 0, vCost = 0;
+                if (String(prodId).includes('__VAR__')) {
+                    const [pidW, vKeyW] = String(prodId).split('__VAR__');
+                    prod = inv.find(p => p && (String(p.id) === pidW || String(p.customId) === pidW));
+                    if (prod && Array.isArray(prod.variants)) {
+                        let vObjW = prod.variants.find(v => v && String(v.vid || '') === vKeyW);
+                        if (!vObjW && /^\d+$/.test(vKeyW)) vObjW = prod.variants[parseInt(vKeyW, 10)];
+                        vStock = vObjW && vObjW.qty !== undefined ? (parseInt(vObjW.qty) || 0) : (parseInt(prod.qty) || 0);
+                        vCost = parseFloat(prod.cost || vObjW?.price || prod.price || 0);
+                    }
+                } else {
+                    prod = inv.find(p => p && (String(p.id) === String(prodId) || String(p.customId) === String(prodId)));
+                    if (prod) { vStock = parseInt(prod.qty) || 0; vCost = parseFloat(prod.cost || prod.price || 0); }
+                }
                 if (prod) {
-                    document.getElementById('skmWastageCurrentStock').textContent = prod.qty || 0;
-                    document.getElementById('skmWastageCostPrice').textContent = `$${parseFloat(prod.cost || prod.price || 0).toFixed(2)}`;
+                    document.getElementById('skmWastageCurrentStock').textContent = vStock;
+                    document.getElementById('skmWastageCostPrice').textContent = `$${vCost.toFixed(2)}`;
                     infoDiv.style.display = 'block';
                     clearBtn.style.display = 'flex';
                 }
@@ -3588,12 +3601,23 @@ window.skmRegisterBundledPlugin('pos', "⚠️ កត់ត្រាទំនិ
             );
         }
 
+        const varSetsOnW = Boolean(window.sysSettings && window.sysSettings.proFeatures && window.sysSettings.proFeatures.variantSets === true);
         let html = '';
         if (filtered.length === 0) {
             html += '<option value="" disabled>រកមិនឃើញទំនិញទេ</option>';
         } else {
             filtered.slice(0, 30).forEach(p => {
-                html += `<option value="${p.id || p.customId}">${p.name} (ស្តុក: ${p.qty || 0})</option>`;
+                if (varSetsOnW && Array.isArray(p.variants) && p.variants.length > 0) {
+                    p.variants.forEach((v, vIdx) => {
+                        const vq = v && v.qty !== undefined && v.qty !== null ? (parseInt(v.qty) || 0) : (parseInt(p.qty) || 0);
+                        if (vq > 0) {
+                            const vVal = `${p.id || p.customId}__VAR__${v.vid || vIdx}`;
+                            html += `<option value="${vVal}">🎭 ${p.name} (${v.name}) (សល់: ${vq})</option>`;
+                        }
+                    });
+                } else {
+                    html += `<option value="${p.id || p.customId}">${p.name} (ស្តុក: ${p.qty || 0})</option>`;
+                }
             });
         }
         select.innerHTML = html;
@@ -3620,22 +3644,35 @@ window.skmRegisterBundledPlugin('pos', "⚠️ កត់ត្រាទំនិ
 
         let inv = window.inventory || [];
         let historyLog = window.historyLog || [];
-        const prodIndex = inv.findIndex(p => String(p.id) === String(prodId) || String(p.customId) === String(prodId));
+        const isVarW = String(prodId).includes('__VAR__');
+        const lookupPidW = isVarW ? String(prodId).split('__VAR__')[0] : prodId;
+        const varKeyW = isVarW ? String(prodId).split('__VAR__')[1] : '';
+        const prodIndex = inv.findIndex(p => p && (String(p.id) === String(lookupPidW) || String(p.customId) === String(lookupPidW)));
         
         if (prodIndex === -1) { alert("រកមិនឃើញទំនិញក្នុងប្រព័ន្ធទេ!"); return; }
         const prod = inv[prodIndex];
+        let vObjW = null;
+        if (isVarW && Array.isArray(prod.variants)) {
+            vObjW = prod.variants.find(v => v && String(v.vid || '') === varKeyW);
+            if (!vObjW && /^\d+$/.test(varKeyW)) vObjW = prod.variants[parseInt(varKeyW, 10)];
+        }
+        const availW = vObjW && vObjW.qty !== undefined ? (parseInt(vObjW.qty) || 0) : (parseInt(prod.qty) || 0);
 
-        if (prod.qty < qty) {
-            alert(`ទំនិញនេះមានស្តុកតែ ${prod.qty} ប៉ុណ្ណោះ មិនអាចកាត់លើសស្តុកបានទេ!`);
+        if (availW < qty) {
+            alert(`ទំនិញនេះមានស្តុកតែ ${availW} ប៉ុណ្ណោះ មិនអាចកាត់លើសស្តុកបានទេ!`);
             return;
         }
 
         let dateStr = new Date().toLocaleString('km-KH');
         let currentUser = window.userAccounts ? (window.userAccounts[0]?.fullName || 'Admin') : 'System';
-        let costLost = parseFloat(prod.cost || prod.price || 0) * qty;
+        let costLost = parseFloat(prod.cost || vObjW?.price || prod.price || 0) * qty;
 
-        // 1. Deduct Inventory
+        // 1. Deduct Inventory (Variant + Parent + Cloud Sync)
+        if (vObjW && vObjW.qty !== undefined) {
+            vObjW.qty = Math.max(0, (parseInt(vObjW.qty) || 0) - qty);
+        }
         prod.qty = Math.max(0, (parseInt(prod.qty) || 0) - qty);
+        if (typeof window.skmSyncProductsToCloud === 'function') await window.skmSyncProductsToCloud([prod]);
 
         // 2. Add to System Activity Logs (ប្រព័ន្ធធំ)
         historyLog.unshift({
@@ -8806,8 +8843,9 @@ window.skmRegisterBundledPlugin('pos', "🔄 បង្វិលសងប្រ�
             let currentUser = window.userAccounts ? (window.userAccounts[0]?.fullName || 'Admin') : 'System';
 
             let totalReturnedItems = 0;
+            let refundedParentsToSync = [];
 
-            // 1. បូកស្តុកចូលវិញ និងដកចំនួនចេញពីវិក្កយបត្រ
+            // 1. បូកស្តុកចូលវិញ និងដកចំនួនចេញពីវិក្កយបត្រ (Support Normal + Variant + Bundle + Cloud Sync)
             (inv.items || []).forEach((soldItem, idx) => {
                 let inputEl = document.getElementById(`refQty_${idx}`);
                 if(!inputEl) return; 
@@ -8817,10 +8855,15 @@ window.skmRegisterBundledPlugin('pos', "🔄 បង្វិលសងប្រ�
 
                 if (returnQty > 0) {
                     totalReturnedItems += returnQty;
-                    let stockItem = inventory.find(p => p.id === soldItem.id || p.name === soldItem.name);
-                    
-                    if (stockItem) {
-                        stockItem.qty = (parseInt(stockItem.qty) || 0) + returnQty;
+                    if (typeof window.skmApplyItemStockDelta === 'function') {
+                        const resRef = window.skmApplyItemStockDelta(soldItem, +returnQty);
+                        if (resRef && resRef.changed && resRef.parent) refundedParentsToSync.push(resRef.parent);
+                    } else {
+                        let stockItem = inventory.find(p => p.id === soldItem.id || p.name === soldItem.name);
+                        if (stockItem) {
+                            stockItem.qty = (parseInt(stockItem.qty) || 0) + returnQty;
+                            refundedParentsToSync.push(stockItem);
+                        }
                     }
                     
                     // កាត់ចំនួនចេញពីវិក្កយបត្រ (ការពារការបូកជាន់គ្នាពេលចុចប៊ូតុងលុប)
@@ -8875,7 +8918,10 @@ window.skmRegisterBundledPlugin('pos', "🔄 បង្វិលសងប្រ�
             });
             localStorage.setItem(`ks2_${branchId}_refund_logs`, JSON.stringify(localLogs));
 
-            // 6. Save ទិន្នន័យចូលប្រព័ន្ធ
+            // 6. Save ទិន្នន័យចូលប្រព័ន្ធ + Sync Variant/Bundle Stock ឡើង Cloud
+            if (refundedParentsToSync.length > 0 && typeof window.skmSyncProductsToCloud === 'function') {
+                await window.skmSyncProductsToCloud(refundedParentsToSync);
+            }
             if (typeof window.saveData === 'function') {
                 await window.saveData(window.userAccounts);
             }

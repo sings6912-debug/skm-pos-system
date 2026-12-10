@@ -1669,24 +1669,32 @@ window.manualCloudSync = async function(isAuto = false) {
             let { data: productsData } = await window.supabaseClient.from('pos_products').select('*').eq('branch_id', branchId);
             if (productsData && productsData.length > 0) {
                 let deletedProd = JSON.parse(localStorage.getItem('deleted_products_tracker')) || [];
-                let formattedProducts = productsData.map(p => ({
-                    id: p.id, 
-                    customId: p.custom_id || p.id, 
-                    name: p.name, 
-                    category: p.category, 
-                    cost: p.cost, 
-                    price: p.price, 
-                    riel: p.riel, 
-                    qty: p.qty, 
-                    unit: p.unit, 
-                    condition: p.condition, 
-                    expiry: p.expiry, 
-                    image: p.image, 
-                    desc: p.description || p.desc || '',
-                    description: p.description || p.desc || '',
-                    variants: Array.isArray(p.variants) ? p.variants : [],
-                    bundle: (p.bundle && typeof p.bundle === 'object') ? p.bundle : null
-                }));
+                const localInvPrev = Array.isArray(window.inventory) ? window.inventory : [];
+                const localById = Object.create(null);
+                localInvPrev.forEach(lp => { if (lp && lp.id) localById[String(lp.id)] = lp; });
+                let formattedProducts = productsData.map(p => {
+                    const prev = localById[String(p.id)];
+                    const hasCloudVars = Object.prototype.hasOwnProperty.call(p, 'variants');
+                    const hasCloudBundle = Object.prototype.hasOwnProperty.call(p, 'bundle');
+                    return {
+                        id: p.id, 
+                        customId: p.custom_id || p.id, 
+                        name: p.name, 
+                        category: p.category, 
+                        cost: p.cost, 
+                        price: p.price, 
+                        riel: p.riel, 
+                        qty: p.qty, 
+                        unit: p.unit, 
+                        condition: p.condition, 
+                        expiry: p.expiry, 
+                        image: p.image, 
+                        desc: p.description || p.desc || '',
+                        description: p.description || p.desc || '',
+                        variants: hasCloudVars ? (Array.isArray(p.variants) ? p.variants : []) : (Array.isArray(prev?.variants) ? prev.variants : []),
+                        bundle: hasCloudBundle ? ((p.bundle && typeof p.bundle === 'object') ? p.bundle : null) : (prev?.bundle || null)
+                    };
+                });
                 window.inventory = formattedProducts.filter(p => !deletedProd.includes(String(p.id)));
                 localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
                 hasChanges = true;
@@ -2624,7 +2632,17 @@ window.renderDashboard = function() {
             let q = parseInt(p.qty) || 0;
             tQty += q;
             let priceVal = parseFloat(p.price) || 0;
-            estRev += (priceVal * q); 
+            if (priceVal <= 0 && Array.isArray(p.variants) && p.variants.length > 0) {
+                const dashRate = parseFloat(window.cartRate || 4000) || 4000;
+                p.variants.forEach(v => {
+                    if (!v || typeof v !== 'object') return;
+                    const vu = parseFloat(v.price) > 0 ? parseFloat(v.price) : ((parseFloat(v.riel) || 0) / dashRate);
+                    const vq = Math.max(0, parseInt(v.qty) || 0);
+                    estRev += (vu * vq);
+                });
+            } else {
+                estRev += (priceVal * q);
+            } 
             if(q <= 5) lowItems.push(p); 
 
             if (window.sysSettings && window.sysSettings.expiry !== false && p.expiry) {
@@ -2667,8 +2685,11 @@ window.renderDashboard = function() {
                         let qty = parseInt(item.cartQty !== undefined ? item.cartQty : item.qty) || 0;
                         let price = parseFloat(item.price) || 0;
                         
-                        let realProd = (window.inventory || []).find(p => p && (String(p.id) === String(item.id) || p.name === item.name));
-                        let cost = parseFloat(item.cost) || (realProd ? parseFloat(realProd.cost) || 0 : 0);
+                        const parentLookupId = item.skmVariantMeta?.parentId || item.skmBundleMeta?.parentId || item.id;
+                        let realProd = (window.inventory || []).find(p => p && (String(p.id) === String(parentLookupId) || String(p.id) === String(item.id) || p.name === item.name));
+                        let baseUnitCost = realProd ? (parseFloat(realProd.cost) || 0) : 0;
+                        let fallbackCost = item.skmBundleMeta ? (baseUnitCost * Math.max(1, parseInt(item.skmBundleMeta.deductQty) || 14)) : baseUnitCost;
+                        let cost = parseFloat(item.cost) || fallbackCost;
 
                         salesMap[pId].qty += qty;
                         salesMap[pId].revenue += (price * qty);

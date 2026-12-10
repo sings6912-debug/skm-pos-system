@@ -355,13 +355,14 @@ window._buildPosGridCardHtml = function(p, qtyMap, d, _isUnlFood) {
     let btnHtml = qtyInCart > 0
         ? `<div class="pos-add-btn added" data-prod-id="${window.escapeHTML(pidStr)}">${qtyInCart}</div>`
         : `<div class="pos-add-btn empty" data-prod-id="${window.escapeHTML(pidStr)}">+</div>`;
-    let rielHtml = (parseFloat(p.riel)||0) > 0 ? `<span style="font-size:var(--fs-11); color:var(--text-muted); font-weight:normal;">| ${parseFloat(p.riel).toLocaleString()} ៛</span>` : '';
+    let pDisp = (typeof window.skmFormatProductDisplayPrice === 'function') ? window.skmFormatProductDisplayPrice(p) : { usdText: window.fMoney(p.price), rielText: (parseFloat(p.riel)||0) > 0 ? (parseFloat(p.riel).toLocaleString() + ' ៛') : '' };
+    let rielHtml = pDisp.rielText ? `<span style="font-size:var(--fs-11); color:var(--text-muted); font-weight:normal;">| ${pDisp.rielText}</span>` : '';
     let itemOpacity = (!isUnlP && pQty <= 0) ? 'opacity: 0.6; filter: grayscale(50%);' : '';
     let safeName = window.escapeHTML(p.name);
     const hasVarSets = Boolean(window.sysSettings && window.sysSettings.proFeatures && window.sysSettings.proFeatures.variantSets === true) && ((Array.isArray(p.variants) && p.variants.length > 0) || Boolean(p.bundle));
     let varChip = hasVarSets ? `<div style="font-size:10.5px; color:#ec4899; font-weight:800; margin-top:2px;">🎭 ${p.variants?.length || 0} ជម្រើស${p.bundle ? ` • សំណុំ $${Number(p.bundle.price||0).toFixed(2).replace(/\.00$/,'')}` : ''}</div>` : '';
 
-    return `<div class="pos-item" data-prod-id="${window.escapeHTML(pidStr)}" style="${itemOpacity}" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')"><div class="pos-item-img-container">${stockBadge}${conditionBadge}<img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img'}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img';">${btnHtml}</div><div class="pos-item-details"><div class="pos-item-price">${window.fMoney(p.price)} ${rielHtml}</div><div class="pos-item-name" title="${safeName}">${safeName}</div>${varChip}${expiryBadge}</div></div>`;
+    return `<div class="pos-item" data-prod-id="${window.escapeHTML(pidStr)}" style="${itemOpacity}" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')"><div class="pos-item-img-container">${stockBadge}${conditionBadge}<img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img'}" alt="Product" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/200?text=No+Img';">${btnHtml}</div><div class="pos-item-details"><div class="pos-item-price">${pDisp.usdText} ${rielHtml}</div><div class="pos-item-name" title="${safeName}">${safeName}</div>${varChip}${expiryBadge}</div></div>`;
 };
 
 window.loadMorePOSProducts = function() {
@@ -390,13 +391,16 @@ window.loadMorePOSProducts = function() {
                 let pQty = parseFloat(p.qty) || 0;
                 let isUnlP = _isUnlFood(p);
                 let stockText = isUnlP ? `<span style="color:var(--success); font-weight:bold;">🍳 ∞ ម្ហូប</span>` : (pQty <= 0 ? `<span style="color:var(--danger); font-weight:bold;">អស់ស្តុក</span>` : `<span style="color:${pQty<=5?'var(--warning)':'var(--success)'}">${pQty}</span> ${window.escapeHTML(p.unit)||''}`);
-                let rielHtml = (parseFloat(p.riel)||0) > 0 ? `<br><span style="font-size:var(--fs-11); color:var(--text-muted);">${parseFloat(p.riel).toLocaleString()} ៛</span>` : '';
+                let pDispLv = (typeof window.skmFormatProductDisplayPrice === 'function') ? window.skmFormatProductDisplayPrice(p) : { usdText: window.fMoney(p.price), rielText: (parseFloat(p.riel)||0) > 0 ? (parseFloat(p.riel).toLocaleString() + ' ៛') : '' };
+                let rielHtml = pDispLv.rielText ? `<br><span style="font-size:var(--fs-11); color:var(--text-muted);">${pDispLv.rielText}</span>` : '';
                 let itemOpacity = (!isUnlP && pQty <= 0) ? 'opacity: 0.6;' : '';
                 let safeCondition = window.escapeHTML(p.condition);
                 let conditionBadge = (window.sysSettings && window.sysSettings.condition && p.condition) ? `<span style="font-size:10px; background:#38bdf8; color:#fff; padding:2px 4px; border-radius:4px; margin-left:4px;">${safeCondition}</span>` : '';
                 let expiryDisplay = (window.sysSettings && window.sysSettings.expiry && p.expiry) ? `<br><span style="color:var(--warning); font-size:10px;">📅 ផុតកំណត់: ${window.formatDateDMY ? window.formatDateDMY(p.expiry) : p.expiry}</span>` : '';
+                const hasVarLv = Boolean(window.sysSettings && window.sysSettings.proFeatures && window.sysSettings.proFeatures.variantSets === true) && ((Array.isArray(p.variants) && p.variants.length > 0) || Boolean(p.bundle));
+                let varChipLv = hasVarLv ? `<div style="font-size:10.5px; color:#ec4899; font-weight:800;">🎭 ${p.variants?.length || 0} ជម្រើស${p.bundle ? ` • សំណុំ $${Number(p.bundle.price||0).toFixed(2).replace(/\.00$/,'')}` : ''}</div>` : '';
                 let safeName = window.escapeHTML(p.name);
-                return `<tr data-id="${p.id}" style="${itemOpacity}"><td style="text-align:center; padding: 5px;"><img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width:45px; height:45px; object-fit:cover; border-radius:6px; border:1px solid var(--border);"></td><td data-sort="${String(p.name).replace(/"/g, '&quot;')}" style="padding: 5px 10px;"><div style="font-weight:bold; color:var(--text-main); margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName} ${conditionBadge}</div><div style="font-size:var(--fs-11); color:var(--text-muted);">ស្តុក: ${stockText} ${expiryDisplay}</div></td><td data-sort="${p.price}" style="text-align:right; font-weight:bold; color:var(--success); padding: 5px 10px;">${window.fMoney(p.price)}${rielHtml}</td><td style="text-align:center; padding: 5px;"><button class="btn btn-primary" style="padding: 6px 12px; font-size:var(--fs-12);" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')">${d.btnAddShort || '➕ បន្ថែម'}</button></td></tr>`;
+                return `<tr data-id="${p.id}" style="${itemOpacity}"><td style="text-align:center; padding: 5px;"><img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width:45px; height:45px; object-fit:cover; border-radius:6px; border:1px solid var(--border);"></td><td data-sort="${String(p.name).replace(/"/g, '&quot;')}" style="padding: 5px 10px;"><div style="font-weight:bold; color:var(--text-main); margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName} ${conditionBadge}</div>${varChipLv}<div style="font-size:var(--fs-11); color:var(--text-muted);">ស្តុក: ${stockText} ${expiryDisplay}</div></td><td data-sort="${p.price}" style="text-align:right; font-weight:bold; color:var(--success); padding: 5px 10px;">${pDispLv.usdText}${rielHtml}</td><td style="text-align:center; padding: 5px;"><button class="btn btn-primary" style="padding: 6px 12px; font-size:var(--fs-12);" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')">${d.btnAddShort || '➕ បន្ថែម'}</button></td></tr>`;
             }).join('');
             tbody.insertAdjacentHTML('beforeend', rowsHtml);
         }
@@ -425,7 +429,7 @@ window.renderPOSProducts = function() {
         
         if (search) availableItems = availableItems.filter(p => {
             if(!p) return false;
-            return (p.name?String(p.name).toLowerCase():'').includes(search) || (p.customId?String(p.customId).toLowerCase():'').includes(search) || (p.desc?String(p.desc).toLowerCase():'').includes(search) || (p.id?String(p.id).toLowerCase():'').includes(search) || (typeof window.phMatchesGenericSearch === 'function' && window.phMatchesGenericSearch(p, search));
+            return (p.name?String(p.name).toLowerCase():'').includes(search) || (p.customId?String(p.customId).toLowerCase():'').includes(search) || (p.desc?String(p.desc).toLowerCase():'').includes(search) || (p.id?String(p.id).toLowerCase():'').includes(search) || (typeof window.phMatchesGenericSearch === 'function' && window.phMatchesGenericSearch(p, search)) || (typeof window.skmMatchesVariantSearch === 'function' && window.skmMatchesVariantSearch(p, search));
         });
         if (posCat !== 'all') availableItems = availableItems.filter(p => p && p.category === posCat);
 
@@ -464,14 +468,17 @@ window.renderPOSProducts = function() {
                 let pQty = parseFloat(p.qty) || 0;
                 let isUnlP = _isUnlFood(p);
                 let stockText = isUnlP ? `<span style="color:var(--success); font-weight:bold;">🍳 ∞ ម្ហូប</span>` : (pQty <= 0 ? `<span style="color:var(--danger); font-weight:bold;">អស់ស្តុក</span>` : `<span style="color:${pQty<=5?'var(--warning)':'var(--success)'}">${pQty}</span> ${window.escapeHTML(p.unit)||''}`);
-                let rielHtml = (parseFloat(p.riel)||0) > 0 ? `<br><span style="font-size:var(--fs-11); color:var(--text-muted);">${parseFloat(p.riel).toLocaleString()} ៛</span>` : '';
+                let pDispLv = (typeof window.skmFormatProductDisplayPrice === 'function') ? window.skmFormatProductDisplayPrice(p) : { usdText: window.fMoney(p.price), rielText: (parseFloat(p.riel)||0) > 0 ? (parseFloat(p.riel).toLocaleString() + ' ៛') : '' };
+                let rielHtml = pDispLv.rielText ? `<br><span style="font-size:var(--fs-11); color:var(--text-muted);">${pDispLv.rielText}</span>` : '';
                 let itemOpacity = (!isUnlP && pQty <= 0) ? 'opacity: 0.6;' : '';
                 let safeCondition = window.escapeHTML(p.condition);
                 let conditionBadge = (window.sysSettings && window.sysSettings.condition && p.condition) ? `<span style="font-size:10px; background:#38bdf8; color:#fff; padding:2px 4px; border-radius:4px; margin-left:4px;">${safeCondition}</span>` : '';
                 let expiryDisplay = (window.sysSettings && window.sysSettings.expiry && p.expiry) ? `<br><span style="color:var(--warning); font-size:10px;">📅 ផុតកំណត់: ${window.formatDateDMY ? window.formatDateDMY(p.expiry) : p.expiry}</span>` : '';
+                const hasVarLv = Boolean(window.sysSettings && window.sysSettings.proFeatures && window.sysSettings.proFeatures.variantSets === true) && ((Array.isArray(p.variants) && p.variants.length > 0) || Boolean(p.bundle));
+                let varChipLv = hasVarLv ? `<div style="font-size:10.5px; color:#ec4899; font-weight:800;">🎭 ${p.variants?.length || 0} ជម្រើស${p.bundle ? ` • សំណុំ $${Number(p.bundle.price||0).toFixed(2).replace(/\.00$/,'')}` : ''}</div>` : '';
                 let safeName = window.escapeHTML(p.name);
 
-                tableHTML += `<tr data-id="${p.id}" style="${itemOpacity}"><td style="text-align:center; padding: 5px;"><img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width:45px; height:45px; object-fit:cover; border-radius:6px; border:1px solid var(--border);"></td><td data-sort="${String(p.name).replace(/"/g, '&quot;')}" style="padding: 5px 10px;"><div style="font-weight:bold; color:var(--text-main); margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName} ${conditionBadge}</div><div style="font-size:var(--fs-11); color:var(--text-muted);">ស្តុក: ${stockText} ${expiryDisplay}</div></td><td data-sort="${p.price}" style="text-align:right; font-weight:bold; color:var(--success); padding: 5px 10px;">${window.fMoney(p.price)}${rielHtml}</td><td style="text-align:center; padding: 5px;"><button class="btn btn-primary" style="padding: 6px 12px; font-size:var(--fs-12);" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')">${d.btnAddShort || '➕ បន្ថែម'}</button></td></tr>`;
+                tableHTML += `<tr data-id="${p.id}" style="${itemOpacity}"><td style="text-align:center; padding: 5px;"><img src="${p.image||window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img'}" loading="lazy" onerror="this.onerror=null;this.src=window.SKM_IMG_FALLBACK||'https://placehold.co/100?text=Img';" style="width:45px; height:45px; object-fit:cover; border-radius:6px; border:1px solid var(--border);"></td><td data-sort="${String(p.name).replace(/"/g, '&quot;')}" style="padding: 5px 10px;"><div style="font-weight:bold; color:var(--text-main); margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${safeName} ${conditionBadge}</div>${varChipLv}<div style="font-size:var(--fs-11); color:var(--text-muted);">ស្តុក: ${stockText} ${expiryDisplay}</div></td><td data-sort="${p.price}" style="text-align:right; font-weight:bold; color:var(--success); padding: 5px 10px;">${pDispLv.usdText}${rielHtml}</td><td style="text-align:center; padding: 5px;"><button class="btn btn-primary" style="padding: 6px 12px; font-size:var(--fs-12);" onclick="window.addToCart('${window.escapeJsAttr(p.id)}')">${d.btnAddShort || '➕ បន្ថែម'}</button></td></tr>`;
             });
             container.innerHTML = tableHTML + `</tbody></table>${loadMoreHtml}</div>`;
         }
@@ -494,8 +501,101 @@ window.renderPOSProducts = function() {
 
 
 // ==========================================
-// 🎭 VARIANT & BUNDLE PICKER MODAL (Active ONLY when Admin Settings Tab 9 -> pfVariantSets is ON)
+// 🎭 VARIANT & BUNDLE PICKER MODAL v6 (Stable vid + Cross-Cart Stock Guard + Mobile Clean)
 // ==========================================
+window.getVariantCartKey = function(prod, v, varIdx) {
+    const keyPart = (v && v.vid) ? String(v.vid) : String(varIdx);
+    return `${prod.id}__VAR__${keyPart}`;
+};
+
+window.getVariantCartQty = function(prod, v, varIdx) {
+    const keyNew = window.getVariantCartKey(prod, v, varIdx);
+    const keyLegacy = `${prod.id}__VAR__${varIdx}`;
+    return (window.cart || []).reduce((sum, c) => {
+        if (!c) return sum;
+        if (String(c.id) === keyNew || String(c.id) === keyLegacy) {
+            return sum + (parseInt(c.cartQty) || 0);
+        }
+        return sum;
+    }, 0);
+};
+
+window.getAllSingleVariantsCartQty = function(prodId) {
+    return (window.cart || []).reduce((sum, c) => {
+        if (c && c.skmVariantMeta && String(c.skmVariantMeta.parentId) === String(prodId)) {
+            return sum + ((parseInt(c.cartQty) || 0) * Math.max(1, parseInt(c.skmVariantMeta.deductQty) || 1));
+        }
+        return sum;
+    }, 0);
+};
+
+window.getBundleCartQty = function(prodId) {
+    const cartKey = `${prodId}__BUNDLE`;
+    const item = (window.cart || []).find(c => c && String(c.id) === cartKey);
+    return item ? (parseInt(item.cartQty) || 0) : 0;
+};
+
+window.getVariantAvailableLeft = function(prod, v, varIdx) {
+    if (!prod || !v) return 0;
+    if (typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(prod)) return 999999;
+    const hasVarQty = (v.qty !== undefined && v.qty !== null && v.qty !== '');
+    const vQty = hasVarQty ? Math.max(0, parseInt(v.qty) || 0) : Math.max(0, parseInt(prod.qty) || 0);
+    const singleInCart = window.getVariantCartQty(prod, v, varIdx);
+    const bundlesInCart = window.getBundleCartQty(prod.id);
+    const setQty = Math.max(1, parseInt(prod.bundle?.setQty) || 14);
+    const parentAvail = Math.max(0, (parseInt(prod.qty) || 0) - window.getAllSingleVariantsCartQty(prod.id) - (bundlesInCart * setQty));
+    // Each bundle reserves at least 1 unit of every variant
+    const varLeft = Math.max(0, vQty - singleInCart - bundlesInCart);
+    return Math.min(varLeft, parentAvail);
+};
+
+window.getBundleAvailableLeft = function(prod) {
+    if (!prod || !prod.bundle) return 0;
+    if (typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(prod)) return 999999;
+    const setQty = Math.max(1, parseInt(prod.bundle.setQty) || 14);
+    const parentQty = Math.max(0, parseInt(prod.qty) || 0);
+    const singleTotalInCart = window.getAllSingleVariantsCartQty(prod.id);
+    const bundlesInCart = window.getBundleCartQty(prod.id);
+    const remainingTotalUnits = Math.max(0, parentQty - singleTotalInCart - (bundlesInCart * setQty));
+    let maxByTotal = Math.floor(remainingTotalUnits / setQty);
+
+    const vars = Array.isArray(prod.variants) ? prod.variants : [];
+    if (vars.length > 0) {
+        let minVarSets = 999999;
+        vars.forEach((v, idx) => {
+            if (!v || v.qty === undefined || v.qty === null || v.qty === '') return;
+            const vLeft = Math.max(0, (parseInt(v.qty) || 0) - window.getVariantCartQty(prod, v, idx) - bundlesInCart);
+            minVarSets = Math.min(minVarSets, vLeft);
+        });
+        if (minVarSets < 999999) maxByTotal = Math.min(maxByTotal, minVarSets);
+    }
+    return Math.max(0, maxByTotal);
+};
+
+window.getVariantOrBundleMaxStock = function(cItem) {
+    if (!cItem) return 0;
+    const curCartQty = parseInt(cItem.cartQty) || 0;
+    if (cItem.skmVariantMeta && cItem.skmVariantMeta.parentId) {
+        const parent = (window.inventory || []).find(p => p && String(p.id) === String(cItem.skmVariantMeta.parentId));
+        if (!parent) return 0;
+        if (typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(parent)) return 999999;
+        const found = (typeof window.skmFindVariantInProduct === 'function')
+            ? window.skmFindVariantInProduct(parent, cItem)
+            : { variant: Array.isArray(parent.variants) ? parent.variants[cItem.skmVariantMeta.variantIndex] : null, index: cItem.skmVariantMeta.variantIndex };
+        if (!found.variant) return 0;
+        const left = window.getVariantAvailableLeft(parent, found.variant, found.index);
+        return curCartQty + left;
+    }
+    if (cItem.skmBundleMeta && cItem.skmBundleMeta.parentId) {
+        const parent = (window.inventory || []).find(p => p && String(p.id) === String(cItem.skmBundleMeta.parentId));
+        if (!parent) return 0;
+        if (typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(parent)) return 999999;
+        const leftBundles = window.getBundleAvailableLeft(parent);
+        return curCartQty + leftBundles;
+    }
+    return 0;
+};
+
 window.openVariantBundlePicker = function(prod) {
     if (!prod) return;
     let modal = document.getElementById('skmVariantPickerModal');
@@ -510,14 +610,39 @@ window.openVariantBundlePicker = function(prod) {
     const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
     const vars = Array.isArray(prod.variants) ? prod.variants : [];
     const b = (prod.bundle && typeof prod.bundle === 'object') ? prod.bundle : null;
+    const allowPreorder = Boolean(window.sysSettings && window.sysSettings.preorder);
+    const isUnlimited = typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(prod);
 
     const varsHtml = vars.map((v, idx) => {
         const vUsd = parseFloat(v.price) > 0 ? parseFloat(v.price) : ((parseFloat(v.riel) || 0) / rate);
         const vRiel = parseFloat(v.riel) > 0 ? parseFloat(v.riel) : Math.round(vUsd * rate);
-        const vQty = v.qty !== undefined && v.qty !== null ? parseInt(v.qty) : null;
-        return `<button type="button" class="btn btn-outline" style="justify-content:space-between; padding:10px 12px; font-weight:800; text-align:left; width:100%;" onclick="window.selectProductVariant('${window.escapeJsAttr(prod.id)}', ${idx})">
-            <span>🎭 ${window.escapeHTML(v.name || ('ជម្រើស ' + (idx + 1)))}${vQty !== null ? ` <small style="color:var(--text-muted);">(សល់ ${vQty})</small>` : ''}</span>
-            <span style="color:var(--success); white-space:nowrap;">$${vUsd.toFixed(2)} <small style="color:var(--text-muted);">| ${Math.round(vRiel).toLocaleString()}៛</small></span>
+        const hasVarQty = (v.qty !== undefined && v.qty !== null && v.qty !== '');
+        const vQty = isUnlimited ? 999999 : (hasVarQty ? Math.max(0, parseInt(v.qty) || 0) : Math.max(0, parseInt(prod.qty) || 0));
+        const inCart = window.getVariantCartQty(prod, v, idx);
+        const leftToAdd = isUnlimited ? 999999 : window.getVariantAvailableLeft(prod, v, idx);
+        const isOut = !isUnlimited && vQty <= 0;
+        const isFullInCart = !isUnlimited && !isOut && leftToAdd <= 0;
+        const blockClick = (isOut || isFullInCart) && !allowPreorder;
+
+        let stockTag = '';
+        if (!isUnlimited) {
+            if (isOut) {
+                stockTag = `<span style="display:inline-block; background:rgba(239,68,68,0.14); color:var(--danger); border:1px solid rgba(239,68,68,0.35); border-radius:999px; padding:1px 7px; font-size:10.5px; font-weight:800; margin-left:4px;">❌ អស់ស្តុក${allowPreorder ? ' (Pre-order)' : ''}</span>`;
+            } else if (isFullInCart) {
+                stockTag = `<span style="display:inline-block; background:rgba(245,158,11,0.16); color:var(--warning); border-radius:999px; padding:1px 7px; font-size:10.5px; font-weight:800; margin-left:4px;">🛒 ពេញកន្ត្រក</span>`;
+            } else {
+                stockTag = `<small style="color:var(--text-muted); font-weight:700; margin-left:4px;">(សល់ ${vQty}${inCart > 0 ? ` • កន្ត្រក ${inCart}` : ''})</small>`;
+            }
+        }
+
+        const btnStyle = `display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 12px; font-weight:800; text-align:left; width:100%; box-sizing:border-box; ${isOut ? 'opacity:0.55; border-color:rgba(239,68,68,0.4);' : (isFullInCart ? 'opacity:0.65;' : '')} ${blockClick ? 'cursor:not-allowed; pointer-events:auto;' : ''}`;
+
+        return `<button type="button" class="btn btn-outline" ${blockClick ? 'disabled' : ''} style="${btnStyle}" onclick="window.selectProductVariant('${window.escapeJsAttr(prod.id)}', ${idx})">
+            <span style="flex:1; min-width:0; word-break:break-word; line-height:1.35; font-size:13px;">🎭 ${window.escapeHTML(v.name || ('ជម្រើស ' + (idx + 1)))}${stockTag}</span>
+            <span style="flex-shrink:0; text-align:right; line-height:1.25; white-space:nowrap;">
+                <div style="color:${isOut ? 'var(--text-muted)' : 'var(--success)'}; font-size:13.5px; font-weight:900;">$${vUsd.toFixed(2)}</div>
+                <div style="color:var(--text-muted); font-size:11px; font-weight:700;">${Math.round(vRiel).toLocaleString()}៛</div>
+            </span>
         </button>`;
     }).join('');
 
@@ -526,20 +651,31 @@ window.openVariantBundlePicker = function(prod) {
         const bUsd = parseFloat(b.price) > 0 ? parseFloat(b.price) : ((parseFloat(b.riel) || 0) / rate);
         const bRiel = parseFloat(b.riel) > 0 ? parseFloat(b.riel) : Math.round(bUsd * rate);
         const setQty = Math.max(1, parseInt(b.setQty) || 14);
+        const availBundles = isUnlimited ? 999 : window.getBundleAvailableLeft(prod);
+        const remainingUnits = Math.max(0, (parseInt(prod.qty) || 0) - window.getAllSingleVariantsCartQty(prod.id) - (window.getBundleCartQty(prod.id) * setQty));
+        const bundleNotEnough = !isUnlimited && availBundles <= 0;
+        const blockBundle = bundleNotEnough && !allowPreorder;
+
         bundleHtml = `<div style="margin-top:8px; padding-top:10px; border-top:1px dashed var(--border);">
-            <button type="button" class="btn btn-success" style="width:100%; justify-content:space-between; padding:12px 14px; font-weight:900; font-size:14px;" onclick="window.selectProductBundle('${window.escapeJsAttr(prod.id)}')">
-                <span>📦 ${window.escapeHTML(b.label || ('យកទាំងអស់ ' + setQty + ' រូប'))}</span>
-                <span style="white-space:nowrap;">$${bUsd.toFixed(2)} | ${Math.round(bRiel).toLocaleString()}៛</span>
+            <button type="button" class="btn ${bundleNotEnough ? 'btn-outline' : 'btn-success'}" ${blockBundle ? 'disabled' : ''} style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 13px; font-weight:900; font-size:13.5px; box-sizing:border-box; ${bundleNotEnough ? 'opacity:0.6; border-color:var(--danger); color:var(--danger);' : ''}" onclick="window.selectProductBundle('${window.escapeJsAttr(prod.id)}')">
+                <span style="flex:1; min-width:0; text-align:left; word-break:break-word; line-height:1.3;">
+                    📦 ${window.escapeHTML(b.label || ('យកទាំងអស់ ' + setQty + ' រូប'))}
+                    ${bundleNotEnough ? `<div style="font-size:11px; font-weight:700; margin-top:2px;">❌ មិនគ្រប់សំណុំ (នៅសល់ ${remainingUnits}/${setQty})${allowPreorder ? ' • Pre-order' : ''}</div>` : ''}
+                </span>
+                <span style="flex-shrink:0; text-align:right; line-height:1.25; white-space:nowrap;">
+                    <div>$${bUsd.toFixed(2)}</div>
+                    <div style="font-size:11px; opacity:0.88;">${Math.round(bRiel).toLocaleString()}៛</div>
+                </span>
             </button>
         </div>`;
     }
 
     modal.innerHTML = `<div class="modal" style="max-width:440px; width:94%;">
         <div class="modal-header">
-            <h2 style="font-size:16px; margin:0;">🎭 ${window.escapeHTML(prod.name)}</h2>
-            <button type="button" class="btn-outline" style="border:none; font-size:18px; padding:0;" onclick="document.getElementById('skmVariantPickerModal').style.display='none'">✕</button>
+            <h2 style="font-size:15.5px; margin:0; word-break:break-word; padding-right:8px;">🎭 ${window.escapeHTML(prod.name)}</h2>
+            <button type="button" class="btn-outline" style="border:none; font-size:18px; padding:0; flex-shrink:0;" onclick="document.getElementById('skmVariantPickerModal').style.display='none'">✕</button>
         </div>
-        <div class="modal-body" style="display:flex; flex-direction:column; gap:8px; max-height:70vh; overflow-y:auto;">
+        <div class="modal-body" style="display:flex; flex-direction:column; gap:8px; max-height:72vh; overflow-y:auto; overflow-x:hidden;">
             <div style="font-size:12px; color:var(--text-muted); margin-bottom:2px;">ជ្រើសរើសរូប/ជម្រើសរាយ ឬយកទាំងសំណុំ៖</div>
             ${varsHtml}
             ${bundleHtml}
@@ -552,73 +688,115 @@ window.selectProductVariant = function(prodId, varIdx) {
     const p = (window.inventory || []).find(i => i && String(i.id) === String(prodId));
     const v = p && Array.isArray(p.variants) ? p.variants[varIdx] : null;
     if (!p || !v) return;
-    const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
-    const vUsd = parseFloat(v.price) > 0 ? parseFloat(v.price) : ((parseFloat(v.riel) || 0) / rate);
-    const vRiel = parseFloat(v.riel) > 0 ? parseFloat(v.riel) : Math.round(vUsd * rate);
-    const cartKey = `${p.id}__VAR__${varIdx}`;
 
+    const isUnlimited = typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
+    const hasVarQty = (v.qty !== undefined && v.qty !== null && v.qty !== '');
+    const rawStock = isUnlimited ? 999999 : (hasVarQty ? Math.max(0, parseInt(v.qty) || 0) : Math.max(0, parseInt(p.qty) || 0));
+    const availLeft = isUnlimited ? 999999 : window.getVariantAvailableLeft(p, v, varIdx);
+    const allowPreorder = Boolean(window.sysSettings && window.sysSettings.preorder);
+    const cartKey = window.getVariantCartKey(p, v, varIdx);
     if (!window.cart) window.cart = [];
-    const existing = window.cart.find(c => c && String(c.id) === cartKey);
-    if (existing) {
-        existing.cartQty = (parseInt(existing.cartQty) || 1) + 1;
-        existing.qty = existing.cartQty;
-    } else {
-        window.cart.push({
-            id: cartKey,
-            name: `${p.name} (${v.name})`,
-            category: p.category || '',
-            unit: p.unit || 'ឯកតា',
-            image: p.image || '',
-            cost: parseFloat(p.cost) || 0,
-            price: vUsd,
-            riel: vRiel,
-            cartQty: 1,
-            qty: 1,
-            skmVariantMeta: { parentId: p.id, variantIndex: varIdx, deductQty: 1 }
-        });
+    const existing = window.cart.find(c => c && (String(c.id) === cartKey || String(c.id) === `${p.id}__VAR__${varIdx}`));
+
+    const doPushVariant = () => {
+        const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
+        const vUsd = parseFloat(v.price) > 0 ? parseFloat(v.price) : ((parseFloat(v.riel) || 0) / rate);
+        const vRiel = parseFloat(v.riel) > 0 ? parseFloat(v.riel) : Math.round(vUsd * rate);
+
+        if (existing) {
+            existing.cartQty = (parseInt(existing.cartQty) || 1) + 1;
+            existing.qty = existing.cartQty;
+        } else {
+            window.cart.push({
+                id: cartKey,
+                name: `${p.name} (${v.name})`,
+                category: p.category || '',
+                unit: p.unit || 'ឯកតា',
+                image: p.image || '',
+                cost: parseFloat(p.cost) || 0,
+                price: vUsd,
+                riel: vRiel,
+                _baseUnitUsd: vUsd,
+                cartQty: 1,
+                qty: 1,
+                skmVariantMeta: { parentId: p.id, vid: v.vid || '', variantName: v.name || '', variantIndex: varIdx, deductQty: 1 }
+            });
+        }
+        const m = document.getElementById('skmVariantPickerModal');
+        if (m) m.style.display = 'none';
+        if (typeof window.playBeep === 'function') window.playBeep();
+        window.renderCart();
+        window.syncPosCartBadgesOnly();
+    };
+
+    if (!isUnlimited && rawStock <= 0) {
+        if (allowPreorder && typeof window.ksMsg === 'function') {
+            window.ksMsg(`ជម្រើស "${window.escapeHTML(v.name)}" អស់ពីស្តុកហើយ! តើអ្នកចង់កត់ត្រាជា Pre-order មែនទេ?`, 'បញ្ជាក់ Pre-order', true, doPushVariant);
+            return;
+        }
+        return notifyPosUser(`❌ ជម្រើស "${window.escapeHTML(v.name)}" អស់ពីស្តុកហើយ (សល់ 0)!`, 'អស់ស្តុក', true);
     }
-    const m = document.getElementById('skmVariantPickerModal');
-    if (m) m.style.display = 'none';
-    if (typeof window.playBeep === 'function') window.playBeep();
-    window.renderCart();
-    window.syncPosCartBadgesOnly();
+
+    if (!isUnlimited && availLeft <= 0 && !allowPreorder) {
+        return notifyPosUser(`⚠️ "${window.escapeHTML(v.name)}" អស់ចំនួនសល់សម្រាប់បន្ថែមក្នុងកន្ត្រកហើយ!`, 'ស្តុកមិនគ្រប់', true);
+    }
+
+    doPushVariant();
 };
 
 window.selectProductBundle = function(prodId) {
     const p = (window.inventory || []).find(i => i && String(i.id) === String(prodId));
     const b = p && p.bundle ? p.bundle : null;
     if (!p || !b) return;
-    const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
-    const bUsd = parseFloat(b.price) > 0 ? parseFloat(b.price) : ((parseFloat(b.riel) || 0) / rate);
-    const bRiel = parseFloat(b.riel) > 0 ? parseFloat(b.riel) : Math.round(bUsd * rate);
-    const setQty = Math.max(1, parseInt(b.setQty) || 14);
-    const cartKey = `${p.id}__BUNDLE`;
 
+    const isUnlimited = typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
+    const setQty = Math.max(1, parseInt(b.setQty) || 14);
+    const availBundles = isUnlimited ? 999 : window.getBundleAvailableLeft(p);
+    const allowPreorder = Boolean(window.sysSettings && window.sysSettings.preorder);
+    const cartKey = `${p.id}__BUNDLE`;
     if (!window.cart) window.cart = [];
     const existing = window.cart.find(c => c && String(c.id) === cartKey);
-    if (existing) {
-        existing.cartQty = (parseInt(existing.cartQty) || 1) + 1;
-        existing.qty = existing.cartQty;
-    } else {
-        window.cart.push({
-            id: cartKey,
-            name: `${p.name} [${b.label || ('សំណុំ ' + setQty + ' រូប')}]`,
-            category: p.category || '',
-            unit: 'សំណុំ',
-            image: p.image || '',
-            cost: (parseFloat(p.cost) || 0) * setQty,
-            price: bUsd,
-            riel: bRiel,
-            cartQty: 1,
-            qty: 1,
-            skmBundleMeta: { parentId: p.id, deductQty: setQty }
-        });
+
+    const doPushBundle = () => {
+        const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
+        const bUsd = parseFloat(b.price) > 0 ? parseFloat(b.price) : ((parseFloat(b.riel) || 0) / rate);
+        const bRiel = parseFloat(b.riel) > 0 ? parseFloat(b.riel) : Math.round(bUsd * rate);
+
+        if (existing) {
+            existing.cartQty = (parseInt(existing.cartQty) || 1) + 1;
+            existing.qty = existing.cartQty;
+        } else {
+            window.cart.push({
+                id: cartKey,
+                name: `${p.name} [${b.label || ('សំណុំ ' + setQty + ' រូប')}]`,
+                category: p.category || '',
+                unit: 'សំណុំ',
+                image: p.image || '',
+                cost: (parseFloat(p.cost) || 0) * setQty,
+                price: bUsd,
+                riel: bRiel,
+                _baseUnitUsd: bUsd,
+                cartQty: 1,
+                qty: 1,
+                skmBundleMeta: { parentId: p.id, deductQty: setQty }
+            });
+        }
+        const m = document.getElementById('skmVariantPickerModal');
+        if (m) m.style.display = 'none';
+        if (typeof window.playBeep === 'function') window.playBeep();
+        window.renderCart();
+        window.syncPosCartBadgesOnly();
+    };
+
+    if (!isUnlimited && availBundles <= 0) {
+        if (allowPreorder && typeof window.ksMsg === 'function') {
+            window.ksMsg(`ស្តុកមិនគ្រប់សំណុំ (${p.qty || 0}/${setQty}) ទេ! តើអ្នកចង់កត់ត្រាជា Pre-order មែនទេ?`, 'បញ្ជាក់ Pre-order', true, doPushBundle);
+            return;
+        }
+        return notifyPosUser(`❌ ស្តុកមិនគ្រប់សំណុំទេ (នៅសល់មិនគ្រប់ ${setQty} រូប ឬមានរូបខ្លះដាក់ក្នុងកន្ត្រក/អស់ស្តុកហើយ)!`, 'ស្តុកមិនគ្រប់', true);
     }
-    const m = document.getElementById('skmVariantPickerModal');
-    if (m) m.style.display = 'none';
-    if (typeof window.playBeep === 'function') window.playBeep();
-    window.renderCart();
-    window.syncPosCartBadgesOnly();
+
+    doPushBundle();
 };
 
 window.addToCart = function(id) { 
@@ -732,7 +910,7 @@ window.updateCartQty = function(id, change) {
     const isUnlimited = isAdHocItem || (!isSpecialPack && p && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p));
     let stockQty = cItem.isCombo
         ? getComboMaxAvailableSets(cItem)
-        : ((cItem.isDosePack || isAdHocItem || cItem.skmVariantMeta || cItem.skmBundleMeta) ? 9999 : (cItem.skmMultiUnit ? Math.max(1, parseInt(cItem.qty) || 999) : (isUnlimited ? 999999 : (p ? (parseInt(p.qty) || 0) : 9999)))); 
+        : ((cItem.skmVariantMeta || cItem.skmBundleMeta) ? window.getVariantOrBundleMaxStock(cItem) : ((cItem.isDosePack || isAdHocItem) ? 9999 : (cItem.skmMultiUnit ? Math.max(1, parseInt(cItem.qty) || 999) : (isUnlimited ? 999999 : (p ? (parseInt(p.qty) || 0) : 9999))))); 
     cItem.cartQty += change; 
     
     if(!isUnlimited && change > 0 && cItem.cartQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
@@ -765,7 +943,7 @@ window.setCartQtyManually = function(id, val) {
         const isUnlimited = isAdHocItem || (!isSpecialPack && p && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p));
         let stockQty = cItem.isCombo
             ? getComboMaxAvailableSets(cItem)
-            : ((cItem.isDosePack || isAdHocItem || cItem.skmVariantMeta || cItem.skmBundleMeta) ? 9999 : (cItem.skmMultiUnit ? Math.max(1, parseInt(cItem.qty) || 999) : (isUnlimited ? 999999 : (p ? (parseInt(p.qty) || 0) : 9999))));
+            : ((cItem.skmVariantMeta || cItem.skmBundleMeta) ? window.getVariantOrBundleMaxStock(cItem) : ((cItem.isDosePack || isAdHocItem) ? 9999 : (cItem.skmMultiUnit ? Math.max(1, parseInt(cItem.qty) || 999) : (isUnlimited ? 999999 : (p ? (parseInt(p.qty) || 0) : 9999)))));
         
         if(!isUnlimited && newQty > stockQty && !(window.sysSettings && window.sysSettings.preorder)) { 
             cItem.cartQty = stockQty; 
@@ -839,10 +1017,28 @@ window.resetQuickEditCartPrice = function() {
     const item = (window.cart || []).find(c => c && String(c.id) === String(cid));
     if (!item) return;
     delete item.phOverridePrice;
-    const baseId = (item.isSpicyBowl && item.baseProdId) ? item.baseProdId : item.id;
-    const orig = (window.inventory || []).find(p => p && String(p.id) === String(baseId));
-    if (orig) { item.price = parseFloat(orig.price) || 0; item.riel = parseFloat(orig.riel) || 0; }
-    else if (item._baseUnitUsd != null) { item.price = Number(item._baseUnitUsd) || 0; item.riel = Math.round(item.price * (window.cartRate || 4000)); }
+    const rateNow = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
+    if (item.skmVariantMeta && item.skmVariantMeta.parentId) {
+        const parent = (window.inventory || []).find(p => p && String(p.id) === String(item.skmVariantMeta.parentId));
+        const found = (parent && typeof window.skmFindVariantInProduct === 'function') ? window.skmFindVariantInProduct(parent, item) : { variant: null };
+        if (found.variant) {
+            const vU = parseFloat(found.variant.price) > 0 ? parseFloat(found.variant.price) : ((parseFloat(found.variant.riel) || 0) / rateNow);
+            item.price = vU; item._baseUnitUsd = vU;
+            item.riel = parseFloat(found.variant.riel) > 0 ? parseFloat(found.variant.riel) : Math.round(vU * rateNow);
+        }
+    } else if (item.skmBundleMeta && item.skmBundleMeta.parentId) {
+        const parent = (window.inventory || []).find(p => p && String(p.id) === String(item.skmBundleMeta.parentId));
+        if (parent && parent.bundle) {
+            const bU = parseFloat(parent.bundle.price) > 0 ? parseFloat(parent.bundle.price) : ((parseFloat(parent.bundle.riel) || 0) / rateNow);
+            item.price = bU; item._baseUnitUsd = bU;
+            item.riel = parseFloat(parent.bundle.riel) > 0 ? parseFloat(parent.bundle.riel) : Math.round(bU * rateNow);
+        }
+    } else {
+        const baseId = (item.isSpicyBowl && item.baseProdId) ? item.baseProdId : item.id;
+        const orig = (window.inventory || []).find(p => p && String(p.id) === String(baseId));
+        if (orig) { item.price = parseFloat(orig.price) || 0; item.riel = parseFloat(orig.riel) || 0; }
+        else if (item._baseUnitUsd != null) { item.price = Number(item._baseUnitUsd) || 0; item.riel = Math.round(item.price * rateNow); }
+    }
     document.getElementById('skmQuickPriceModal').style.display = 'none';
     if (typeof window.renderCart === 'function') window.renderCart();
     notifyPosUser('↩️ បានត្រឡប់ទៅតម្លៃដើមវិញ!');
@@ -1466,6 +1662,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     let printerJobs = {}; 
 
     const stockDeductionsList = [];
+    const variantBundleParentsToSync = [];
     window.cart.forEach((c, index) => {
         if(!c) return; 
         const chkProdId = (c.isSpicyBowl && c.baseProdId) ? c.baseProdId : c.id;
@@ -1523,30 +1720,15 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
                 });
             }
             if (typeof window.logAction === 'function') window.logAction('sale', c.name, c.cartQty, 'លក់ឈុត Combo (កាត់ស្តុកគ្រឿងផ្សំអូតូ)', window.activeUser);
-        } else if (c.skmVariantMeta && c.skmVariantMeta.parentId) {
-            const parent = (window.inventory || []).find(p => p && String(p.id) === String(c.skmVariantMeta.parentId));
-            if (status !== 'preorder' && parent) {
-                const deductTotal = (parseInt(c.cartQty) || 1) * Math.max(1, parseInt(c.skmVariantMeta.deductQty) || 1);
-                if (Array.isArray(parent.variants) && parent.variants[c.skmVariantMeta.variantIndex]) {
-                    const vObj = parent.variants[c.skmVariantMeta.variantIndex];
-                    if (vObj.qty !== undefined && vObj.qty !== null) vObj.qty = Math.max(0, (parseInt(vObj.qty) || 0) - deductTotal);
-                }
-                parent.qty = Math.max(0, (parseFloat(parent.qty) || 0) - deductTotal);
-                stockDeductionsList.push({ id: parent.id, qty: deductTotal });
-                if (window.supabaseClient && navigator.onLine) {
-                    const bIdVar = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
-                    window.supabaseClient.from('pos_products').update({ variants: parent.variants }).eq('id', String(parent.id)).eq('branch_id', bIdVar).then(() => {}).catch(() => {});
+        } else if ((c.skmVariantMeta && c.skmVariantMeta.parentId) || (c.skmBundleMeta && c.skmBundleMeta.parentId)) {
+            if (status !== 'preorder' && typeof window.skmApplyItemStockDelta === 'function') {
+                const resVb = window.skmApplyItemStockDelta(c, -(parseInt(c.cartQty) || 1));
+                if (resVb && resVb.changed && resVb.parent) {
+                    variantBundleParentsToSync.push(resVb.parent);
                 }
             }
-            if (typeof window.logAction === 'function') window.logAction('sale', c.name, c.cartQty, 'លក់រាយតាម Variant', window.activeUser);
-        } else if (c.skmBundleMeta && c.skmBundleMeta.parentId) {
-            const parent = (window.inventory || []).find(p => p && String(p.id) === String(c.skmBundleMeta.parentId));
-            if (status !== 'preorder' && parent) {
-                const deductTotal = (parseInt(c.cartQty) || 1) * Math.max(1, parseInt(c.skmBundleMeta.deductQty) || 14);
-                parent.qty = Math.max(0, (parseFloat(parent.qty) || 0) - deductTotal);
-                stockDeductionsList.push({ id: parent.id, qty: deductTotal });
-            }
-            if (typeof window.logAction === 'function') window.logAction('sale', c.name, c.cartQty, 'លក់ជាសំណុំ Bundle', window.activeUser);
+            const vbNote = c.skmBundleMeta ? 'លក់ជាសំណុំ Bundle' : 'លក់រាយតាម Variant';
+            if (typeof window.logAction === 'function') window.logAction('sale', c.name, c.cartQty, vbNote, window.activeUser);
         } else if(idx !== -1) {
             const isUnlItem = typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(window.inventory[idx]);
             if (status !== 'preorder' && !isUnlItem) {
@@ -1557,7 +1739,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         }
 
         let lineStr = '', uPriceStr = '';
-        if(pr.origUsd > 0 || pr.discUsd > 0 || pr.modExtra > 0 || c.isCombo) { lineStr = window.fMoney(effectiveUsd * c.cartQty); uPriceStr = window.fMoney(effectiveUsd); } 
+        if(pr.origUsd > 0 || pr.discUsd > 0 || pr.modExtra > 0 || c.isCombo || c.skmVariantMeta || c.skmBundleMeta) { lineStr = window.fMoney(effectiveUsd * c.cartQty); uPriceStr = window.fMoney(effectiveUsd); } 
         else if(pr.pRiel > 0) { lineStr = (pr.pRiel * c.cartQty).toLocaleString() + '៛'; uPriceStr = pr.pRiel.toLocaleString() + '៛'; } 
         else { lineStr = window.fMoney(effectiveUsd * c.cartQty); uPriceStr = window.fMoney(effectiveUsd); } 
         
@@ -1730,7 +1912,8 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     };
 
     // Enqueue immediately BEFORE async network call -> 0 lost invoices even if Wi-Fi drops or tab closes!
-    if (window.SKM && typeof window.SKM.enqueuePendingOrder === 'function') {
+    const hasSkmQueue = Boolean(window.SKM && typeof window.SKM.enqueuePendingOrder === 'function');
+    if (hasSkmQueue) {
         window.SKM.enqueuePendingOrder({
             order: orderCloudPayload,
             stockDeductions: stockDeductionsList,
@@ -1740,10 +1923,34 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     }
 
     setTimeout(async () => {
-        if (window.SKM && typeof window.SKM.flushPendingOrderQueue === 'function' && navigator.onLine) {
+        // Sync Variant/Bundle parents ONCE (not in stockDeductionsList -> zero double-deduction!)
+        if (variantBundleParentsToSync.length > 0 && typeof window.skmSyncProductsToCloud === 'function' && navigator.onLine) {
+            await window.skmSyncProductsToCloud(variantBundleParentsToSync);
+        }
+
+        if (hasSkmQueue && typeof window.SKM.flushPendingOrderQueue === 'function' && navigator.onLine) {
             const res = await window.SKM.flushPendingOrderQueue();
             if (res.remaining > 0 && typeof window.showToast === 'function') {
                 window.showToast(`⏳ រក្សាទុកក្នុង Offline Queue (${res.remaining} វិក្កយបត្រ) — នឹង Sync អូតូពេលមានសេវា!`, true);
+            }
+        } else if (window.supabaseClient && navigator.onLine) {
+            // Direct Cloud Fallback when main.js does not provide SKM.enqueuePendingOrder
+            try {
+                await window.supabaseClient.from('pos_orders').upsert(orderCloudPayload, { onConflict: 'id' });
+                if (status !== 'preorder' && stockDeductionsList.length > 0) {
+                    const normalParents = [];
+                    stockDeductionsList.forEach(d => {
+                        const foundP = (window.inventory || []).find(p => p && String(p.id) === String(d.id));
+                        if (foundP) normalParents.push(foundP);
+                    });
+                    if (normalParents.length > 0 && typeof window.skmSyncProductsToCloud === 'function') {
+                        await window.skmSyncProductsToCloud(normalParents);
+                    }
+                }
+                if (typeof window.touchCloudSync === 'function') await window.touchCloudSync();
+                else if (typeof window.saveData === 'function') await window.saveData(window.userAccounts);
+            } catch (syncErr) {
+                console.warn('Direct checkout cloud sync warning:', syncErr);
             }
         } else if (typeof window.touchCloudSync === 'function') {
             window.touchCloudSync();
