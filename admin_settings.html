@@ -515,6 +515,13 @@
             <div class="section-title"><i class="fa-solid fa-link"></i> 🏠 ទំព័រភ្ជាប់ប្រព័ន្ធ (System Links)</div>
             <div style="width: 100%; display: flex; flex-direction: column; gap: 12px; margin-top: 10px; background: rgba(0,0,0,0.02); padding: 15px; border-radius: 12px; border: 1px dashed var(--border-color);">
                 <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                    <span style="font-size: 13px; font-weight: 800; color: var(--brand-cyan); width: 140px;">🛒 ប្រព័ន្ធលក់ (POS):</span>
+                    <button class="input-st" style="width: auto; padding: 8px 14px; font-size: 12px; cursor: pointer; background: var(--brand-cyan); color: white; border: none;" onclick="goToPos()"><i class="fa-solid fa-cash-register"></i> បើក POS</button>
+                    <button class="input-st" style="width: auto; padding: 8px 14px; font-size: 12px; cursor: pointer;" onclick="copyPosLink()"><i class="fa-solid fa-copy"></i> Copy Link</button>
+                    <button class="input-st" style="width: auto; padding: 8px 14px; font-size: 12px; cursor: pointer; background: var(--brand-dark); color: white; border: none;" onclick="showPosQR()"><i class="fa-solid fa-qrcode"></i> QR Code</button>
+                </div>
+                <div style="width: 100%; height: 1px; background: var(--border-color);"></div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
                     <span style="font-size: 13px; font-weight: 800; color: var(--text-muted); width: 140px;">🏠 ទំព័រ Welcome:</span>
                     <button class="input-st" style="width: auto; padding: 8px 14px; font-size: 12px; cursor: pointer; background: var(--brand-dark); color: white; border: none;" onclick="goToWelcome()"><i class="fa-solid fa-eye"></i> មើល</button>
                     <button class="input-st" style="width: auto; padding: 8px 14px; font-size: 12px; cursor: pointer;" onclick="copyWelcomeLink()"><i class="fa-solid fa-copy"></i> Copy Link</button>
@@ -3851,6 +3858,9 @@
 
     function getPageUrl(pageName) { let path = window.location.pathname; let lastSlash = path.lastIndexOf('/'); return window.location.origin + path.substring(0, lastSlash + 1) + pageName + '?branch=' + encodeURIComponent(BRANCH); }
     function copyTextSafe(txt) { let ta = document.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; document.body.appendChild(ta); ta.focus(); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); }
+    function goToPos() { window.open(getPageUrl('index.html'), '_blank'); }
+    function copyPosLink() { copyTextSafe(getPageUrl('index.html')); showToast('Copied POS Link!'); }
+    function showPosQR() { const url = getPageUrl('index.html'); const win = window.open('', '_blank', 'width=450,height=550'); if(!win) return; win.document.write(`<body style="text-align:center;font-family:sans-serif;padding:20px;"><h2>🛒 SKM POS QR Code</h2><img src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(url)}"><br><br><p style="word-break:break-all;">${url}</p><button onclick="window.print()">Print</button></body>`); win.document.close(); }
     function copyWelcomeLink() { copyTextSafe(getPageUrl('welcome.html')); showToast('Copied Welcome Link!'); }
     function showWelcomeQR() { const url = getPageUrl('welcome.html'); const win = window.open('', '_blank', 'width=450,height=550'); if(!win) return; win.document.write(`<body style="text-align:center;font-family:sans-serif;padding:20px;"><h2>Welcome QR Code</h2><img src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=${encodeURIComponent(url)}"><br><br><p>${url}</p><button onclick="window.print()">Print</button></body>`); win.document.close(); }
     function goToWelcome() { window.open(getPageUrl('welcome.html'), '_blank'); }

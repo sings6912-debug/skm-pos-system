@@ -886,6 +886,14 @@ window.deleteInvoiceRecord = function(invId) {
                 }
             }
 
+            let deletedTracker = [];
+            try { deletedTracker = JSON.parse(localStorage.getItem('deleted_invoices_tracker')) || []; } catch(_) {}
+            if (!deletedTracker.includes(targetId)) {
+                deletedTracker.push(targetId);
+                if (deletedTracker.length > 500) deletedTracker = deletedTracker.slice(-500);
+                localStorage.setItem('deleted_invoices_tracker', JSON.stringify(deletedTracker));
+            }
+
             invoices = invoices.filter((i, idx) => String(i?.id || i?.invoiceNo || `ORD-${idx}`).trim().toLowerCase() !== targetId);
             window.invoices = invoices;
             localStorage.setItem(branchKey, JSON.stringify(invoices));
@@ -893,6 +901,9 @@ window.deleteInvoiceRecord = function(invId) {
             if (window.supabaseClient && navigator.onLine) {
                 const bId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
                 await window.supabaseClient.from('pos_orders').delete().eq('id', invId).eq('branch_id', bId);
+                if (window.SKM && window.SKM.dailySummary && typeof window.SKM.dailySummary.syncCompleteLiveDays === 'function') {
+                    window.SKM.dailySummary.syncCompleteLiveDays(true).catch(() => {});
+                }
                 if (typeof window.saveData === 'function') {
                     await window.saveData(window.userAccounts);
                 }
@@ -1024,6 +1035,14 @@ window.reprintInvoice = function() {
     const targetId = String(window.currentActiveInvoiceId).trim().toLowerCase();
     const inv = invoices.find((i, idx) => String(i?.id || i?.invoiceNo || `ORD-${idx}`).trim().toLowerCase() === targetId);
     if (!inv) return;
+
+    if (typeof window._skmBuildPngStyledReceiptHTML === 'function' && typeof window.executePrint === 'function') {
+        const styledHtml = window._skmBuildPngStyledReceiptHTML(inv);
+        if (styledHtml) {
+            window.executePrint(styledHtml, `Invoice - ${inv.id || inv.invoiceNo || window.currentActiveInvoiceId}`);
+            return;
+        }
+    }
 
     let receiptHTML = `<div style="text-align:center; margin-bottom: 8px;">`; 
     const currentLogo = window.shopLogo || localStorage.getItem(window.getBranchKey('shop_logo')) || '';

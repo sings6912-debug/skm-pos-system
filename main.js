@@ -3,14 +3,1004 @@
 // ==========================================
 // 0. EARLY SETTINGS LOAD
 // ==========================================
+const LOCAL_POS_THEME_KEYS = ['posLuxuryTheme', 'customBrandTheme', 'seasonalEffect', 'seasonalExpiry'];
+
+window.getLocalPosTheme = function() {
+    try {
+        const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+        const raw = localStorage.getItem(`ks2_${branchId}_local_pos_theme`);
+        return raw ? (JSON.parse(raw) || {}) : {};
+    } catch(e) {
+        return {};
+    }
+};
+
+window.saveLocalPosTheme = function(themePatch) {
+    try {
+        const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+        const merged = Object.assign({}, window.getLocalPosTheme(), themePatch || {});
+        localStorage.setItem(`ks2_${branchId}_local_pos_theme`, JSON.stringify(merged));
+        if (!window.sysSettings) window.sysSettings = {};
+        LOCAL_POS_THEME_KEYS.forEach(k => {
+            if (merged[k] !== undefined) window.sysSettings[k] = merged[k];
+        });
+    } catch(e) {}
+};
+
+window.stripLocalThemeForCloud = function(settingsObj) {
+    const clean = Object.assign({}, settingsObj || {});
+    if (clean.syncBranchTheme === true) {
+        const localT = typeof window.getLocalPosTheme === 'function' ? window.getLocalPosTheme() : {};
+        LOCAL_POS_THEME_KEYS.forEach(k => {
+            if (clean[k] === undefined && localT[k] !== undefined) clean[k] = localT[k];
+        });
+        return clean;
+    }
+    LOCAL_POS_THEME_KEYS.forEach(k => delete clean[k]);
+    return clean;
+};
+
+window.toggleBranchThemeSync = async function(enabled) {
+    if (window.currentRole !== 'admin') {
+        const chk = document.getElementById('setSyncBranchTheme');
+        if (chk) chk.checked = Boolean(window.sysSettings?.syncBranchTheme === true);
+        if (typeof window.showToast === 'function') window.showToast('⛔ មានតែ Admin ប៉ុណ្ណោះអាចកំណត់ Theme ទូទាំងសាខាបាន!', true);
+        return;
+    }
+    if (!window.sysSettings) window.sysSettings = {};
+    const isOn = Boolean(enabled);
+    window.sysSettings.syncBranchTheme = isOn;
+    if (isOn) {
+        const localT = typeof window.getLocalPosTheme === 'function' ? window.getLocalPosTheme() : {};
+        LOCAL_POS_THEME_KEYS.forEach(k => {
+            if (localT[k] !== undefined) window.sysSettings[k] = localT[k];
+        });
+    } else {
+        LOCAL_POS_THEME_KEYS.forEach(k => delete window.sysSettings[k]);
+    }
+    if (typeof window.saveData === 'function') await window.saveData(window.userAccounts);
+    if (typeof window.showToast === 'function') {
+        window.showToast(isOn
+            ? '☁️ បានបើក Sync Theme ទូទាំងសាខានេះ! គ្រប់ម៉ាស៊ីនក្នុងសាខានេះនឹងប្រើ Theme ដូចគ្នា។'
+            : '📱 បានបិទ Sync Theme — ឥឡូវ Theme ប្តូរតែលើម៉ាស៊ីននេះប៉ុណ្ណោះ (Local)។');
+    }
+};
+
+
+// ==========================================
+// 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
+// ==========================================
+window.SKM = window.SKM || {};
+window.SKM.version = '12.52';
+
+window.SKM.getBranchId = function() {
+    return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
+};
+
+// 🛡️ Safe localStorage write (auto-recovers from QuotaExceededError without crashing POS checkout!)
+window.SKM.safeSetItem = function(key, value) {
+    try {
+        localStorage.setItem(key, value);
+        return true;
+    } catch (err) {
+        console.warn('[SKM Storage] Quota warning on', key, '-> running auto-cleanup...');
+        try {
+            const toRemove = [];
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.startsWith('skm_auto_backup_')) toRemove.push(k);
+            }
+            toRemove.forEach(k => localStorage.removeItem(k));
+            localStorage.setItem(key, value);
+            return true;
+        } catch (err2) {
+            try {
+                const br = window.SKM.getBranchId();
+                const histKey = `ks2_${br}_hist_pro`;
+                if (Array.isArray(window.historyLog) && window.historyLog.length > 200) {
+                    window.historyLog = window.historyLog.slice(0, 200);
+                    localStorage.setItem(histKey, JSON.stringify(window.historyLog));
+                }
+                localStorage.setItem(key, value);
+                return true;
+            } catch (err3) {
+                console.error('[SKM Storage] Failed to persist key:', key, err3);
+                if (typeof window.showToast === 'function') {
+                    window.showToast('⚠️ ទំហំផ្ទុកក្នុង Browser ជិតពេញ — សូម Backup និងសម្អាតទិន្នន័យចាស់!', true);
+                }
+                return false;
+            }
+        }
+    }
+};
+window.skmSafeSetItem = window.SKM.safeSetItem;
+
+// 💾 Lightweight IndexedDB Store (50MB–1GB+ capacity for Daily Auto-Backups)
+window.SKM.idb = (function() {
+    const DB_NAME = 'SKM_POS_STORAGE';
+    const STORE = 'kv_store';
+    function openDb() {
+        return new Promise((resolve, reject) => {
+            if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = () => {
+                if (!req.result.objectStoreNames.contains(STORE)) req.result.createObjectStore(STORE);
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error);
+        });
+    }
+    return {
+        async set(key, val) {
+            const db = await openDb();
+            return new Promise((res, rej) => {
+                const tx = db.transaction(STORE, 'readwrite');
+                tx.objectStore(STORE).put(val, key);
+                tx.oncomplete = () => res(true);
+                tx.onerror = () => rej(tx.error);
+            });
+        },
+        async get(key) {
+            const db = await openDb();
+            return new Promise((res, rej) => {
+                const tx = db.transaction(STORE, 'readonly');
+                const r = tx.objectStore(STORE).get(key);
+                r.onsuccess = () => res(r.result);
+                r.onerror = () => rej(r.error);
+            });
+        },
+        async keys() {
+            const db = await openDb();
+            return new Promise((res, rej) => {
+                const tx = db.transaction(STORE, 'readonly');
+                const r = tx.objectStore(STORE).getAllKeys();
+                r.onsuccess = () => res(r.result || []);
+                r.onerror = () => rej(r.error);
+            });
+        },
+        async del(key) {
+            const db = await openDb();
+            return new Promise((res, rej) => {
+                const tx = db.transaction(STORE, 'readwrite');
+                tx.objectStore(STORE).delete(key);
+                tx.oncomplete = () => res(true);
+                tx.onerror = () => rej(tx.error);
+            });
+        }
+    };
+})();
+
+// ⚡ Smart Conditional Pro-Plugin Lazy Loader (Loads ONLY plugins turned ON for this branch!)
+window.SKM._loadedPlugins = window.SKM._loadedPlugins || {};
+// 🔐 Pure-JS SHA-256 + Per-Branch Master Owner Entitlement Verifier (Blocks unauthorized branches & manual edits!)
+window.SKM.sha256 = function(ascii) {
+    function rr(v, a) { return (v >>> a) | (v << (32 - a)); }
+    const maxWord = Math.pow(2, 32);
+    const words = [], isComp = {}, h = [], k = [];
+    let pc = 0;
+    for (let c = 2; pc < 64; c++) {
+        if (!isComp[c]) {
+            for (let i = 0; i < 313; i += c) isComp[i] = c;
+            h[pc] = (Math.pow(c, 0.5) * maxWord) | 0;
+            k[pc++] = (Math.pow(c, 1 / 3) * maxWord) | 0;
+        }
+    }
+    const utf8 = unescape(encodeURIComponent(String(ascii)));
+    const bitLen = utf8.length * 8;
+    let pad = utf8 + '\x80';
+    while (pad.length % 64 - 56) pad += '\x00';
+    for (let i = 0; i < pad.length; i++) words[i >> 2] |= pad.charCodeAt(i) << ((3 - i) % 4) * 8;
+    words.push((bitLen / maxWord) | 0, bitLen | 0);
+    for (let j = 0; j < words.length;) {
+        const w = words.slice(j, j += 16), oldH = h.slice(0);
+        for (let i = 0; i < 64; i++) {
+            const w15 = w[i - 15], w2 = w[i - 2], a = h[0], e = h[4];
+            const t1 = h[7] + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) + ((e & h[5]) ^ ((~e) & h[6])) + k[i]
+                + (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0);
+            const t2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & h[1]) ^ (a & h[2]) ^ (h[1] & h[2]));
+            h.unshift((t1 + t2) | 0); h.pop(); h[4] = (h[4] + t1) | 0;
+        }
+        for (let i = 0; i < 8; i++) h[i] = (h[i] + oldH[i]) | 0;
+    }
+    let out = '';
+    for (let i = 0; i < 8; i++) for (let j = 3; j >= 0; j--) { const b = (h[i] >> (j * 8)) & 255; out += (b < 16 ? '0' : '') + b.toString(16); }
+    return out;
+};
+
+window.SKM.getVerifiedMasterModules = function() {
+    const sys = window.sysSettings || {};
+    const mv = sys.masterVault;
+    if (!mv || typeof mv !== 'object' || !mv.modules || typeof mv.modules !== 'object' || !mv.sig) return {};
+    const curBr = window.SKM.getBranchId().toUpperCase();
+    if (String(mv.branchId || '').trim().toUpperCase() !== curBr) return {};
+    const enabledKeys = Object.keys(mv.modules).filter(k => mv.modules[k] === true).sort();
+    if (!enabledKeys.length) return {};
+    const expectedSig = window.SKM.sha256(`SKM_MASTER_VAULT_2026_TS_LOCK|tang sopheng|${curBr}|${enabledKeys.join(',')}`);
+    if (String(mv.sig) !== expectedSig) return {};
+    const verified = {};
+    enabledKeys.forEach(k => { verified[k] = true; });
+    return verified;
+};
+
+window.SKM.loadActiveProPlugins = function() {
+    const sys = window.sysSettings || {};
+    const pf = (sys.proFeatures && typeof sys.proFeatures === 'object') ? sys.proFeatures : {};
+    const ef = (sys.erpFeatures && typeof sys.erpFeatures === 'object') ? sys.erpFeatures : {};
+    const mf = window.SKM.getVerifiedMasterModules();
+    const mvAnyOn = Object.keys(mf).length > 0;
+    const mvPack1 = Boolean(mf.khqrVoice || mf.aiOcrStockIn || mf.codOnline || mf.tgMiniApp);
+    const mvPack2 = Boolean(mf.clinicEmr || mf.repairGarage || mf.schoolTuition);
+    const mvPack3 = Boolean(mf.saasMasterPortal);
+
+    const erpAnyOn = Object.values(ef).some(v => v === true);
+    const erpPackA = Boolean(ef.creditLimit || ef.makerChecker || ef.threeWayMatch);
+    const erpPackB = Boolean(ef.smartReorder || ef.abcAnalytics || ef.lotRecall);
+    const erpPackC = Boolean(ef.autoPnL || ef.hqCentral);
+    const erpPackD = Boolean(ef.profitRadar || ef.apAging || ef.crossLoyalty || ef.hqPromoPush);
+    const erpPackE = Boolean(ef.blindClose || ef.bankRecon || ef.promoEngine || ef.quoteVat || ef.winBackCrm || ef.cycleCount);
+    const priceAuditOn = Boolean(ef.priceAudit) || (Boolean(pf.pharmacyPriceAudit) && window.SKM.getBranchId().toUpperCase() === 'SAMPOVPICH');
+
+    const specs = [
+        { id: 'skm-dinein-table-tabs', src: 'pos_dinein_table_tabs.js?v=12.8', on: Boolean(pf.restaurantPro || pf.spicyNoodlePro || pf.kitchenAutoPrint || sys.toggleTableFeature) },
+        { id: 'skm-spicy-noodle-pro',  src: 'pos_spicy_noodle_pro.js?v=12.8',  on: Boolean(pf.spicyNoodlePro) },
+        { id: 'skm-noodle-hotpot-dual', src: 'pos_noodle_hotpot_dual.js?v=12.46', on: Boolean(pf.noodleHotpotDual) },
+        { id: 'skm-pharmacy-pro',      src: 'pos_pharmacy_pro.js',             on: Boolean(pf.pharmacyPro) },
+        { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.52', on: priceAuditOn },
+        { id: 'skm-erp-suite-core',    src: 'erp_suite_core.js?v=12.32',       on: erpAnyOn },
+        { id: 'skm-erp-control-guard', src: 'erp_control_guard.js?v=12.32',    on: erpPackA },
+        { id: 'skm-erp-stock-brain',   src: 'erp_stock_brain.js?v=12.32',      on: erpPackB },
+        { id: 'skm-erp-finance-hq',    src: 'erp_finance_hq.js?v=12.32',       on: erpPackC },
+        { id: 'skm-erp-hq-loyalty-ap', src: 'erp_hq_loyalty_ap.js?v=12.33',    on: erpPackD },
+        { id: 'skm-erp-pro-ops',       src: 'erp_pro_ops.js?v=12.36',          on: erpPackE },
+        { id: 'skm-master-vault-core', src: 'skm_master_vault_core.js?v=12.42', on: mvAnyOn },
+        { id: 'skm-sys-smart-commerce', src: 'skm_sys_smart_commerce.js?v=12.42', on: mvPack1 },
+        { id: 'skm-sys-vertical-services', src: 'skm_sys_vertical_services.js?v=12.42', on: mvPack2 },
+        { id: 'skm-sys-saas-portal',   src: 'skm_sys_saas_portal.js?v=12.42',  on: mvPack3 },
+        { id: 'skm-mobile-speed-suite',src: 'pos_mobile_speed_suite.js?v=12.29', on: Boolean(pf.mobileSpeedSuite) },
+        { id: 'skm-web-bt-printer',    src: 'pos_web_bluetooth_printer.js',    on: Boolean(pf.webBluetoothPrinter || sys.silentPrintMode === 'web_bluetooth') },
+        { id: 'skm-anti-fraud-audit',  src: 'anti_fraud_audit.js',             on: Boolean(pf.antiFraudAudit || pf.antiFraudTelegram) },
+        { id: 'skm-expiry-imei-pro',   src: 'expiry_imei_pro.js',              on: Boolean(pf.expiryAlert || pf.serialImei || sys.expiry) }
+    ];
+
+    specs.forEach(sp => {
+        if (!sp.on) return;
+        if (window.SKM._loadedPlugins[sp.id] || document.getElementById(sp.id)) return;
+        window.SKM._loadedPlugins[sp.id] = 'loading';
+        const sc = document.createElement('script');
+        sc.id = sp.id;
+        sc.src = sp.src;
+        sc.async = false;
+        sc.onload = () => {
+            window.SKM._loadedPlugins[sp.id] = 'loaded';
+            if (typeof window.syncAdvancedPosButtons === 'function') {
+                try { window.syncAdvancedPosButtons(); } catch(_) {}
+            }
+        };
+        sc.onerror = () => { delete window.SKM._loadedPlugins[sp.id]; };
+        (document.body || document.head).appendChild(sc);
+    });
+};
+window.skmLoadActiveProPlugins = window.SKM.loadActiveProPlugins;
+
+// 🔄 Persistent Atomic Checkout Queue (Prevents lost orders & half-deducted stock on network drops)
+window.SKM.getOrderQueueKey = function() {
+    return `ks2_${window.SKM.getBranchId()}_pending_order_queue`;
+};
+
+window.SKM.readPendingOrderQueue = function() {
+    try {
+        const arr = JSON.parse(localStorage.getItem(window.SKM.getOrderQueueKey()) || '[]');
+        return Array.isArray(arr) ? arr : [];
+    } catch(e) { return []; }
+};
+
+window.SKM.writePendingOrderQueue = function(arr) {
+    window.SKM.safeSetItem(window.SKM.getOrderQueueKey(), JSON.stringify(arr || []));
+};
+
+window.SKM.enqueuePendingOrder = function(entry) {
+    if (!entry || !entry.order || !entry.order.id) return;
+    const q = window.SKM.readPendingOrderQueue();
+    if (!q.some(x => x && x.order && x.order.id === entry.order.id)) {
+        q.push(entry);
+        window.SKM.writePendingOrderQueue(q);
+    }
+};
+
+window.SKM._flushingQueue = false;
+window.SKM.flushPendingOrderQueue = async function() {
+    if (window.SKM._flushingQueue || !window.supabaseClient || !navigator.onLine) return { synced: 0, remaining: window.SKM.readPendingOrderQueue().length };
+    const queue = window.SKM.readPendingOrderQueue();
+    if (!queue.length) return { synced: 0, remaining: 0 };
+
+    window.SKM._flushingQueue = true;
+    let syncedCount = 0;
+    const remaining = [];
+
+    try {
+        for (let idx = 0; idx < queue.length; idx++) {
+            const job = queue[idx];
+            if (!job || !job.order || !job.order.id) continue;
+            const bId = job.order.branch_id || window.SKM.getBranchId();
+            const deducts = Array.isArray(job.stockDeductions) ? job.stockDeductions : [];
+            let jobOk = false;
+
+            try {
+                // Path A: Atomic PostgreSQL RPC (order insert + stock deduction inside 1 DB transaction!)
+                if (window.SKM._atomicRpcAvailable !== false) {
+                    const { error: rpcErr } = await window.supabaseClient.rpc('create_order_and_deduct_stock', {
+                        p_order: job.order,
+                        p_deductions: deducts,
+                        p_skip_stock: Boolean(job.skipStock)
+                    });
+                    if (!rpcErr) {
+                        jobOk = true;
+                    } else {
+                        const errMsg = String(rpcErr.message || rpcErr.code || '');
+                        if (rpcErr.code === '42883' || rpcErr.code === 'PGRST202' || /does not exist|Could not find the function/i.test(errMsg)) {
+                            window.SKM._atomicRpcAvailable = false;
+                        } else {
+                            throw rpcErr;
+                        }
+                    }
+                }
+
+                // Path B: Safe Idempotent Fallback (upsert pos_orders + deduct_stock_safely)
+                if (!jobOk) {
+                    const { error: ordErr } = await window.supabaseClient
+                        .from('pos_orders')
+                        .upsert([job.order], { onConflict: 'id' });
+                    if (ordErr) throw ordErr;
+
+                    if (!job.skipStock && !job.stockDone && deducts.length > 0) {
+                        for (const sd of deducts) {
+                            const deductQty = parseInt(sd.qty, 10) || 1;
+                            const { error: stockErr } = await window.supabaseClient.rpc('deduct_stock_safely', {
+                                p_product_id: sd.id,
+                                p_branch_id: bId,
+                                deduct_qty: deductQty
+                            });
+                            if (stockErr) {
+                                const localProd = (window.inventory || []).find(p => p && String(p.id) === String(sd.id));
+                                if (localProd) {
+                                    await window.supabaseClient.from('pos_products')
+                                        .update({ qty: Math.max(0, parseFloat(localProd.qty) || 0), updated_at: new Date().toISOString() })
+                                        .eq('id', String(localProd.id))
+                                        .eq('branch_id', bId);
+                                }
+                            }
+                        }
+                        job.stockDone = true;
+                    }
+                    jobOk = true;
+                }
+            } catch (err) {
+                console.warn('[SKM Queue] Retry scheduled for order', job.order.id, err?.message || err);
+            }
+
+            if (jobOk) syncedCount++;
+            else remaining.push(job);
+        }
+
+        window.SKM.writePendingOrderQueue(remaining);
+        if (syncedCount > 0 && typeof window.touchCloudSync === 'function') {
+            await window.touchCloudSync();
+        }
+    } finally {
+        window.SKM._flushingQueue = false;
+    }
+    return { synced: syncedCount, remaining: remaining.length };
+};
+window.flushPendingOrderQueue = window.SKM.flushPendingOrderQueue;
+
+window.addEventListener('online', () => {
+    setTimeout(async () => {
+        const res = await window.SKM.flushPendingOrderQueue();
+        if (res.synced > 0 && typeof window.showToast === 'function') {
+            window.showToast(`☁️ បាន Sync វិក្កយបត្រ Offline ចំនួន ${res.synced} សន្លឹកឡើង Cloud ជោគជ័យ!`);
+        }
+    }, 1200);
+});
+
+// ==========================================
+// 📊 UNIVERSAL MULTI-BRANCH DAILY SUMMARY ROLLUP ENGINE v12.46
+// Works for ALL shops on 1 Supabase server (Retail, Cafe, Pharmacy, Restaurant, Dual Noodle+HotPot)
+// Keeps 3M / 6M / 1Y / 3Y+ revenue, COGS, expenses & profit intact even after archiving old bills!
+// ==========================================
+window.SKM.MAX_LOCAL_INVOICES = 1000;
+window.SKM._liveOrdersTruncated = false;
+window.SKM._dailySummaryTableMissing = false;
+
+window.SKM.slimInvoiceItem = function(it) {
+    if (!it || typeof it !== 'object') return it;
+    const copy = Object.assign({}, it);
+    if (typeof copy.image === 'string' && (copy.image.startsWith('data:image/') || copy.image.length > 260)) {
+        delete copy.image;
+    }
+    if (typeof copy.desc === 'string' && copy.desc.length > 160) delete copy.desc;
+    if (typeof copy.description === 'string' && copy.description.length > 160) delete copy.description;
+    return copy;
+};
+
+window.SKM.slimInvoicesForLocal = function(invArr) {
+    if (!Array.isArray(invArr)) return [];
+    const sorted = invArr.filter(Boolean).slice().sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
+    const capped = sorted.slice(0, window.SKM.MAX_LOCAL_INVOICES);
+    return capped.map(inv => {
+        if (!inv || !Array.isArray(inv.items)) return inv;
+        let hasHeavy = false;
+        for (let i = 0; i < inv.items.length; i++) {
+            const img = inv.items[i] && inv.items[i].image;
+            if (typeof img === 'string' && (img.startsWith('data:image/') || img.length > 260)) { hasHeavy = true; break; }
+        }
+        if (!hasHeavy) return inv;
+        return Object.assign({}, inv, { items: inv.items.map(window.SKM.slimInvoiceItem) });
+    });
+};
+
+window.SKM.dailySummary = (function() {
+    let rollupTimer = null;
+
+    function getBranch() {
+        return window.SKM.getBranchId();
+    }
+    function getStorageKey() {
+        return `ks2_${getBranch()}_daily_summary_v1`;
+    }
+    function toIsoDate(tsOrVal) {
+        if (!tsOrVal) return '';
+        if (typeof tsOrVal === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(tsOrVal.trim())) return tsOrVal.trim();
+        const dt = tsOrVal instanceof Date ? tsOrVal : new Date(tsOrVal);
+        if (isNaN(dt.getTime())) return '';
+        const p = n => String(n).padStart(2, '0');
+        return `${dt.getFullYear()}-${p(dt.getMonth() + 1)}-${p(dt.getDate())}`;
+    }
+    function getInvTimestamp(inv) {
+        if (!inv) return 0;
+        const ts = Number(inv.timestamp) || parseInt(String(inv.id || '').split('_')[1], 10) || Date.parse(inv.date || '') || 0;
+        return Number.isFinite(ts) ? ts : 0;
+    }
+    function loadLocal() {
+        try {
+            const raw = localStorage.getItem(getStorageKey());
+            const parsed = raw ? JSON.parse(raw) : {};
+            window.dailySummaries = (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+        } catch (_) {
+            window.dailySummaries = {};
+        }
+        return window.dailySummaries;
+    }
+    function saveLocal() {
+        if (!window.dailySummaries || typeof window.dailySummaries !== 'object') window.dailySummaries = {};
+        window.SKM.safeSetItem(getStorageKey(), JSON.stringify(window.dailySummaries));
+    }
+
+    function detectDualSideFallback(it, invById) {
+        if (typeof window.skmGetNoodleHotpotSide === 'function') {
+            try { return window.skmGetNoodleHotpotSide(it); } catch (_) {}
+        }
+        const cfg = (window.sysSettings && window.sysSettings.nhDualConfig) || {};
+        const lookupId = String((it.isSpicyBowl && it.baseProdId) ? it.baseProdId : (it.id || '')).trim();
+        if (lookupId && cfg.items && (cfg.items[lookupId] === 'noodle' || cfg.items[lookupId] === 'hotpot')) return cfg.items[lookupId];
+        if (it.nhSide === 'noodle' || it.nhSide === 'hotpot') return it.nhSide;
+        const origP = lookupId && invById ? invById.get(lookupId) : null;
+        const cat = String(it.category || (origP && origP.category) || '').trim();
+        if (cat && cfg.categories && (cfg.categories[cat] === 'noodle' || cfg.categories[cat] === 'hotpot')) return cfg.categories[cat];
+        const txt = (cat + ' ' + String(it.baseName || it.name || '')).toLowerCase();
+        if (/hot\s*pot|hotpot|ហតផត|ស៊ុបចិន|ស៊ុប|ម៉ាឡា|mala|shabu|sukiyaki|ឆ្នាំង|soup|hp\b/.test(txt)) return 'hotpot';
+        return 'noodle';
+    }
+
+    function computeDayRow(dateStr, dayInvoices, dayExpenses, isArchived = false) {
+        const invById = new Map((window.inventory || []).filter(Boolean).map(p => [String(p.id), p]));
+        const rate = parseFloat(window.cartRate || window.sysSettings?.exchangeRate || 4000) || 4000;
+        const isDual = Boolean(window.sysSettings && window.sysSettings.proFeatures && window.sysSettings.proFeatures.noodleHotpotDual);
+
+        let invCount = 0, revenue = 0, unpaid = 0, cogs = 0, discount = 0, expenses = 0;
+        const dual = {
+            noodleRev: 0, hotpotRev: 0, noodleCost: 0, hotpotCost: 0,
+            noodleQty: 0, hotpotQty: 0, noodleInvCount: 0, hotpotInvCount: 0
+        };
+
+        (dayInvoices || []).forEach(inv => {
+            if (!inv) return;
+            const st = String(inv.status || 'unpaid').toLowerCase();
+            if (st === 'void' || st === 'cancelled' || st === 'refunded') return;
+            invCount++;
+            const totAmt = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0;
+            if (st === 'paid') {
+                revenue += totAmt;
+            } else {
+                const invPaid = parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || 0;
+                const rem = totAmt - invPaid;
+                if (rem > 0) unpaid += rem;
+                revenue += invPaid;
+            }
+            discount += parseFloat(inv.discount || 0) || 0;
+
+            const items = Array.isArray(inv.items) ? inv.items.filter(Boolean) : [];
+            let rawSum = 0;
+            const parsedLines = items.map(it => {
+                const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+                const priceUsd = parseFloat(it.price) > 0 ? parseFloat(it.price) : ((parseFloat(it.riel) || 0) / rate);
+                const lineRev = priceUsd * qty;
+                const baseId = String((it.skmVariantMeta && it.skmVariantMeta.parentId) || (it.skmBundleMeta && it.skmBundleMeta.parentId) || ((it.isSpicyBowl && it.baseProdId) ? it.baseProdId : (it.id || '')));
+                const origP = invById.get(baseId) || (window.inventory || []).find(p => p && p.name === it.name);
+                const baseUnitCost = origP ? (parseFloat(origP.cost) || 0) : 0;
+                const fallbackCost = it.skmBundleMeta ? (baseUnitCost * Math.max(1, parseInt(it.skmBundleMeta.deductQty) || 14)) : baseUnitCost;
+                const unitCost = parseFloat(it.cost) || fallbackCost;
+                cogs += (unitCost * qty);
+                rawSum += lineRev;
+                return { it, qty, lineRev, lineCost: unitCost * qty };
+            });
+
+            if (isDual && parsedLines.length) {
+                let alloc = 0;
+                let hasN = false, hasH = false;
+                parsedLines.forEach((ln, idx) => {
+                    const isLast = idx === parsedLines.length - 1;
+                    const netRev = isLast ? Math.max(0, totAmt - alloc) : (rawSum > 0 ? Number(((ln.lineRev / rawSum) * totAmt).toFixed(4)) : 0);
+                    alloc += netRev;
+                    const side = detectDualSideFallback(ln.it, invById);
+                    if (side === 'hotpot') {
+                        dual.hotpotRev += netRev;
+                        dual.hotpotCost += ln.lineCost;
+                        dual.hotpotQty += ln.qty;
+                        hasH = true;
+                    } else {
+                        dual.noodleRev += netRev;
+                        dual.noodleCost += ln.lineCost;
+                        dual.noodleQty += ln.qty;
+                        hasN = true;
+                    }
+                });
+                if (hasN) dual.noodleInvCount++;
+                if (hasH) dual.hotpotInvCount++;
+            }
+        });
+
+        (dayExpenses || []).forEach(exp => {
+            if (!exp) return;
+            const amt = parseFloat(exp.amount) || 0;
+            if (amt > 0) expenses += amt;
+        });
+
+        const extra = isDual ? {
+            dual: {
+                noodleRev: Number(dual.noodleRev.toFixed(4)),
+                hotpotRev: Number(dual.hotpotRev.toFixed(4)),
+                noodleCost: Number(dual.noodleCost.toFixed(4)),
+                hotpotCost: Number(dual.hotpotCost.toFixed(4)),
+                noodleQty: Number(dual.noodleQty.toFixed(2)),
+                hotpotQty: Number(dual.hotpotQty.toFixed(2)),
+                noodleInvCount: dual.noodleInvCount,
+                hotpotInvCount: dual.hotpotInvCount
+            }
+        } : {};
+
+        return {
+            branch_id: getBranch(),
+            summary_date: dateStr,
+            inv_count: invCount,
+            revenue: Number(revenue.toFixed(4)),
+            unpaid: Number(unpaid.toFixed(4)),
+            cogs: Number(cogs.toFixed(4)),
+            expenses: Number(expenses.toFixed(4)),
+            discount: Number(discount.toFixed(4)),
+            extra_json: extra,
+            is_archived: Boolean(isArchived),
+            updated_at: new Date().toISOString()
+        };
+    }
+
+    function rowDiffers(a, b) {
+        if (!a || !b) return true;
+        if (Number(a.inv_count) !== Number(b.inv_count)) return true;
+        if (Math.abs((Number(a.revenue) || 0) - (Number(b.revenue) || 0)) > 0.005) return true;
+        if (Math.abs((Number(a.unpaid) || 0) - (Number(b.unpaid) || 0)) > 0.005) return true;
+        if (Math.abs((Number(a.cogs) || 0) - (Number(b.cogs) || 0)) > 0.005) return true;
+        if (Math.abs((Number(a.expenses) || 0) - (Number(b.expenses) || 0)) > 0.005) return true;
+        if (Boolean(a.is_archived) !== Boolean(b.is_archived)) return true;
+        const da = (a.extra_json && a.extra_json.dual) || null;
+        const db = (b.extra_json && b.extra_json.dual) || null;
+        if (Boolean(da) !== Boolean(db)) return true;
+        if (da && db) {
+            if (Math.abs((Number(da.noodleRev) || 0) - (Number(db.noodleRev) || 0)) > 0.005) return true;
+            if (Math.abs((Number(da.hotpotRev) || 0) - (Number(db.hotpotRev) || 0)) > 0.005) return true;
+        }
+        return false;
+    }
+
+    async function upsertRowsToCloud(rows) {
+        if (!Array.isArray(rows) || !rows.length) return { ok: true, count: 0 };
+        loadLocal();
+        rows.forEach(r => {
+            if (r && r.summary_date) window.dailySummaries[r.summary_date] = r;
+        });
+        saveLocal();
+
+        if (!window.supabaseClient || !navigator.onLine || window.SKM._dailySummaryTableMissing) {
+            return { ok: false, offline: true, count: rows.length };
+        }
+        try {
+            for (let i = 0; i < rows.length; i += 100) {
+                const { error } = await window.supabaseClient
+                    .from('pos_daily_summary')
+                    .upsert(rows.slice(i, i + 100), { onConflict: 'branch_id,summary_date' });
+                if (error) {
+                    const msg = String(error.message || error.code || '');
+                    if (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(msg)) {
+                        window.SKM._dailySummaryTableMissing = true;
+                        console.info('[SKM DailySummary] Table pos_daily_summary not created yet — using local cache only.');
+                    }
+                    return { ok: false, error: msg, count: 0 };
+                }
+            }
+            return { ok: true, count: rows.length };
+        } catch (err) {
+            return { ok: false, error: err?.message || String(err), count: 0 };
+        }
+    }
+
+    async function fetchAllFromCloud() {
+        loadLocal();
+        if (!window.supabaseClient || !navigator.onLine || window.SKM._dailySummaryTableMissing) return window.dailySummaries;
+        try {
+            const { data, error } = await window.supabaseClient
+                .from('pos_daily_summary')
+                .select('summary_date, inv_count, revenue, unpaid, cogs, expenses, discount, extra_json, is_archived, updated_at')
+                .eq('branch_id', getBranch())
+                .order('summary_date', { ascending: true });
+            if (error) {
+                const msg = String(error.message || error.code || '');
+                if (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(msg)) {
+                    window.SKM._dailySummaryTableMissing = true;
+                }
+                return window.dailySummaries;
+            }
+            if (Array.isArray(data)) {
+                data.forEach(r => {
+                    if (r && r.summary_date) {
+                        window.dailySummaries[r.summary_date] = {
+                            branch_id: getBranch(),
+                            summary_date: r.summary_date,
+                            inv_count: Number(r.inv_count) || 0,
+                            revenue: Number(r.revenue) || 0,
+                            unpaid: Number(r.unpaid) || 0,
+                            cogs: Number(r.cogs) || 0,
+                            expenses: Number(r.expenses) || 0,
+                            discount: Number(r.discount) || 0,
+                            extra_json: (r.extra_json && typeof r.extra_json === 'object') ? r.extra_json : {},
+                            is_archived: Boolean(r.is_archived),
+                            updated_at: r.updated_at || ''
+                        };
+                    }
+                });
+                saveLocal();
+            }
+        } catch (_) {}
+        return window.dailySummaries;
+    }
+
+    function getOldestLiveDateIso() {
+        let minTs = Infinity;
+        (window.invoices || []).forEach(inv => {
+            const ts = getInvTimestamp(inv);
+            if (ts > 0 && ts < minTs) minTs = ts;
+        });
+        return Number.isFinite(minTs) ? toIsoDate(minTs) : '';
+    }
+
+    // Safely roll up ONLY complete live days into pos_daily_summary (never overwrites partial boundary/archived days!)
+    async function syncCompleteLiveDays(forceAllComplete = false) {
+        loadLocal();
+        const invByDate = {};
+        const expByDate = {};
+        const todayIso = toIsoDate(new Date());
+
+        (window.invoices || []).forEach(inv => {
+            const d = toIsoDate(getInvTimestamp(inv));
+            if (!d) return;
+            if (!invByDate[d]) invByDate[d] = [];
+            invByDate[d].push(inv);
+        });
+        (window.expenses || []).forEach(exp => {
+            const ts = Number(exp && exp.timestamp) || Date.parse((exp && exp.date) || '') || 0;
+            const d = toIsoDate(ts);
+            if (!d) return;
+            if (!expByDate[d]) expByDate[d] = [];
+            expByDate[d].push(exp);
+        });
+
+        const oldestLive = getOldestLiveDateIso();
+        const isTruncated = Boolean(window.SKM._liveOrdersTruncated || (window.invoices || []).length >= window.SKM.MAX_LOCAL_INVOICES);
+        const allDates = new Set([
+            ...Object.keys(invByDate),
+            ...(forceAllComplete ? Object.keys(window.dailySummaries || {}) : []),
+            todayIso
+        ]);
+        const changedRows = [];
+
+        allDates.forEach(d => {
+            const existing = window.dailySummaries[d];
+            if (existing && existing.is_archived) return; // Never overwrite an archived summary!
+            if (isTruncated && oldestLive && d <= oldestLive && d !== todayIso) return; // Boundary day may be partial
+            const dayInvs = invByDate[d] || [];
+            const dayExps = expByDate[d] || [];
+            if (!forceAllComplete && existing && d !== todayIso) {
+                // Only update older non-today dates if they actually differ (e.g. unpaid bill just got paid)
+                const fresh = computeDayRow(d, dayInvs, dayExps, false);
+                if (rowDiffers(existing, fresh)) changedRows.push(fresh);
+                return;
+            }
+            const fresh = computeDayRow(d, dayInvs, dayExps, false);
+            if (forceAllComplete) {
+                // Force recompute & overwrite stale COGS/revenue on all non-archived live dates
+                if (dayInvs.length > 0 || dayExps.length > 0 || (existing && rowDiffers(existing, fresh))) {
+                    changedRows.push(fresh);
+                }
+            } else if (fresh.inv_count > 0 || fresh.expenses > 0 || (existing && rowDiffers(existing, fresh))) {
+                if (rowDiffers(existing, fresh)) changedRows.push(fresh);
+            }
+        });
+
+        if (changedRows.length > 0) {
+            await upsertRowsToCloud(changedRows);
+        }
+        return changedRows.length;
+    }
+
+    function scheduleLiveRollup() {
+        clearTimeout(rollupTimer);
+        rollupTimer = setTimeout(() => {
+            syncCompleteLiveDays(false).catch(() => {});
+        }, 1500);
+    }
+
+    // Zero-double-count merged aggregator for Dashboard & Z-Report across ALL shops (3M / 6M / 1Y / 3Y+)
+    function getMergedRangeStats(fromMs, toMs) {
+        loadLocal();
+        const fromIso = Number.isFinite(fromMs) && fromMs > 0 ? toIsoDate(fromMs) : '0000-01-01';
+        const toIso = Number.isFinite(toMs) ? toIsoDate(toMs) : '9999-12-31';
+
+        const liveInvByDate = {};
+        const liveExpByDate = {};
+        const salesMap = {};
+
+        (window.invoices || []).forEach(inv => {
+            if (!inv) return;
+            const ts = getInvTimestamp(inv);
+            if (ts < fromMs || ts > toMs) return;
+            const st = String(inv.status || 'unpaid').toLowerCase();
+            if (st === 'void' || st === 'cancelled' || st === 'refunded') return;
+            const d = toIsoDate(ts);
+            if (!d) return;
+            if (!liveInvByDate[d]) liveInvByDate[d] = [];
+            liveInvByDate[d].push(inv);
+        });
+
+        (window.expenses || []).forEach(exp => {
+            if (!exp) return;
+            const ts = Number(exp.timestamp) || Date.parse(exp.date || '') || 0;
+            if (ts < fromMs || ts > toMs) return;
+            const d = toIsoDate(ts);
+            if (!d) return;
+            if (!liveExpByDate[d]) liveExpByDate[d] = [];
+            liveExpByDate[d].push(exp);
+        });
+
+        const oldestLive = getOldestLiveDateIso();
+        const isTruncated = Boolean(window.SKM._liveOrdersTruncated || (window.invoices || []).length >= window.SKM.MAX_LOCAL_INVOICES);
+        const invById = new Map((window.inventory || []).filter(Boolean).map(p => [String(p.id), p]));
+
+        const dateSet = new Set([
+            ...Object.keys(liveInvByDate),
+            ...Object.keys(liveExpByDate),
+            ...Object.keys(window.dailySummaries || {}).filter(d => d >= fromIso && d <= toIso)
+        ]);
+
+        let totalSalesRevenue = 0, totalUnpaid = 0, totalCOGS = 0, totalExpenses = 0, totalDiscount = 0, invoiceCount = 0;
+        let summaryDaysUsed = 0;
+
+        dateSet.forEach(d => {
+            const liveInvs = liveInvByDate[d] || [];
+            const liveExps = liveExpByDate[d] || [];
+            const sumRow = (window.dailySummaries || {})[d] || null;
+
+            const useSummaryForSales = Boolean(
+                sumRow && (
+                    sumRow.is_archived ||
+                    (liveInvs.length === 0 && (sumRow.inv_count > 0 || sumRow.revenue > 0)) ||
+                    (isTruncated && oldestLive && d <= oldestLive && sumRow.inv_count >= liveInvs.length)
+                )
+            );
+
+            if (useSummaryForSales) {
+                totalSalesRevenue += Number(sumRow.revenue) || 0;
+                totalUnpaid += Number(sumRow.unpaid) || 0;
+                totalCOGS += Number(sumRow.cogs) || 0;
+                totalDiscount += Number(sumRow.discount) || 0;
+                invoiceCount += Number(sumRow.inv_count) || 0;
+                summaryDaysUsed++;
+            } else {
+                liveInvs.forEach(inv => {
+                    invoiceCount++;
+                    const st = String(inv.status || 'unpaid').toLowerCase();
+                    const totAmt = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0;
+                    if (st === 'paid') {
+                        totalSalesRevenue += totAmt;
+                    } else {
+                        const invPaid = parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || 0;
+                        const rem = totAmt - invPaid;
+                        if (rem > 0) totalUnpaid += rem;
+                        totalSalesRevenue += invPaid;
+                    }
+                    totalDiscount += parseFloat(inv.discount || 0) || 0;
+                    (inv.items || []).forEach(item => {
+                        if (!item) return;
+                        const pId = item.id ? String(item.id) : (item.name || 'unknown');
+                        if (!salesMap[pId]) salesMap[pId] = { name: item.name || item.title || 'ទំនិញ', qty: 0, revenue: 0 };
+                        const qty = parseFloat(item.cartQty !== undefined ? item.cartQty : item.qty) || 0;
+                        const price = parseFloat(item.price) || 0;
+                        const parentLookupId = String((item.skmVariantMeta && item.skmVariantMeta.parentId) || (item.skmBundleMeta && item.skmBundleMeta.parentId) || item.id || '');
+                        const origP = invById.get(parentLookupId) || invById.get(String(item.id || '')) || (window.inventory || []).find(p => p && p.name === item.name);
+                        const baseUnitCost = origP ? (parseFloat(origP.cost) || 0) : 0;
+                        const fallbackCost = item.skmBundleMeta ? (baseUnitCost * Math.max(1, parseInt(item.skmBundleMeta.deductQty) || 14)) : baseUnitCost;
+                        const cost = parseFloat(item.cost) || fallbackCost;
+                        salesMap[pId].qty += qty;
+                        salesMap[pId].revenue += (price * qty);
+                        totalCOGS += (cost * qty);
+                    });
+                });
+            }
+
+            // Expenses: prefer live expenses (pos_expenses is un-truncated); fall back to archived summary only if live empty
+            if (liveExps.length > 0) {
+                liveExps.forEach(exp => { totalExpenses += (parseFloat(exp.amount) || 0); });
+            } else if (sumRow && sumRow.is_archived && Number(sumRow.expenses) > 0) {
+                totalExpenses += Number(sumRow.expenses) || 0;
+            }
+        });
+
+        const allSummaryDates = Object.keys(window.dailySummaries || {}).sort();
+        return {
+            totalSalesRevenue,
+            totalUnpaid,
+            totalCOGS,
+            totalExpenses,
+            totalDiscount,
+            invoiceCount,
+            salesMap,
+            summaryDaysUsed,
+            totalSummaryDays: allSummaryDates.length,
+            oldestSummaryDate: allSummaryDates[0] || ''
+        };
+    }
+
+    // Immediate local boot
+    loadLocal();
+
+    return {
+        toIsoDate,
+        loadLocal,
+        saveLocal,
+        computeDayRow,
+        upsertRowsToCloud,
+        fetchAllFromCloud,
+        syncCompleteLiveDays,
+        scheduleLiveRollup,
+        getMergedRangeStats,
+        getOldestLiveDateIso
+    };
+})();
+
 try {
     const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
     const sysKey = `ks2_${branchId}_sys_settings`;
     const loadedSys = JSON.parse(localStorage.getItem(sysKey));
-    if (loadedSys) window.sysSettings = Object.assign({}, window.sysSettings || {}, loadedSys); 
+    const localTheme = window.getLocalPosTheme();
+    if (loadedSys) window.sysSettings = Object.assign({}, window.sysSettings || {}, loadedSys, localTheme);
+    else if (Object.keys(localTheme).length > 0) window.sysSettings = Object.assign({}, window.sysSettings || {}, localTheme);
 } catch(e) {
     console.warn("Early sysSettings load skipped.");
 }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => window.SKM.loadActiveProPlugins());
+else window.SKM.loadActiveProPlugins();
+
+// ==========================================
+// 👑 ALL-IN-ONE LUXURY THEME LOADER FOR POS (Root File: all_luxury_themes.js)
+// ==========================================
+window.SKM_LEGACY_THEME_MAP = {
+    obsidian: '08_obsidian_michelin',
+    ivory: '15_pearl_patisserie',
+    emerald: '13_parisian_bistro',
+    sapphire: '40_sapphire_cyber',
+    rose_champagne: '16_rose_macaron',
+    royal_espresso: '01_royal_espresso'
+};
+
+window.ensureThemeBundleLoaded = function(cb) {
+    if (typeof window.applyLuxuryThemeById === 'function' && typeof window.applyCustomBrandTheme === 'function') {
+        if (typeof cb === 'function') cb();
+        return;
+    }
+    let sc = document.getElementById('skm-all-luxury-themes-script');
+    if (sc) {
+        if (typeof cb === 'function') sc.addEventListener('load', cb, { once: true });
+        return;
+    }
+    sc = document.createElement('script');
+    sc.id = 'skm-all-luxury-themes-script';
+    sc.src = './all_luxury_themes.js';
+    sc.async = true;
+    if (typeof cb === 'function') sc.onload = cb;
+    sc.onerror = () => console.warn('[SKM Theme] Missing ./all_luxury_themes.js in root folder.');
+    document.head.appendChild(sc);
+};
+window.ensureThemeExtrasLoaded = window.ensureThemeBundleLoaded;
+
+window.applyPosLuxuryTheme = function(themeId, isFromShowroom) {
+    try {
+        const qp = new URLSearchParams(window.location.search);
+        if (!isFromShowroom && (qp.get('showroom') || qp.get('preview_theme')) && themeId !== undefined && window.__SKM_SHOWROOM_ACTIVE__) {
+            return;
+        }
+    } catch(e) {}
+    const localTheme = typeof window.getLocalPosTheme === 'function' ? window.getLocalPosTheme() : {};
+    const rawId = themeId !== undefined ? themeId : (localTheme.posLuxuryTheme || 'default');
+    const id = window.SKM_LEGACY_THEME_MAP[rawId] || rawId;
+    const existingStyle = document.getElementById('skm-pos-luxury-theme-style');
+
+    // Local Seasonal Overlay (only if set locally on this POS device)
+    const eff = localTheme.seasonalEffect || 'none';
+    if (eff && eff !== 'none') {
+        window.ensureThemeBundleLoaded(() => {
+            if (typeof window.applySeasonalOverlay === 'function') {
+                window.applySeasonalOverlay(eff, localTheme.seasonalExpiry || '');
+            }
+        });
+    } else if (typeof window.applySeasonalOverlay === 'function') {
+        window.applySeasonalOverlay('none', '');
+    }
+
+    window.__SKM_WANTED_POS_THEME__ = id || 'default';
+    if (!id || id === 'default') {
+        if (existingStyle) existingStyle.remove();
+        document.documentElement.removeAttribute('data-pos-lux-theme');
+        return;
+    }
+
+    // Custom Brand-from-Logo Theme (Local)
+    const brandObj = localTheme.customBrandTheme || (window.sysSettings && window.sysSettings.customBrandTheme);
+    if (id === 'custom_brand' && brandObj) {
+        window.ensureThemeBundleLoaded(() => {
+            if (window.__SKM_WANTED_POS_THEME__ === 'custom_brand' && typeof window.applyCustomBrandTheme === 'function') {
+                window.applyCustomBrandTheme(brandObj, 'pos');
+            }
+        });
+        return;
+    }
+
+    // Instant apply from root bundle ./all_luxury_themes.js
+    window.ensureThemeBundleLoaded(() => {
+        if (window.__SKM_WANTED_POS_THEME__ === id && typeof window.applyLuxuryThemeById === 'function') {
+            window.applyLuxuryThemeById(id, 'pos');
+        }
+    });
+};
+
+// Auto-load Showroom engine if URL contains ?showroom=1 or ?preview_theme=...
+(function() {
+    try {
+        const qp = new URLSearchParams(window.location.search);
+        if (qp.get('showroom') || qp.get('preview_theme') || qp.get('preview_season')) {
+            window.ensureThemeBundleLoaded();
+        }
+    } catch(e) {}
+})();
+
+try { window.applyPosLuxuryTheme(); } catch(e) {}
+
 
 // ជំនួយការសម្រាប់ផ្ទៀងផ្ទាត់ថាតើកូដបន្ថែម (Custom JS) ត្រូវបានបើក (On) ឬបិទ (Off)
 window.isCustomScriptEnabled = function(scriptObj) {
@@ -109,49 +1099,61 @@ window.injectPosScripts = function() {
 window.injectPosScripts();
 
 // ==========================================
-// 0.6 MENU CUSTOM SCRIPT LOADER (GitHub CDN)
+// 0.6 BUNDLED POS PLUGINS TOGGLE SYNC (Root-Hosted all_pos_plugins.js)
 // ==========================================
-function injectMenuScripts() {
-    let menuPluginList = [];
-    if (window.sysSettings && window.sysSettings.activePlugins && window.sysSettings.activePlugins.menu) {
-        menuPluginList = window.sysSettings.activePlugins.menu;
-    } else if (window.customMenuScripts && Array.isArray(window.customMenuScripts)) {
-        menuPluginList = window.customMenuScripts
-            .filter(s => s && (s.isActive || s.active))
-            .map(s => s.name || s);
+function ensureRootPosPluginsLoaded() {
+    if (typeof window.skmApplyActivePlugins === 'function') {
+        window.skmApplyActivePlugins(window.sysSettings?.activePlugins || null);
+        return;
     }
-    if (!Array.isArray(menuPluginList) || menuPluginList.length === 0) return;
-
-    const GITHUB_MENU_CDN = "https://cdn.jsdelivr.net/gh/sings6912-debug/skm-pos-system@main/plugins/menu/";
-    menuPluginList.forEach(fileName => {
-        const cleanName = String(fileName).trim();
-        const scriptName = cleanName.endsWith('.js') ? cleanName : `${cleanName}.js`;
-        const scriptId = `script-menu-${scriptName.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-
-        if (document.getElementById(scriptId)) return;
-        const scriptEl = document.createElement('script');
-        scriptEl.id = scriptId;
-        scriptEl.src = GITHUB_MENU_CDN + encodeURIComponent(scriptName);
-        scriptEl.async = true;
-        scriptEl.onload = () => console.log(`✨ Menu Plugin Loaded via GitHub: ${scriptName}`);
-        scriptEl.onerror = () => {
-            console.warn(`CDN failed for menu, loading local: plugins/menu/${scriptName}`);
-            const fallbackScript = document.createElement('script');
-            fallbackScript.src = `./plugins/menu/${encodeURIComponent(scriptName)}`;
-            document.body.appendChild(fallbackScript);
-        };
-        document.body.appendChild(scriptEl);
-    });
+    if (document.getElementById('skm-root-pos-plugins')) return;
+    const sc = document.createElement('script');
+    sc.id = 'skm-root-pos-plugins';
+    sc.src = './all_pos_plugins.js';
+    sc.async = true;
+    sc.onload = function() {
+        if (typeof window.skmApplyActivePlugins === 'function') {
+            window.skmApplyActivePlugins(window.sysSettings?.activePlugins || null);
+        }
+    };
+    document.head.appendChild(sc);
+}
+function injectMenuScripts() {
+    if (typeof window.skmApplyActivePlugins === 'function') {
+        window.skmApplyActivePlugins(window.sysSettings?.activePlugins || null);
+    }
 }
 injectMenuScripts();
+// Runs after all deferred scripts in index.html; auto-loads ./all_pos_plugins.js from root if missing
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(ensureRootPosPluginsLoaded, 120));
+} else {
+    setTimeout(ensureRootPosPluginsLoaded, 120);
+}
 
 // ==========================================
 // 1. BIND UTILS & CONFIGS TO WINDOW
 // ==========================================
+// 📅 Always format dates as DD/MM/YYYY (ថ្ងៃ/ខែ/ឆ្នាំ) — immune to US browser locale & timezone shifts
+window.formatDateDMY = function(dateVal) {
+    if (!dateVal) return '';
+    const s = String(dateVal).trim();
+    const m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (m) {
+        return `${m[3].padStart(2, '0')}/${m[2].padStart(2, '0')}/${m[1]}`;
+    }
+    const d = dateVal instanceof Date ? dateVal : new Date(dateVal);
+    if (isNaN(d.getTime())) return s;
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
+};
+
 if (typeof window.fDate !== 'function') {
     window.fDate = function() { 
         const d = new Date(); 
-        return d.toLocaleDateString('km-KH') + ' ' + d.toLocaleTimeString('km-KH'); 
+        return window.formatDateDMY(d) + ' ' + d.toLocaleTimeString('km-KH'); 
     };
 }
 
@@ -353,6 +1355,7 @@ window.sysI18n = {
         statusExpired: '❌ ផុតកំណត់ហើយ',
         statusNearExpiry: '⚠️ សល់ ',
         daysUnit: ' ថ្ងៃទៀត',
+        daysAgoUnit: ' ថ្ងៃមុន',
 
         searchInvPlh: '🔍 ស្វែងរកទូទៅ (លេខកូដ, ឈ្មោះ)...',
         allCats: 'គ្រប់ប្រភេទ',
@@ -391,7 +1394,7 @@ window.sysI18n = {
         btnUnpaid: '📝 រង់ចាំទូទាត់',
         btnPaid: '💰 ទូទាត់រួច',
         cartToggleTxt: 'ផ្ទាំងគិតលុយ (Checkout)',
-        cartTogglePrefix: 'Toggle Checkout Panel',
+        cartTogglePrefix: 'បង្រួម/ពង្រីក ផ្ទាំងគិតលុយ',
         itemsCountSuffix: 'មុខ',
 
         searchUnpaidPlh: '🔍 ស្វែងរកទូទៅ...',
@@ -450,7 +1453,7 @@ window.sysI18n = {
         setPreorderLabel: 'ប្រព័ន្ធកក់ប្រាក់ (Pre-order): អនុញ្ញាតឲ្យកត់ត្រាការកក់ប្រាក់សម្រាប់ទំនិញមិនទាន់ចូលស្តុក។',
         setDeliveryFeeLabel: 'ថ្លៃសេវាដឹកជញ្ជូនទូទៅ (Default Delivery Fee):',
         setUserMgmtTitle: '👥 គ្រប់គ្រងគណនីបុគ្គលិក (User Management)',
-        setUserMgmtSub: 'បង្កើត លុប ឬកែប្រែគណនី និងកំណត់សិទ្ធិ (Role) អោយបុគ្គលិកប្រើប្រាស់។',
+        setUserMgmtSub: 'បង្កើត លុប ឬកែប្រែគណនី និងកំណត់សិទ្ធិ (Role) ឱ្យបុគ្គលិកប្រើប្រាស់។',
         btnAddNewUser: '➕ បង្កើតគណនីថ្មី',
         thUserFullName: 'ឈ្មោះពេញ',
         thUserLogin: 'ឈ្មោះ Login',
@@ -516,7 +1519,7 @@ window.sysI18n = {
         lblGrandTotalCheckout: 'សរុបប្រាក់ត្រូវបង់ (Grand Total):',
         lblReceivedUsd: 'ប្រាក់ទទួល ($):',
         lblReceivedRiel: 'ប្រាក់ទទួល (៛):',
-        lblChangeCheckout: 'Change:',
+        lblChangeCheckout: 'ប្រាក់អាប់ (Change):',
         btnConfirmCheckout: '✅ បញ្ជាក់ការទូទាត់',
 
         modalShopTitle: '✏️ ប្តូរឈ្មោះហាង និង Logo',
@@ -527,13 +1530,13 @@ window.sysI18n = {
         lblShopAddress: 'អាសយដ្ឋានហាង:',
         lblShopAddressPlh: 'ឧ. ផ្ទះលេខ ១, ផ្លូវ ០០...',
         lblShopLogo: 'ឡូហ្គោហាង:',
-        lblShopQr: 'Payment QR Code:',
+        lblShopQr: 'QR ទូទាត់ប្រាក់:',
         btnUploadLogo: '📸 ឡូហ្គោ',
         btnUploadQr: '📷 QR Code',
         lblTelegramTitle: '🤖 ការកំណត់ Telegram អតិថិជន:',
-        plhTelegramUser: 'Telegram Username (ឧ. Jheng6912)',
-        plhTelegramToken: 'Bot Token for notifications',
-        plhTelegramChatId: 'Chat ID to receive alerts',
+        plhTelegramUser: 'Telegram Username (ឧ. yourusername)',
+        plhTelegramToken: 'Bot Token សម្រាប់ការលោតសារ',
+        plhTelegramChatId: 'Chat ID សម្រាប់ទទួលសារ',
         btnCancel: 'បោះបង់',
         btnSave: 'រក្សាទុក',
         btnConfirmOk: 'យល់ព្រម',
@@ -541,7 +1544,7 @@ window.sysI18n = {
         confirmNoticeTitle: 'ជូនដំណឹង',
         confirmClearCart: 'តើអ្នកពិតជាចង់លុបទំនិញទាំងអស់ចេញពីកន្ត្រកមែនទេ?',
         msgEmptyCart: 'គ្មានទំនិញក្នុងកន្ត្រកទេ!',
-        msgRequireCust: 'Please enter customer name first!',
+        msgRequireCust: 'សូមបញ្ចូលឈ្មោះអតិថិជនសិន!',
         custHistTitle: '🛍️ ប្រវត្តិទិញរបស់: ',
         custHistEmpty: 'អតិថិជននេះមិនទាន់មានប្រវត្តិទិញទេ',
         btnClose: 'បិទ',
@@ -549,7 +1552,7 @@ window.sysI18n = {
         logoutConfirm: 'តើអ្នកពិតជាចង់ចាកចេញពីប្រព័ន្ធមែនទេ?',
         errInvalidPin: 'ឈ្មោះ ឬ លេខ PIN សម្ងាត់មិនត្រឹមត្រូវទេ!',
         errNoPermission: 'គ្មានសិទ្ធិ',
-        errAdminOnlyLogo: 'មានតែគណនី Admin ប៉ុណ្ណោះដែលអាចប្តូរឈ្មោះ និង Logo បានកំរិតខ្ពស់!',
+        errAdminOnlyLogo: 'មានតែគណនី Admin ប៉ុណ្ណោះដែលអាចប្តូរឈ្មោះ និង Logo បាន!',
         successTitle: 'ជោគជ័យ',
         msgShopSaved: 'ព័ត៌មានហាងត្រូវបានរក្សាទុកដោយជោគជ័យ! សូម Refresh ទំព័រ (F5) ដើម្បីឱ្យវាដំណើរការពេញលេញ។',
         msgSaveProductRequired: 'សូមបញ្ចូលឈ្មោះ និងតម្លៃលក់ (យ៉ាងហោចណាស់ ដុល្លារ ឬ រៀល)!',
@@ -561,6 +1564,41 @@ window.sysI18n = {
         lblSumPaidTable: 'សរុបទូទាត់រួចក្នុងតារាង: ',
         lblSumUnpaidTable: 'សរុបរង់ចាំទូទាត់ក្នុងតារាង: ',
         lblSumExpenseTable: 'សរុបប្រាក់ចំណាយទាំងអស់ក្នុងតារាង: ',
+        dashBtnHist: '📜 ប្រតិបត្តិការ',
+        setEnableSoundLabel: '<strong style="color:var(--text-main);">🔊 បន្លឺសំឡេង (Enable Sound):</strong> បើកសំឡេង "ទីត!" ពេលស្កេន ឬចុចទំនិញចូលកន្ត្រក។',
+        setReceiptFooterLabel: '📝 សារខាងក្រោមវិក្កយបត្រ (Receipt Footer Text)៖',
+        setReceiptSizeLabel: '🖨️ ទំហំក្រដាសវិក្កយបត្រ (ព្រីន & ទាញយករូប)៖',
+        setQuickToolsTitle: '🛠️ ឧបករណ៍ជំនួយពិសេស & ម៉ឺនុយឌីជីថល (Quick Tools) 🔒',
+        btnUnlock: '🔓 ដោះសោ',
+        lblCostShort: 'ដើម:',
+        lblSellShort: 'លក់:',
+        noDesc: 'មិនមានការពណ៌នា',
+        thExpiry: 'កាលបរិច្ឆេទផុតកំណត់',
+        noPosItems: 'មិនមានទំនិញទេ',
+        lblOutStock: '❌ អស់ស្តុក',
+        lblStockLeft: '📦 សល់:',
+        btnAddShort: '➕ បន្ថែម',
+        noInvRecords: 'មិនមានទិន្នន័យវិក្កយបត្រទេ',
+        noExpRecords: 'មិនមានទិន្នន័យចំណាយទេ',
+        stPaid: 'ទូទាត់រួច',
+        stReady: 'រួចរាល់',
+        stPreorder: 'កក់មុន',
+        stUnpaid: 'រង់ចាំទូទាត់',
+        btnViewShort: '👁️ មើល',
+        btnPayShort: '💸 ទូទាត់',
+        btnReadyShort: '📢 រួចរាល់',
+        btnMarkDone: '✅ ធ្វើរួច',
+        btnUndoDone: '❌ ដកចេញ',
+        btnPrevPage: '◀ មុន',
+        btnNextPage: 'បន្ទាប់ ▶',
+        lblPage: 'ទំព័រ',
+        lblOf: 'នៃ',
+        lblTotalCount: 'សរុប',
+        btnZReport: '🖨️ បោះពុម្ពរបាយការណ៍បិទបញ្ជី (Z-Report)',
+        lblAboutLicense: '🔑 ព័ត៌មានសិទ្ធិប្រើប្រាស់ (License Status)',
+        lblAboutBackup: '💾 គ្រប់គ្រងទិន្នន័យ (Backup & Restore All)',
+        btnBackupAll: '💾 Backup ទិន្នន័យទាំងអស់',
+        btnRestoreAll: '📂 Restore បញ្ចូលទិន្នន័យវិញ',
         confirmClearHistory: 'តើអ្នកពិតជាចង់លុបប្រវត្តិប្រតិបត្តិការទាំងអស់មែនទេ?'
     },
     en: {
@@ -626,6 +1664,7 @@ window.sysI18n = {
         statusExpired: '❌ Expired',
         statusNearExpiry: '⚠️ ',
         daysUnit: ' days left',
+        daysAgoUnit: ' days ago',
 
         searchInvPlh: '🔍 Search product name, SKU...',
         allCats: 'All Categories',
@@ -804,7 +1843,7 @@ window.sysI18n = {
         btnUploadLogo: '📸 Logo',
         btnUploadQr: '📷 QR Code',
         lblTelegramTitle: '🤖 Customer Telegram Settings:',
-        plhTelegramUser: 'Telegram Username (e.g. Jheng6912)',
+        plhTelegramUser: 'Telegram Username (e.g. yourusername)',
         plhTelegramToken: 'Bot Token for notifications',
         plhTelegramChatId: 'Chat ID to receive alerts',
         btnCancel: 'Cancel',
@@ -834,6 +1873,41 @@ window.sysI18n = {
         lblSumPaidTable: 'Total Paid in Table: ',
         lblSumUnpaidTable: 'Total Unpaid in Table: ',
         lblSumExpenseTable: 'Total Expenses in Table: ',
+        dashBtnHist: '📜 Logs',
+        setEnableSoundLabel: '<strong style="color:var(--text-main);">🔊 Enable Sound:</strong> Play beep sound on scan or adding items.',
+        setReceiptFooterLabel: '📝 Receipt Footer Text:',
+        setReceiptSizeLabel: '🖨️ Receipt Paper Size (Print & PNG):',
+        setQuickToolsTitle: '🛠️ Quick Tools & Digital Menu 🔒',
+        btnUnlock: '🔓 Unlock',
+        lblCostShort: 'Cost:',
+        lblSellShort: 'Price:',
+        noDesc: 'No description',
+        thExpiry: 'Expiry Date',
+        noPosItems: 'No products found',
+        lblOutStock: '❌ Out of Stock',
+        lblStockLeft: '📦 Left:',
+        btnAddShort: '➕ Add',
+        noInvRecords: 'No invoices found',
+        noExpRecords: 'No expense records found',
+        stPaid: 'Paid',
+        stReady: 'Ready',
+        stPreorder: 'Pre-order',
+        stUnpaid: 'Unpaid',
+        btnViewShort: '👁️ View',
+        btnPayShort: '💸 Pay',
+        btnReadyShort: '📢 Ready',
+        btnMarkDone: '✅ Done',
+        btnUndoDone: '❌ Undo',
+        btnPrevPage: '◀ Prev',
+        btnNextPage: 'Next ▶',
+        lblPage: 'Page',
+        lblOf: 'of',
+        lblTotalCount: 'Total',
+        btnZReport: '🖨️ Print Z-Report',
+        lblAboutLicense: '🔑 License Status',
+        lblAboutBackup: '💾 Data Management (Backup & Restore All)',
+        btnBackupAll: '💾 Backup All Data',
+        btnRestoreAll: '📂 Restore Backup',
         confirmClearHistory: 'Are you sure you want to clear all activity logs?'
     },
     zh: {
@@ -899,6 +1973,7 @@ window.sysI18n = {
         statusExpired: '❌ 已过期',
         statusNearExpiry: '⚠️ 剩余 ',
         daysUnit: ' 天',
+        daysAgoUnit: ' 天前',
 
         searchInvPlh: '🔍 搜索商品名称、条形码...',
         allCats: '全部分类',
@@ -1075,9 +2150,9 @@ window.sysI18n = {
         lblShopLogo: '店铺Logo:',
         lblShopQr: '收款二维码 (QR):',
         btnUploadLogo: '📸 上传Logo',
-        btnUploadQr: '📞 上传收款码',
+        btnUploadQr: '📷 上传收款码',
         lblTelegramTitle: '🤖 客户 Telegram 通知设置:',
-        plhTelegramUser: 'Telegram 用户名 (例如: Jheng6912)',
+        plhTelegramUser: 'Telegram 用户名 (例如: yourusername)',
         plhTelegramToken: '用于发送通知的 Bot Token',
         plhTelegramChatId: '用于接收通知的 Chat ID',
         btnCancel: '取消',
@@ -1087,7 +2162,7 @@ window.sysI18n = {
         confirmNoticeTitle: '系统提示',
         confirmClearCart: '您确定要清空购物车中的所有商品吗？',
         msgEmptyCart: '购物车为空，请先添加商品！',
-        msgRequireCust: 'Please enter customer name first!',
+        msgRequireCust: '请先输入客户姓名！',
         custHistTitle: '🛍️ 购买历史: ',
         custHistEmpty: '该客户暂无购买历史记录',
         btnClose: '关闭',
@@ -1107,6 +2182,41 @@ window.sysI18n = {
         lblSumPaidTable: '表格已结款总计: ',
         lblSumUnpaidTable: '表格待收账款总计: ',
         lblSumExpenseTable: '表格支出金额总计: ',
+        dashBtnHist: '📜 操作记录',
+        setEnableSoundLabel: '<strong style="color:var(--text-main);">🔊 启用提示音 (Enable Sound):</strong> 扫码或添加商品时播放提示音。',
+        setReceiptFooterLabel: '📝 小票底部致谢语 (Receipt Footer):',
+        setReceiptSizeLabel: '🖨️ 小票纸张尺寸 (打印与导出图片):',
+        setQuickToolsTitle: '🛠️ 快捷工具与电子菜单 (Quick Tools) 🔒',
+        btnUnlock: '🔓 解锁',
+        lblCostShort: '成本:',
+        lblSellShort: '售价:',
+        noDesc: '暂无描述',
+        thExpiry: '过期日期',
+        noPosItems: '暂无商品',
+        lblOutStock: '❌ 缺货',
+        lblStockLeft: '📦 余:',
+        btnAddShort: '➕ 添加',
+        noInvRecords: '暂无账单记录',
+        noExpRecords: '暂无支出记录',
+        stPaid: '已结款',
+        stReady: '已备好',
+        stPreorder: '预定',
+        stUnpaid: '待付款',
+        btnViewShort: '👁️ 查看',
+        btnPayShort: '💸 收款',
+        btnReadyShort: '📢 备好',
+        btnMarkDone: '✅ 完成',
+        btnUndoDone: '❌ 撤销',
+        btnPrevPage: '◀ 上一页',
+        btnNextPage: '下一页 ▶',
+        lblPage: '第',
+        lblOf: '/',
+        lblTotalCount: '共',
+        btnZReport: '🖨️ 打印日结报表 (Z-Report)',
+        lblAboutLicense: '🔑 授权状态信息 (License Status)',
+        lblAboutBackup: '💾 数据备份与恢复 (Backup & Restore)',
+        btnBackupAll: '💾 备份全部数据',
+        btnRestoreAll: '📂 恢复备份数据',
         confirmClearHistory: '您确定要清空所有操作记录吗？'
     }
 };
@@ -1160,6 +2270,7 @@ window.changeAppLanguage = function(lang) {
     setHtml('grid-btn-unpaid', `<i style="font-size: 30px; margin-bottom: 5px;">📝</i>${d.dashBtnUnpaid ? d.dashBtnUnpaid.replace('📝 ', '') : 'វិក្កយបត្រ'}`);
     setHtml('grid-btn-exp', `<i style="font-size: 30px; margin-bottom: 5px;">📉</i>${d.dashBtnExp ? d.dashBtnExp.replace('📉 ', '') : 'ចំណាយ'}`);
     setHtml('grid-btn-cust', `<i style="font-size: 30px; margin-bottom: 5px;">👥</i>${d.dashBtnCust ? d.dashBtnCust.replace('👥 ', '') : 'អតិថិជន'}`);
+    setHtml('grid-btn-hist', `<i style="font-size: 30px; margin-bottom: 5px;">📜</i>${d.dashBtnHist ? d.dashBtnHist.replace('📜 ', '') : 'ប្រតិបត្តិការ'}`);
 
     setText('lblDashItems', d.lblDashItems || 'មុខទំនិញសរុប (Items)');
     setText('lblDashQty', d.lblDashQty || 'ស្តុកសរុប (Total Qty)');
@@ -1175,8 +2286,17 @@ window.changeAppLanguage = function(lang) {
             spans[0].innerText = d.lblDashDate || '📅 ជ្រើសរើសកាលបរិច្ឆេទបង្ហាញ៖ ';
             spans[1].innerText = d.lblDashTo || 'ដល់';
         }
-        const btnShowAll = dashToolbar.querySelector('button');
+        const btnShowAll = dashToolbar.querySelector('button[data-dash-preset="all"]');
         if (btnShowAll) btnShowAll.innerText = d.btnDashShowAll || 'បង្ហាញទាំងអស់';
+        const presetLabels = lang === 'en'
+            ? { today: 'Today', month: 'This Month', '3m': '3M', '6m': '6M', '1y': '1Y', '3y': '3Y' }
+            : (lang === 'zh'
+                ? { today: '今天', month: '本月', '3m': '3个月', '6m': '6个月', '1y': '1年', '3y': '3年' }
+                : { today: 'ថ្ងៃនេះ', month: 'ខែនេះ', '3m': '៣ ខែ', '6m': '៦ ខែ', '1y': '១ ឆ្នាំ', '3y': '៣ ឆ្នាំ' });
+        Object.keys(presetLabels).forEach(pk => {
+            const pb = dashToolbar.querySelector(`button[data-dash-preset="${pk}"]`);
+            if (pb) pb.innerText = presetLabels[pk];
+        });
     }
 
     const expiryH3 = document.querySelector('#expiryAlertSection h3');
@@ -1235,7 +2355,7 @@ window.changeAppLanguage = function(lang) {
     setText('btnClearCartBtn', d.cartClear || '🗑️ បោះបង់');
     setText('lblSellerText', d.lblSeller || 'អ្នកលក់ (Seller):');
     setText('lblRateText', d.lblRate || 'អត្រាប្តូរប្រាក់ (Rate):');
-    setText('lblTotalQty', d.lblTotalQty || 'សរុបចំនួន (Qty):');
+    setText('lblQtyText', d.lblTotalQty || 'សរុបចំនួន (Qty):');
     setText('lblDiscountText', d.lblDiscount || 'បញ្ចុះតម្លៃ:');
     setText('lblTaxText', d.lblTax || 'ពន្ធអាករ:');
     setText('lblTotalText', d.lblGrandTotal || 'សរុបទឹកប្រាក់:');
@@ -1306,10 +2426,21 @@ window.changeAppLanguage = function(lang) {
         if (h2Sys) h2Sys.innerText = d.setSysTitle || '⚙️ ការកំណត់ប្រព័ន្ធ (System Settings)';
         const pSys = settingsCards[3].querySelector('p');
         if (pSys) pSys.innerText = d.setSysSub || 'កំណត់មុខងារ (Modules) ណាខ្លះដែលអ្នកចង់បង្ហាញ ឬលាក់។';
-        const formGroups = settingsCards[3].querySelectorAll('.form-group label');
-        if (formGroups.length >= 2) {
-            formGroups[0].innerText = d.setStorePinLabel || '🔐 លេខសម្ងាត់ហាង (Store PIN - ៤ ខ្ទង់)៖';
-            formGroups[1].innerText = d.setTickerNewsLabel || '📢 សេចក្តីជូនដំណឹងរត់ខាងក្រោម (News Ticker)៖';
+        const pinLblEl = document.getElementById('lblSetStorePin');
+        if (pinLblEl) pinLblEl.innerHTML = `<strong style="color:var(--text-main);">${d.setStorePinLabel || '🔐 លេខកូដសម្ងាត់ហាង (Store PIN - ៤ ខ្ទង់)៖'}</strong>`;
+        const tickLblEl = document.getElementById('lblSetTickerNews');
+        if (tickLblEl) tickLblEl.innerHTML = `<strong style="color:var(--text-main);">${d.setTickerNewsLabel || '📢 អក្សររត់ជូនដំណឹងលើ Welcome Screen (News Ticker)៖'}</strong>`;
+        const sndLblEl = document.getElementById('lblSetEnableSound');
+        if (sndLblEl) sndLblEl.innerHTML = d.setEnableSoundLabel || '<strong style="color:var(--text-main);">🔊 បន្លឺសំឡេង (Enable Sound):</strong>';
+        const ftrLblEl = document.getElementById('lblSetReceiptFooter');
+        if (ftrLblEl) ftrLblEl.innerHTML = `<strong style="color:var(--text-main);">${d.setReceiptFooterLabel || '📝 សារខាងក្រោមវិក្កយបត្រ (Receipt Footer Text)៖'}</strong>`;
+        const szLblEl = document.getElementById('lblSetReceiptSize');
+        if (szLblEl) szLblEl.innerHTML = `<strong style="color:var(--text-main);">${d.setReceiptSizeLabel || '🖨️ ទំហំក្រដាសវិក្កយបត្រ (ព្រីន & ទាញយករូប)៖'}</strong>`;
+        if (settingsCards.length >= 6) {
+            const h2Qt = settingsCards[5].querySelector('h2');
+            if (h2Qt) h2Qt.innerText = d.setQuickToolsTitle || '🛠️ ឧបករណ៍ជំនួយពិសេស (Quick Tools) 🔒';
+            const btnQt = settingsCards[5].querySelector('button');
+            if (btnQt) btnQt.innerText = d.btnUnlock || '🔓 ដោះសោ';
         }
         const sysLabels = settingsCards[3].querySelectorAll('label span');
         if (sysLabels.length >= 6) {
@@ -1357,6 +2488,48 @@ window.changeAppLanguage = function(lang) {
     if (userRoleFilter && userRoleFilter.options.length > 0) {
         userRoleFilter.options[0].text = d.allRolesFilter || 'ទាំងអស់';
     }
+
+    const zRepBtn = document.querySelector('#tab-dashboard button[onclick*="printZReport"]');
+    if (zRepBtn) zRepBtn.innerText = d.btnZReport || '🖨️ បោះពុម្ពរបាយការណ៍បិទបញ្ជី (Z-Report)';
+
+    const expThead = document.querySelectorAll('#expiryAlertSection thead th');
+    if (expThead.length >= 5) {
+        expThead[0].innerText = d.thProdName || 'ឈ្មោះទំនិញ';
+        expThead[1].innerText = d.thCategory || 'ប្រភេទ';
+        expThead[2].innerText = d.thExpiry || 'ថ្ងៃផុតកំណត់';
+        expThead[3].innerText = d.thInvStatus || 'ស្ថានភាព';
+        expThead[4].innerText = d.thAction || 'សកម្មភាព';
+    }
+
+    const aboutH2s = document.querySelectorAll('#tab-about h2');
+    if (aboutH2s.length >= 2) {
+        aboutH2s[0].innerText = d.lblAboutLicense || '🔑 ព័ត៌មានសិទ្ធិប្រើប្រាស់ (License Status)';
+        aboutH2s[1].innerText = d.lblAboutBackup || '💾 គ្រប់គ្រងទិន្នន័យ (Backup & Restore All)';
+    }
+    const bkpBtn = document.querySelector('#tab-about button[onclick*="triggerAppBackup"]');
+    if (bkpBtn) bkpBtn.innerText = d.btnBackupAll || '💾 Backup ទិន្នន័យទាំងអស់';
+    const rstBtn = document.querySelector('#tab-about button[onclick*="triggerAppRestore"]');
+    if (rstBtn) rstBtn.innerText = d.btnRestoreAll || '📂 Restore បញ្ចូលទិន្នន័យវិញ';
+
+    // Translate key modal headings & buttons
+    const chkH2 = document.querySelector('#checkoutModal h2');
+    if (chkH2) chkH2.innerHTML = d.checkoutModalTitle || '💵 ទូទាត់ប្រាក់ (Checkout)';
+    const chkBtn = document.querySelector('#checkoutModal button[onclick*="processCheckoutPaid"]');
+    if (chkBtn) chkBtn.innerText = d.btnConfirmCheckout || '✅ បញ្ជាក់ការទូទាត់';
+    const shopH2 = document.querySelector('#shopNameModal h2');
+    if (shopH2) shopH2.innerText = d.modalShopTitle || '✏️ ប្តូរឈ្មោះហាង និង Logo';
+    const prodSaveBtn = document.querySelector('#productModal .modal-footer .btn-primary');
+    if (prodSaveBtn) prodSaveBtn.innerText = d.btnSave || 'រក្សាទុក';
+    const prodCancelBtn = document.querySelector('#productModal .modal-footer .btn-outline');
+    if (prodCancelBtn) prodCancelBtn.innerText = d.btnCancel || 'បោះបង់';
+    const custSaveBtn = document.querySelector('#customerModal .modal-footer .btn-primary');
+    if (custSaveBtn) custSaveBtn.innerText = d.btnSave || 'រក្សាទុក';
+    const custCancelBtn = document.querySelector('#customerModal .modal-footer .btn-outline');
+    if (custCancelBtn) custCancelBtn.innerText = d.btnCancel || 'បោះបង់';
+    const shopSaveBtn = document.querySelector('#shopNameModal .modal-footer .btn-primary');
+    if (shopSaveBtn) shopSaveBtn.innerText = d.btnSave || 'រក្សាទុក';
+    const shopCancelBtn = document.querySelector('#shopNameModal .modal-footer .btn-outline');
+    if (shopCancelBtn) shopCancelBtn.innerText = d.btnCancel || 'បោះបង់';
 
     if (document.getElementById('globalLangSelect')) {
         document.getElementById('globalLangSelect').value = lang;
@@ -1554,30 +2727,90 @@ window.setSyncStatus = function(status, text) {
 // ==========================================
 // 6. MASTER REAL-TIME DATA SAVE & SYNC (Unified Sync to DB)
 // ==========================================
+// ⚡ Ultra-Low-Egress Sync Trigger (~60 bytes): Updates branch_store.updated_at after table writes
+window.touchCloudSync = async function(renderAllCallback) {
+    const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+    if (window.inventory) window.SKM.safeSetItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
+    if (window.invoices) window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.SKM.slimInvoicesForLocal(window.invoices)));
+    if (window.SKM && window.SKM.dailySummary) window.SKM.dailySummary.scheduleLiveRollup();
+    if (window.expenses) window.SKM.safeSetItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
+    if (window.customers) window.SKM.safeSetItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
+
+    if (window.supabaseClient && navigator.onLine) {
+        try {
+            const nowIso = new Date().toISOString();
+            localStorage.setItem(`ks2_${branchId}_last_update`, new Date(nowIso).getTime().toString());
+            await window.supabaseClient
+                .from('branch_store')
+                .update({ updated_at: nowIso })
+                .eq('branch_id', branchId);
+        } catch(e) {
+            console.warn("touchCloudSync warning:", e);
+        }
+    }
+    if (typeof renderAllCallback === 'function') renderAllCallback();
+};
+
+window._isCloudSyncing = false;
+
 window.manualCloudSync = async function(isAuto = false) {
     if (!window.supabaseClient || !navigator.onLine) {
         if (!isAuto) window.setSyncStatus('error', 'គ្មានអ៊ីនធឺណិត (Offline)');
         return;
     }
+    // ផ្អាក Auto-Sync ពេលបិទ/លាក់ Tab ដើម្បីសន្សំ Supabase Egress
+    if (isAuto && document.hidden) return;
+    if (window._isCloudSyncing) return;
+    window._isCloudSyncing = true;
 
     if (!isAuto) window.setSyncStatus('syncing');
 
     try {
+        // Flush any locally queued offline/failed checkout orders BEFORE pulling from Cloud
+        if (window.SKM && typeof window.SKM.flushPendingOrderQueue === 'function') {
+            await window.SKM.flushPendingOrderQueue();
+        }
         const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
         let hasChanges = false;
+        let localLastUpdate = parseInt(localStorage.getItem(`ks2_${branchId}_last_update`)) || 0;
 
+        // ⚡ Step 1 (Low-Egress Pre-check ~50 bytes): ឆែកតែ updated_at មុនទាញទិន្នន័យធំ
+        if (isAuto && localLastUpdate > 0) {
+            let { data: metaRow, error: metaErr } = await window.supabaseClient
+                .from('branch_store')
+                .select('updated_at')
+                .eq('branch_id', branchId)
+                .maybeSingle();
+
+            if (!metaErr) {
+                let cloudMetaTs = metaRow && metaRow.updated_at ? new Date(metaRow.updated_at).getTime() : 0;
+                if (!cloudMetaTs || cloudMetaTs === localLastUpdate) {
+                    return; // គ្មានការកែប្រែថ្មីទេ -> មិនបាច់ទាញអ្វីទៀតឡើយ!
+                }
+            }
+        }
+
+        // ⚡ Step 2: ទាញតែ Column ថ្មីដែលស្អាត (មិនទាញ data_json ធំៗបើមាន shop_info/sys_settings រួច)
         let { data: storeData } = await window.supabaseClient
             .from('branch_store')
-            .select('shop_info, sys_settings, user_accounts, active_plugins, data_json, updated_at')
+            .select('shop_info, sys_settings, user_accounts, active_plugins, updated_at')
             .eq('branch_id', branchId)
             .maybeSingle();
 
-        let localLastUpdate = parseInt(localStorage.getItem(`ks2_${branchId}_last_update`)) || 0;
+        let dJson = {};
+        if (storeData && !storeData.shop_info && !storeData.sys_settings) {
+            let { data: legacyRow } = await window.supabaseClient
+                .from('branch_store')
+                .select('data_json')
+                .eq('branch_id', branchId)
+                .maybeSingle();
+            if (legacyRow && legacyRow.data_json) dJson = legacyRow.data_json;
+        }
+
         let cloudLastUpdate = storeData && storeData.updated_at ? new Date(storeData.updated_at).getTime() : 0;
 
-        if (!isAuto || cloudLastUpdate > localLastUpdate) {
+        if (!isAuto || (cloudLastUpdate > 0 && cloudLastUpdate !== localLastUpdate) || localLastUpdate === 0) {
             if (storeData) {
-                const dJson = storeData.data_json || {};
                 const sInfo = Object.assign({}, {
                     shopName: dJson.shopName,
                     shopLogo: dJson.shopLogo,
@@ -1596,7 +2829,28 @@ window.manualCloudSync = async function(isAuto = false) {
                 window.shopAddress = sInfo.shopAddress || window.shopAddress || '';
                 window.shopTelegram = sInfo.shopTelegram || window.shopTelegram || '';
                 
-                window.sysSettings = Object.assign({}, dJson.sysSettings || {}, storeData.sys_settings || {});
+                const localPosTheme = typeof window.getLocalPosTheme === 'function' ? window.getLocalPosTheme() : {};
+                const rawCloudSys = Object.assign({}, dJson.sysSettings || {}, storeData.sys_settings || {});
+                if (rawCloudSys.syncBranchTheme === true) {
+                    window.sysSettings = Object.assign({}, localPosTheme, rawCloudSys);
+                    if (typeof window.saveLocalPosTheme === 'function') {
+                        const patch = {};
+                        LOCAL_POS_THEME_KEYS.forEach(k => { if (rawCloudSys[k] !== undefined) patch[k] = rawCloudSys[k]; });
+                        if (Object.keys(patch).length > 0) window.saveLocalPosTheme(patch);
+                    }
+                    if (typeof window.applyPosLuxuryTheme === 'function') window.applyPosLuxuryTheme(rawCloudSys.posLuxuryTheme || 'default');
+                } else {
+                    const cloudSysClean = typeof window.stripLocalThemeForCloud === 'function'
+                        ? window.stripLocalThemeForCloud(rawCloudSys)
+                        : rawCloudSys;
+                    window.sysSettings = Object.assign({}, cloudSysClean, localPosTheme);
+                }
+                if (storeData.active_plugins && (Array.isArray(storeData.active_plugins.pos) || Array.isArray(storeData.active_plugins.menu))) {
+                    window.sysSettings.activePlugins = storeData.active_plugins;
+                }
+                if (window.sysSettings.activePlugins && typeof window.skmApplyActivePlugins === 'function') {
+                    window.skmApplyActivePlugins(window.sysSettings.activePlugins);
+                }
                 if (storeData.user_accounts && Array.isArray(storeData.user_accounts) && storeData.user_accounts.length > 0) {
                     window.userAccounts = storeData.user_accounts;
                 } else if (dJson.userAccounts && Array.isArray(dJson.userAccounts)) {
@@ -1630,44 +2884,47 @@ window.manualCloudSync = async function(isAuto = false) {
                 if(dispName) dispName.innerHTML = `${window.shopName || 'SKM INTEGRATE'} <i id="editShopIcon" style="font-size:var(--fs-12); color:var(--text-muted); font-style: normal;">✏️</i>`; 
                 if(typeof window.applySidebarLogoSettings === 'function') window.applySidebarLogoSettings();
                 if(typeof window.loadTableSettingsForPOS === 'function') window.loadTableSettingsForPOS();
+                // POS Theme is strictly local per device (not overwritten by Cloud Sync)
+                if(window.SKM && typeof window.SKM.loadActiveProPlugins === 'function') window.SKM.loadActiveProPlugins();
                 if(typeof window.loadSettingsToUI === 'function') window.loadSettingsToUI();
                 if(typeof window.applyPermissions === 'function') window.applyPermissions();
+                if(typeof window.updateCategories === 'function') window.updateCategories();
                 if(typeof window.renderUsersList === 'function') window.renderUsersList();
                 
                 hasChanges = true;
             }
 
-            // 1. Fetch Customers
-            let { data: custData } = await window.supabaseClient.from('pos_customers').select('*').eq('branch_id', branchId);
-            if (custData && custData.length > 0) {
+            // 1. Fetch Customers (គាំទ្រការលុបសល់ ០ ជួរលើ Cloud)
+            let { data: custData, error: custErr } = await window.supabaseClient.from('pos_customers').select('*').eq('branch_id', branchId);
+            if (!custErr && Array.isArray(custData)) {
                 let deletedCust = JSON.parse(localStorage.getItem('deleted_customers_tracker')) || [];
-                let mappedCust = custData.map(c => ({ id: c.id, name: c.name, phone: c.phone }));
+                let mappedCust = custData.map(c => ({ id: c.id, name: c.name, phone: c.phone, points: parseInt(c.points) || 0 }));
                 window.customers = mappedCust.filter(c => !deletedCust.includes(String(c.id)));
-                localStorage.setItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
+                window.SKM.safeSetItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
                 hasChanges = true;
             }
 
-            // 2. Fetch Expenses
-            let { data: expData } = await window.supabaseClient.from('pos_expenses').select('*').eq('branch_id', branchId);
-            if (expData && expData.length > 0) {
+            // 2. Fetch Expenses (គាំទ្រការលុបសល់ ០ ជួរលើ Cloud)
+            let { data: expData, error: expErr } = await window.supabaseClient.from('pos_expenses').select('*').eq('branch_id', branchId);
+            if (!expErr && Array.isArray(expData)) {
                 let deletedExp = JSON.parse(localStorage.getItem('deleted_expenses_tracker')) || [];
                 let mappedExp = expData.map(e => ({ id: e.id, category: e.category, amount: e.amount, note: e.note, timestamp: e.timestamp, date: e.date }));
                 window.expenses = mappedExp.filter(e => !deletedExp.includes(String(e.id)));
-                localStorage.setItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
+                window.SKM.safeSetItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
                 hasChanges = true;
             }
 
-            // 3. Fetch Logs
-            let { data: logData } = await window.supabaseClient.from('pos_history_logs').select('*').eq('branch_id', branchId).order('id', { ascending: false }).limit(500);
-            if (logData && logData.length > 0) {
+            // 3. Fetch Logs (គាំទ្រការសម្អាតសល់ ០ ជួរលើ Cloud)
+            let { data: logData, error: logErr } = await window.supabaseClient.from('pos_history_logs').select('*').eq('branch_id', branchId).order('id', { ascending: false }).limit(isAuto ? 100 : 500);
+            if (!logErr && Array.isArray(logData)) {
                 window.historyLog = logData.map(l => ({ id: l.id, type: l.type, itemName: l.item_name, qty: l.qty, note: l.note, date: l.date }));
                 localStorage.setItem(`ks2_${branchId}_hist_pro`, JSON.stringify(window.historyLog));
                 hasChanges = true;
             }
             
-            // 4. Fetch Products
-            let { data: productsData } = await window.supabaseClient.from('pos_products').select('*').eq('branch_id', branchId);
-            if (productsData && productsData.length > 0) {
+            // 4. Fetch Products (គាំទ្រការលុបសល់ ០ ជួរលើ Cloud)
+            let { data: productsData, error: prodErr } = await window.supabaseClient.from('pos_products').select('*').eq('branch_id', branchId);
+            if (!prodErr && Array.isArray(productsData)) {
                 let deletedProd = JSON.parse(localStorage.getItem('deleted_products_tracker')) || [];
                 const localInvPrev = Array.isArray(window.inventory) ? window.inventory : [];
                 const localById = Object.create(null);
@@ -1696,13 +2953,15 @@ window.manualCloudSync = async function(isAuto = false) {
                     };
                 });
                 window.inventory = formattedProducts.filter(p => !deletedProd.includes(String(p.id)));
-                localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
+                window.SKM.safeSetItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
                 hasChanges = true;
             }
 
-            // 5. Fetch Orders
-            let { data: ordersData } = await window.supabaseClient.from('pos_orders').select('*').eq('branch_id', branchId).order('timestamp', { ascending: false }).limit(1000);
-            if (ordersData && ordersData.length > 0) {
+            // 5. Fetch Orders (គាំទ្រការលុបសល់ ០ ជួរលើ Cloud ដោយគ្មានទិន្នន័យខ្មោច)
+            const orderFetchLimit = isAuto ? 250 : 1000;
+            let { data: ordersData, error: ordersErr } = await window.supabaseClient.from('pos_orders').select('*').eq('branch_id', branchId).order('timestamp', { ascending: false }).limit(orderFetchLimit);
+            if (!ordersErr && Array.isArray(ordersData)) {
+                window.SKM._liveOrdersTruncated = ordersData.length >= orderFetchLimit;
                 let deletedInv = JSON.parse(localStorage.getItem('deleted_invoices_tracker')) || [];
                 let formattedOrders = ordersData.map(o => ({
                     id: o.id, invoiceNo: o.id, customerName: o.customer_name, customerPhone: o.customer_phone, totalAmount: o.total_amount, total: o.total_amount, paidUsd: o.paid_amount, paidAmount: o.paid_amount, status: o.status, seller: o.seller, items: o.order_data, note: o.note, timestamp: o.timestamp, date: new Date(o.timestamp).toLocaleString('km-KH')
@@ -1715,7 +2974,7 @@ window.manualCloudSync = async function(isAuto = false) {
                 
                 window.invoices = window.invoices.filter(localInv => {
                     let localId = String(localInv.id || localInv.invoiceNo).trim().toLowerCase();
-                    let isVeryNew = (nowTime - (localInv.timestamp || 0)) < 120000; 
+                    let isVeryNew = isAuto && (nowTime - (localInv.timestamp || 0)) < 15000; 
                     return cloudIds.includes(localId) || isVeryNew;
                 });
                 
@@ -1733,8 +2992,14 @@ window.manualCloudSync = async function(isAuto = false) {
 
                 window.invoices = window.invoices.filter(i => !deletedInv.includes(String(i.id || i.invoiceNo).trim().toLowerCase()));
                 window.invoices.sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-                localStorage.setItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
+                window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.SKM.slimInvoicesForLocal(window.invoices)));
                 hasChanges = true;
+            }
+
+            // 6. Fetch Universal Daily Summary Rollups (3M / 6M / 1Y / 3Y+ history for ALL branches!)
+            if (window.SKM && window.SKM.dailySummary) {
+                await window.SKM.dailySummary.fetchAllFromCloud();
+                await window.SKM.dailySummary.syncCompleteLiveDays(false);
             }
             
             localStorage.setItem(`ks2_${branchId}_last_update`, cloudLastUpdate.toString());
@@ -1759,6 +3024,8 @@ window.manualCloudSync = async function(isAuto = false) {
     } catch(e) {
         console.error("Manual Sync Error:", e);
         if (!isAuto) window.setSyncStatus('error', 'Sync បរាជ័យ');
+    } finally {
+        window._isCloudSyncing = false;
     }
 };
 
@@ -1768,10 +3035,11 @@ window.saveData = async function(userAccountsRef, renderAllCallback) {
         localStorage.setItem(window.getBranchKey('auth_users_pro'), JSON.stringify(userAccountsRef));
     }
     
-    if (window.inventory) localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
-    if (window.invoices) localStorage.setItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.invoices));
-    if (window.expenses) localStorage.setItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
-    if (window.customers) localStorage.setItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
+    if (window.inventory) window.SKM.safeSetItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
+    if (window.invoices) window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.SKM.slimInvoicesForLocal(window.invoices)));
+    if (window.SKM && window.SKM.dailySummary) window.SKM.dailySummary.scheduleLiveRollup();
+    if (window.expenses) window.SKM.safeSetItem(window.getBranchKey('expenses_pro'), JSON.stringify(window.expenses));
+    if (window.customers) window.SKM.safeSetItem(window.getBranchKey('customers_pro'), JSON.stringify(window.customers));
 
     if (!window.sysSettings) window.sysSettings = {};
     if (window.customPosScripts && Array.isArray(window.customPosScripts)) {
@@ -1796,40 +3064,30 @@ window.saveData = async function(userAccountsRef, renderAllCallback) {
                 bakongId: window.sysSettings?.bakongId || ''
             };
 
-            const sysSettingsPayload = window.sysSettings || {};
+            // មិន Sync POS Theme (posLuxuryTheme/customBrandTheme/seasonal) ទៅ Cloud ឡើយ
+            const sysSettingsPayload = typeof window.stripLocalThemeForCloud === 'function'
+                ? window.stripLocalThemeForCloud(window.sysSettings || {})
+                : (window.sysSettings || {});
             const userAccountsPayload = userAccountsRef || window.userAccounts || [];
             
-            let activePluginsPayload = { pos: [], menu: [] };
-            if (window.sysSettings && window.sysSettings.activePlugins) {
-                activePluginsPayload = window.sysSettings.activePlugins;
-            }
-
-            // រក្សាទុកក្នុង data_json ផងដែរ ដើម្បីឱ្យ menu.html, welcome.html និង admin_settings.html ស្គាល់គ្នា ១០០%
-            const dataJsonCompatPayload = {
-                sysSettings: sysSettingsPayload,
-                shopName: shopInfoPayload.shopName,
-                shopLogo: shopInfoPayload.shopLogo,
-                shopQR: shopInfoPayload.shopQR,
-                shopPhone: shopInfoPayload.shopPhone,
-                shopAddress: shopInfoPayload.shopAddress,
-                shopTelegram: shopInfoPayload.shopTelegram,
-                telegramBotToken: shopInfoPayload.telegramBotToken,
-                telegramChatId: shopInfoPayload.telegramChatId,
-                customPosScripts: window.customPosScripts || []
-            };
+            const hasValidActivePlugins = window.sysSettings && window.sysSettings.activePlugins &&
+                (Array.isArray(window.sysSettings.activePlugins.pos) || Array.isArray(window.sysSettings.activePlugins.menu));
 
             const nowIso = new Date().toISOString();
             localStorage.setItem(`ks2_${branchId}_last_update`, new Date(nowIso).getTime().toString());
 
-            await window.supabaseClient.from('branch_store').upsert({ 
+            // ⚡ Low-Egress: រក្សាទុកតែ Column ស្អាតៗ (មិនចម្លង Base64 Logo/QR/sysSettings ស្ទួនចូល data_json ទេ)
+            const branchStoreUpsert = { 
                 branch_id: branchId, 
                 shop_info: shopInfoPayload,
                 sys_settings: sysSettingsPayload,
                 user_accounts: userAccountsPayload,
-                active_plugins: activePluginsPayload,
-                data_json: dataJsonCompatPayload,
                 updated_at: nowIso
-            }, { onConflict: 'branch_id' });
+            };
+            if (hasValidActivePlugins) {
+                branchStoreUpsert.active_plugins = window.sysSettings.activePlugins;
+            }
+            await window.supabaseClient.from('branch_store').upsert(branchStoreUpsert, { onConflict: 'branch_id' });
         }
     } catch(e) { console.warn("Cloud Sync config saving failed:", e); }
 
@@ -1858,7 +3116,7 @@ window.loadDataFromSupabase = async function(userAccountsRef) {
         
         let { data, error } = await window.supabaseClient
             .from('branch_store')
-            .select('shop_info, sys_settings, user_accounts, active_plugins, data_json')
+            .select('shop_info, sys_settings, user_accounts, active_plugins, updated_at')
             .eq('branch_id', branchId)
             .maybeSingle();
 
@@ -1868,7 +3126,11 @@ window.loadDataFromSupabase = async function(userAccountsRef) {
         }
 
         if (data) {
-            const dJson = data.data_json || {};
+            let dJson = {};
+            if (!data.shop_info && !data.sys_settings) {
+                let { data: leg } = await window.supabaseClient.from('branch_store').select('data_json').eq('branch_id', branchId).maybeSingle();
+                if (leg && leg.data_json) dJson = leg.data_json;
+            }
             const sInfo = Object.assign({}, {
                 shopName: dJson.shopName,
                 shopLogo: dJson.shopLogo,
@@ -1887,13 +3149,37 @@ window.loadDataFromSupabase = async function(userAccountsRef) {
             window.shopAddress = sInfo.shopAddress || window.shopAddress || '';
             window.shopTelegram = sInfo.shopTelegram || window.shopTelegram || '';
 
-            window.sysSettings = Object.assign({}, dJson.sysSettings || {}, data.sys_settings || {});
+            const localPosTheme = typeof window.getLocalPosTheme === 'function' ? window.getLocalPosTheme() : {};
+            const rawCloudSys = Object.assign({}, dJson.sysSettings || {}, data.sys_settings || {});
+            if (rawCloudSys.syncBranchTheme === true) {
+                window.sysSettings = Object.assign({}, localPosTheme, rawCloudSys);
+                if (typeof window.saveLocalPosTheme === 'function') {
+                    const patch = {};
+                    LOCAL_POS_THEME_KEYS.forEach(k => { if (rawCloudSys[k] !== undefined) patch[k] = rawCloudSys[k]; });
+                    if (Object.keys(patch).length > 0) window.saveLocalPosTheme(patch);
+                }
+                if (typeof window.applyPosLuxuryTheme === 'function') window.applyPosLuxuryTheme(rawCloudSys.posLuxuryTheme || 'default');
+            } else {
+                const cloudSysClean = typeof window.stripLocalThemeForCloud === 'function'
+                    ? window.stripLocalThemeForCloud(rawCloudSys)
+                    : rawCloudSys;
+                window.sysSettings = Object.assign({}, cloudSysClean, localPosTheme);
+            }
             if (data.user_accounts && Array.isArray(data.user_accounts) && data.user_accounts.length > 0) {
                 window.userAccounts = data.user_accounts;
             } else if (dJson.userAccounts && Array.isArray(dJson.userAccounts)) {
                 window.userAccounts = dJson.userAccounts;
             }
-            window.activePlugins = data.active_plugins || window.sysSettings.activePlugins || { pos: [], menu: [] };
+            const resolvedPlugins = (data.active_plugins && (Array.isArray(data.active_plugins.pos) || Array.isArray(data.active_plugins.menu)))
+                ? data.active_plugins
+                : (window.sysSettings.activePlugins && (Array.isArray(window.sysSettings.activePlugins.pos) || Array.isArray(window.sysSettings.activePlugins.menu))
+                    ? window.sysSettings.activePlugins
+                    : null);
+            if (resolvedPlugins) {
+                window.activePlugins = resolvedPlugins;
+                window.sysSettings.activePlugins = resolvedPlugins;
+                if (typeof window.skmApplyActivePlugins === 'function') window.skmApplyActivePlugins(resolvedPlugins);
+            }
 
             const cloudPosScripts = window.sysSettings.customPosScripts || dJson.customPosScripts;
             if (Array.isArray(cloudPosScripts)) {
@@ -1917,9 +3203,11 @@ window.loadDataFromSupabase = async function(userAccountsRef) {
             localStorage.setItem(window.getBranchKey('telegram_bot_token'), window.telegramBotToken);
             localStorage.setItem(window.getBranchKey('telegram_chat_id'), window.telegramChatId);
 
+            // POS Theme stays local per device
             if (typeof window.applySidebarLogoSettings === 'function') window.applySidebarLogoSettings();
             if (typeof window.loadTableSettingsForPOS === 'function') window.loadTableSettingsForPOS();
 
+            if (window.SKM && typeof window.SKM.loadActiveProPlugins === "function") window.SKM.loadActiveProPlugins();
             console.log("✅ Successfully loaded and mapped normalized data from Supabase!");
         }
     } catch (err) {
@@ -2028,6 +3316,7 @@ window.applyPermissions = function() {
     setFlex('nav-expenses', sExp);
     setFlex('nav-history', sHist);
     setFlex('nav-settings', sSet);
+    setFlex('nav-admin-settings', sSet);
     setFlex('nav-about', sAbout);
 
     setFlex('grid-btn-pos', sPOS);
@@ -2047,6 +3336,8 @@ window.applyPermissions = function() {
     setBlock('btnAddNewProduct', isAdmin || isManager);
     setFlex('inventoryExcelAction', isAdmin || isManager);
     setBlock('adminUserManagementBlock', isAdmin);
+    setFlex('btnDashRecalcCogs', isAdmin || isManager);
+    setBlock('branchThemeSyncBox', isAdmin);
 
     setFlex('posDiscountContainer', window.sysSettings?.discount !== false);
     if (document.getElementById('posTaxContainer')) {
@@ -2071,7 +3362,7 @@ window.applyPermissions = function() {
 };
 
 window.renderUsersList = function() {
-    if (!window.activeUser || window.activeUser.role !== 'admin') return; 
+    if (!window.activeUser || (window.activeUser.role !== 'admin' && window.activeUser.role !== 'manager')) return; 
     const tbody = document.getElementById('userListTableBody');
     if (!tbody) return;
     const lang = localStorage.getItem('app_lang') || 'km';
@@ -2093,6 +3384,11 @@ window.renderUsersList = function() {
 
 window.loadSettingsToUI = function() { 
     if(!window.sysSettings) return;
+    const savedRate = parseFloat(window.sysSettings.exchangeRate || localStorage.getItem(window.getBranchKey('exchange_rate')) || 4000) || 4000;
+    const rateEl = document.getElementById('globalExchangeRate');
+    if (rateEl) rateEl.value = savedRate;
+    window.cartRate = savedRate;
+    if(document.getElementById('setSyncBranchTheme')) document.getElementById('setSyncBranchTheme').checked = Boolean(window.sysSettings.syncBranchTheme === true);
     if(document.getElementById('setCust')) document.getElementById('setCust').checked = window.sysSettings.cust; 
     if(document.getElementById('setUnpaid')) document.getElementById('setUnpaid').checked = window.sysSettings.unpaid; 
     if(document.getElementById('setLogs')) document.getElementById('setLogs').checked = window.sysSettings.logs; 
@@ -2203,7 +3499,7 @@ window.saveSysSettings = async function() {
         const defaultPresets = {
             '80mm': { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 },
             '58mm': { mode: '58mm', paperMm: 57, bodyMm: 54, padMm: 2, downloadWidthPx: 260, downloadScale: 2, fontPx: 10, titlePx: 13, logoPx: 65, qrPx: 125 },
-            'A4':   { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 720, downloadScale: 2, fontPx: 14, titlePx: 20, logoPx: 120, qrPx: 190 }
+            'A4':   { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, downloadWidthPx: 780, downloadScale: 2, fontPx: 16, titlePx: 26, logoPx: 88, qrPx: 108 }
         };
         if (defaultPresets[selSize]) {
             window.sysSettings.customReceiptConfig = defaultPresets[selSize];
@@ -2242,51 +3538,157 @@ window.toggleDesktopSidebar = function() {
 };
 
 // ==========================================
-// 14. DATABASE LICENSE SYSTEM & DISPLAY
+// 14. DATABASE LICENSE SYSTEM & DISPLAY (v12.48 Bulletproof — Anti-MultiRow & Offline/Slow-Net Safe)
 // ==========================================
+window._skmFetchBranchLicenses = async function(branchId, licenseKey = null) {
+    const cleanBranch = String(branchId || window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
+    const runQuery = async (useIlike) => {
+        let q = window.supabaseClient
+            .from('branch_licenses')
+            .select('*');
+        q = useIlike ? q.ilike('branch_id', cleanBranch) : q.eq('branch_id', cleanBranch);
+        if (licenseKey) q = q.eq('license_key', String(licenseKey).trim());
+        else q = q.eq('is_active', true);
+        return await q.order('expires_at', { ascending: false }).limit(10);
+    };
+
+    // ប្រើ limit(10) + order('expires_at', desc) ជំនួស .maybeSingle() ដើម្បីកុំឱ្យ Error បើមាន License លើសពី ១ ជួរ
+    let { data, error } = await runQuery(false);
+    if (!error && (!Array.isArray(data) || data.length === 0)) {
+        const fb = await runQuery(true);
+        if (!fb.error && Array.isArray(fb.data) && fb.data.length > 0) {
+            data = fb.data;
+        }
+    }
+    return { rows: Array.isArray(data) ? data : [], error };
+};
+
+window._skmPickBestLicense = function(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const activeRows = rows.filter(r => r && r.is_active !== false);
+    const pool = activeRows.length > 0 ? activeRows : rows.filter(Boolean);
+    pool.sort((a, b) => (new Date(b.expires_at || 0).getTime() || 0) - (new Date(a.expires_at || 0).getTime() || 0));
+    return pool[0] || null;
+};
+
+window._skmCacheLicenseLocally = function(lic) {
+    if (!lic) return;
+    try {
+        if (lic.license_key) localStorage.setItem(window.getBranchKey('license_key'), lic.license_key);
+        if (lic.expires_at) localStorage.setItem(window.getBranchKey('license_expiry'), lic.expires_at);
+        localStorage.setItem(window.getBranchKey('license_data'), JSON.stringify(lic));
+    } catch (_) {}
+};
+
+window._skmCanUseCachedLicense = function() {
+    try {
+        const savedKey = localStorage.getItem(window.getBranchKey('license_key'));
+        if (!savedKey) return false;
+        const savedExp = localStorage.getItem(window.getBranchKey('license_expiry'));
+        if (savedExp) {
+            const expMs = new Date(savedExp).getTime();
+            if (!isNaN(expMs) && expMs <= Date.now()) return false;
+        }
+        const rawData = localStorage.getItem(window.getBranchKey('license_data'));
+        if (rawData) {
+            try {
+                const parsed = JSON.parse(rawData);
+                if (parsed && parsed.expires_at) window.activeLicenseData = parsed;
+            } catch (_) {}
+        }
+        return true;
+    } catch (_) {
+        return false;
+    }
+};
+
 window.checkLicense = async function() { 
     const lockScreen = document.getElementById('licenseLockScreen'); 
-    const sidebar = document.getElementById('appSidebar'); 
+    const sidebar = document.getElementById('appSidebar');
+    const branchId = String(window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
+
+    const unlockUI = () => {
+        if (lockScreen) lockScreen.style.display = 'none';
+        if (sidebar) sidebar.style.pointerEvents = 'auto';
+    };
+    const lockUI = () => {
+        if (lockScreen) lockScreen.style.display = 'flex';
+        if (sidebar) sidebar.style.pointerEvents = 'none';
+    };
+
+    // Offline ឬមិនទាន់មាន Supabase Client -> ប្រើ Cache ក្នុងម៉ាស៊ីនបើមាន
+    if (!navigator.onLine || !window.supabaseClient) {
+        if (window._skmCanUseCachedLicense()) {
+            unlockUI();
+            return true;
+        }
+        lockUI();
+        return false;
+    }
 
     try { 
-        let { data, error } = await window.supabaseClient
-            .from('branch_licenses')
-            .select('*')
-            .eq('branch_id', window.SHOP_BRANCH_ID)
-            .eq('is_active', true)
-            .maybeSingle();
+        let res = await window._skmFetchBranchLicenses(branchId);
 
-        if (error || !data) { 
-            if (lockScreen) lockScreen.style.display = 'flex'; 
-            if (sidebar) sidebar.style.pointerEvents = 'none'; 
+        // បើបណ្តាញយឺត/Error លើកទី១ -> សាកម្តងទៀត ១ ដង (១.២ វិនាទី) មុនសម្រេចចិត្ត
+        if (res.error) {
+            await new Promise(r => setTimeout(r, 1200));
+            res = await window._skmFetchBranchLicenses(branchId);
+        }
+
+        // បើនៅតែ Error បណ្តាញ/Server -> អនុញ្ញាតឱ្យប្រើតាម Cache ក្នុងម៉ាស៊ីនសិន កុំចាក់សោររំខានភ្ញៀវ
+        if (res.error) {
+            console.warn('License network check failed, falling back to local cache:', res.error);
+            if (window._skmCanUseCachedLicense()) {
+                unlockUI();
+                return true;
+            }
+            lockUI();
+            if (typeof window.showToast === 'function') {
+                window.showToast('⚠️ បណ្តាញអ៊ីនធឺណិតយឺត មិនអាចផ្ទៀងផ្ទាត់ License បានទេ — សូមចុច "ផ្ទៀងផ្ទាត់ម្តងទៀត"!', true);
+            }
+            return false;
+        }
+
+        const data = window._skmPickBestLicense(res.rows);
+        if (!data) { 
+            lockUI();
             return false; 
         } 
 
         const expiry = new Date(data.expires_at).getTime();
-        if (expiry <= Date.now()) { 
-            if (lockScreen) lockScreen.style.display = 'flex'; 
-            if (sidebar) sidebar.style.pointerEvents = 'none'; 
+        if (isNaN(expiry) || expiry <= Date.now()) { 
+            try { localStorage.setItem(window.getBranchKey('license_expiry'), data.expires_at || ''); } catch (_) {}
+            lockUI();
             if(typeof window.ksMsg==='function') window.ksMsg('❌ សិទ្ធិប្រើប្រាស់ប្រព័ន្ធ (License) របស់សាខានេះបានផុតកំណត់ហើយ!', 'ផុតកំណត់'); 
             return false; 
         } 
 
-        localStorage.setItem(window.getBranchKey('license_key'), data.license_key);
-        if (lockScreen) lockScreen.style.display = 'none'; 
-        if (sidebar) sidebar.style.pointerEvents = 'auto'; 
+        window._skmCacheLicenseLocally(data);
+        unlockUI();
         window.activeLicenseData = data; 
         return true;
 
     } catch (e) { 
-        const savedKey = localStorage.getItem(window.getBranchKey('license_key'));
-        if (savedKey) {
-            if (lockScreen) lockScreen.style.display = 'none'; 
-            if (sidebar) sidebar.style.pointerEvents = 'auto'; 
+        if (window._skmCanUseCachedLicense()) {
+            unlockUI();
             return true;
         }
-        if (lockScreen) lockScreen.style.display = 'flex'; 
-        if (sidebar) sidebar.style.pointerEvents = 'none'; 
+        lockUI();
         return false; 
     } 
+};
+
+window.retryCheckLicense = async function() {
+    const ok = await window.checkLicense();
+    if (ok) {
+        if (typeof window.showToast === 'function') window.showToast('✅ ផ្ទៀងផ្ទាត់សិទ្ធិប្រើប្រាស់ជោគជ័យ!');
+        if (typeof window.manualCloudSync === 'function') await window.manualCloudSync(true);
+        if (typeof window.loadSettingsToUI === 'function') window.loadSettingsToUI();
+        if (typeof window.applyPermissions === 'function') window.applyPermissions();
+        if (typeof window.renderDashboard === 'function') window.renderDashboard();
+    } else if (typeof window.showToast === 'function') {
+        window.showToast('⚠️ នៅមិនទាន់ឃើញ License សកម្មសម្រាប់សាខានេះទេ!', true);
+    }
 };
 
 window.verifyAndSaveLicense = async function() { 
@@ -2294,7 +3696,7 @@ window.verifyAndSaveLicense = async function() {
     const inputKey = inputEl ? inputEl.value.trim() : '';
     const lockScreen = document.getElementById('licenseLockScreen'); 
     const sidebar = document.getElementById('appSidebar'); 
-    const btnUnlock = document.querySelector('#licenseLockScreen button');
+    const btnUnlock = document.querySelector('#licenseLockScreen button.btn-primary') || document.querySelector('#licenseLockScreen button');
 
     if(!inputKey) {
         if(typeof window.ksMsg==='function') return window.ksMsg('សូមបញ្ចូលលេខកូដ (License Key)!'); 
@@ -2308,13 +3710,8 @@ window.verifyAndSaveLicense = async function() {
     }
 
     try { 
-        let { data, error } = await window.supabaseClient
-            .from('branch_licenses')
-            .select('*')
-            .eq('branch_id', window.SHOP_BRANCH_ID)
-            .eq('license_key', inputKey)
-            .eq('is_active', true)
-            .maybeSingle();
+        const { rows, error } = await window._skmFetchBranchLicenses(window.SHOP_BRANCH_ID, inputKey);
+        const data = window._skmPickBestLicense(rows);
 
         if (error || !data) { 
             if (btnUnlock) { btnUnlock.innerText = '🔓 បើកដំណើរការ'; btnUnlock.disabled = false; }
@@ -2322,20 +3719,27 @@ window.verifyAndSaveLicense = async function() {
             return;
         }
 
+        if (data.is_active === false) {
+            if (btnUnlock) { btnUnlock.innerText = '🔓 បើកដំណើរការ'; btnUnlock.disabled = false; }
+            if(typeof window.ksMsg==='function') return window.ksMsg('❌ លេខកូដ License នេះត្រូវបានបិទ!', 'បរាជ័យ');
+            return;
+        }
+
         const expiry = new Date(data.expires_at).getTime();
-        if (expiry <= Date.now()) { 
+        if (isNaN(expiry) || expiry <= Date.now()) { 
             if (btnUnlock) { btnUnlock.innerText = '🔓 បើកដំណើរការ'; btnUnlock.disabled = false; }
             if(typeof window.ksMsg==='function') return window.ksMsg('❌ លេខកូដ License នេះបានផុតកំណត់ហើយ!', 'បរាជ័យ'); 
             return;
         }
 
-        localStorage.setItem(window.getBranchKey('license_key'), inputKey); 
+        window._skmCacheLicenseLocally(data);
         window.activeLicenseData = data; 
 
         if (lockScreen) lockScreen.style.display = 'none'; 
         if (sidebar) sidebar.style.pointerEvents = 'auto'; 
+        if (btnUnlock) { btnUnlock.innerText = '🔓 បើកដំណើរការ'; btnUnlock.disabled = false; }
 
-        if(typeof window.loadDataFromSupabase==='function') await window.loadDataFromSupabase(window.userAccounts);
+        if(typeof window.manualCloudSync==='function') await window.manualCloudSync(true);
         if(typeof window.loadSettingsToUI==='function') window.loadSettingsToUI(); 
         if(typeof window.applyPermissions==='function') window.applyPermissions(); 
         if(typeof window.updateCategories==='function') window.updateCategories();
@@ -2350,7 +3754,7 @@ window.verifyAndSaveLicense = async function() {
 };
 
 window.verifyAndSaveLicenseFromAbout = async function() { 
-    const inputEl = document.querySelector('#tab-about input');
+    const inputEl = document.getElementById('aboutLicenseInput') || document.querySelector('#tab-about input');
     const inputKey = inputEl ? inputEl.value.trim() : ''; 
     if(!inputKey) {
         if(typeof window.ksMsg==='function') return window.ksMsg('សូមបញ្ចូលលេខកូដ (License Key)!'); 
@@ -2358,26 +3762,22 @@ window.verifyAndSaveLicenseFromAbout = async function() {
     }
 
     try { 
-        let { data, error } = await window.supabaseClient
-            .from('branch_licenses')
-            .select('*')
-            .eq('branch_id', window.SHOP_BRANCH_ID)
-            .eq('license_key', inputKey)
-            .eq('is_active', true)
-            .maybeSingle();
+        const { rows, error } = await window._skmFetchBranchLicenses(window.SHOP_BRANCH_ID, inputKey);
+        const data = window._skmPickBestLicense(rows);
 
-        if (error || !data) { 
+        if (error || !data || data.is_active === false) { 
             if(typeof window.ksMsg==='function') return window.ksMsg('❌ លេខកូដ License មិនត្រឹមត្រូវ ឬមិនទាន់ត្រូវបានបើកសិទ្ធិ!', 'បរាជ័យ'); 
             return;
         }
 
         const expiry = new Date(data.expires_at).getTime();
-        if (expiry <= Date.now()) { 
+        if (isNaN(expiry) || expiry <= Date.now()) { 
             if(typeof window.ksMsg==='function') return window.ksMsg('❌ លេខកូដ License នេះបានផុតកំណត់ហើយ!', 'បរាជ័យ'); 
             return;
         }
 
-        localStorage.setItem(window.getBranchKey('license_key'), inputKey); 
+        window._skmCacheLicenseLocally(data);
+        window.activeLicenseData = data;
         if (inputEl) inputEl.value = '';
         const lang = localStorage.getItem('app_lang') || 'km';
         const d = window.sysI18n ? window.sysI18n[lang] || window.sysI18n.km : {};
@@ -2400,9 +3800,9 @@ window.displayLicenseInfo = async function() {
 
     const lang = localStorage.getItem('app_lang') || 'km';
     const labels = {
-        km: { branch: '🏢 សាខា (Branch)៖', active: '✅ កំពុងដំណើរការ', days: 'ថ្ងៃ', expire: '⏳ ផុតកំណត់នៅថ្ងៃ៖' },
-        en: { branch: '🏢 Branch:', active: '✅ Active', days: 'days left', expire: '⏳ Expires on:' },
-        zh: { branch: '🏢 分店 (Branch):', active: '✅ 正常运行', days: '天后到期', expire: '⏳ 到期时间：' }
+        km: { branch: '🏢 សាខា (Branch)៖', active: '✅ កំពុងដំណើរការ', expired: '❌ ផុតកំណត់ហើយ', days: 'ថ្ងៃ', expire: '⏳ ផុតកំណត់នៅថ្ងៃ៖' },
+        en: { branch: '🏢 Branch:', active: '✅ Active', expired: '❌ Expired', days: 'days left', expire: '⏳ Expires on:' },
+        zh: { branch: '🏢 分店 (Branch):', active: '✅ 正常运行', expired: '❌ 已过期', days: '天后到期', expire: '⏳ 到期时间：' }
     };
     const t = labels[lang] || labels.km;
 
@@ -2418,23 +3818,30 @@ window.displayLicenseInfo = async function() {
 
     try {
         let license = window.activeLicenseData;
-        if (!license || !license.expires_at) {
-            let { data } = await window.supabaseClient
-                .from('branch_licenses')
-                .select('*')
-                .eq('branch_id', window.SHOP_BRANCH_ID)
-                .maybeSingle();
-            if (data) {
-                license = data;
-                window.activeLicenseData = data;
+        if ((!license || !license.expires_at) && window.supabaseClient && navigator.onLine) {
+            const { rows } = await window._skmFetchBranchLicenses(window.SHOP_BRANCH_ID);
+            const best = window._skmPickBestLicense(rows);
+            if (best) {
+                license = best;
+                window.activeLicenseData = best;
+                window._skmCacheLicenseLocally(best);
             }
+        }
+        if (!license || !license.expires_at) {
+            try {
+                const raw = localStorage.getItem(window.getBranchKey('license_data'));
+                if (raw) license = JSON.parse(raw);
+            } catch (_) {}
         }
 
         if (license && license.expires_at) {
             const expiry = new Date(license.expires_at).getTime(); 
             const expireDate = new Date(expiry); 
             const diffDays = Math.ceil((expiry - Date.now()) / (1000 * 60 * 60 * 24)); 
-            let statusBadge = `<span style="display: inline-flex; align-items: center; gap: 4px; color: #059669; font-weight: bold; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.3); padding: 4px 12px; border-radius: 20px; font-size: 13px;">${t.active} (${diffDays} ${t.days})</span>`; 
+            const isValid = diffDays > 0;
+            let statusBadge = isValid
+                ? `<span style="display: inline-flex; align-items: center; gap: 4px; color: #059669; font-weight: bold; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.3); padding: 4px 12px; border-radius: 20px; font-size: 13px;">${t.active} (${diffDays} ${t.days})</span>`
+                : `<span style="display: inline-flex; align-items: center; gap: 4px; color: #dc2626; font-weight: bold; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); padding: 4px 12px; border-radius: 20px; font-size: 13px;">${t.expired}</span>`; 
 
             infoBox.innerHTML = `
                 <div style="background: rgba(0,0,0,0.15); border: 1px solid var(--border); padding: 18px; border-radius: 12px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); color: var(--text-main);">
@@ -2495,46 +3902,226 @@ window.closeShopNameModal = function() {
     document.getElementById('shopNameModal').style.display = 'none'; 
 };
 
+window.skmUploadCanvasToCloud = async function(canvas, folder = 'branding', prefix = 'img', quality = 0.76) {
+    const blobObj = await new Promise((resolve) => {
+        canvas.toBlob((b) => {
+            if (b && b.type === 'image/webp') return resolve({ blob: b, mime: 'image/webp', ext: 'webp' });
+            canvas.toBlob((jb) => resolve({ blob: jb, mime: 'image/jpeg', ext: 'jpg' }), 'image/jpeg', quality);
+        }, 'image/webp', quality);
+    });
+    const kb = blobObj.blob ? Math.max(1, Math.round(blobObj.blob.size / 1024)) : 10;
+    let cloudErr = '';
+    if (window.supabaseClient && navigator.onLine && blobObj.blob) {
+        try {
+            const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+            const path = `${folder}/${branchId}_${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.${blobObj.ext}`;
+            const { error } = await window.supabaseClient.storage
+                .from('shop_assets')
+                .upload(path, blobObj.blob, { contentType: blobObj.mime, cacheControl: '31536000', upsert: true });
+            if (!error) {
+                const { data } = window.supabaseClient.storage.from('shop_assets').getPublicUrl(path);
+                if (data && data.publicUrl) return { url: data.publicUrl, cloud: true, kb, error: '' };
+            } else {
+                cloudErr = error.message || String(error);
+                console.warn('[SKM Storage Upload Error]', cloudErr);
+            }
+        } catch (err) {
+            cloudErr = err?.message || String(err);
+            console.warn('[SKM Storage Upload Exception]', cloudErr);
+        }
+    }
+    let dataUrl = '';
+    try {
+        const w = canvas.toDataURL('image/webp', Math.min(0.68, quality));
+        dataUrl = (w && w.startsWith('data:image/webp')) ? w : canvas.toDataURL('image/jpeg', Math.min(0.68, quality));
+    } catch (e) {
+        dataUrl = canvas.toDataURL('image/jpeg', 0.65);
+    }
+    return { url: dataUrl, cloud: false, kb: Math.max(1, Math.round((dataUrl.length * 0.75) / 1024)), error: cloudErr };
+};
+
+window.skmUploadDataUrlToCloud = async function(dataUrl, folder = 'branding', prefix = 'migrated', maxPx = 360) {
+    if (!dataUrl || typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/') || dataUrl.startsWith('data:image/svg+xml')) {
+        return { url: dataUrl, cloud: false, skipped: true };
+    }
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = async () => {
+            const canvas = document.createElement('canvas');
+            let w = img.width || maxPx, h = img.height || maxPx;
+            if (w > h) { if (w > maxPx) { h = Math.round(h * (maxPx / w)); w = maxPx; } }
+            else { if (h > maxPx) { w = Math.round(w * (maxPx / h)); h = maxPx; } }
+            canvas.width = Math.max(1, w);
+            canvas.height = Math.max(1, h);
+            const ctx = canvas.getContext('2d');
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const res = await window.skmUploadCanvasToCloud(canvas, folder, prefix, 0.72);
+            resolve(res);
+        };
+        img.onerror = () => resolve({ url: dataUrl, cloud: false, error: 'Image decode failed' });
+        img.src = dataUrl;
+    });
+};
+
 window.handleShopLogo = function(e) { 
     const file = e.target.files[0]; if(!file) return; 
+    if (typeof window.showToast === 'function') window.showToast('⏳ កំពុងបង្ហាប់ និងផ្ទុកឡូហ្គោចូល Cloud...');
     const reader = new FileReader(); 
     reader.onload = (ev) => { 
         const img = new Image(); 
-        img.onload = () => { 
-            const canvas = document.createElement('canvas'); const max = 200; let w = img.width, h = img.height; 
-            if(w>h) { if(w>max) { h*=max/w; w=max; } } else { if(h>max) { w*=max/h; h=max; } } 
+        img.onload = async () => { 
+            const canvas = document.createElement('canvas'); const max = 300; let w = img.width, h = img.height; 
+            if(w>h) { if(w>max) { h = Math.round(h * (max/w)); w = max; } } else { if(h>max) { w = Math.round(w * (max/h)); h = max; } } 
             canvas.width = w; canvas.height = h; 
             const ctx = canvas.getContext('2d'); 
-            ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); 
+            ctx.clearRect(0, 0, w, h);
             ctx.drawImage(img, 0, 0, w, h); 
-            globalThis.shopLogo = canvas.toDataURL('image/jpeg', 0.8); 
-            document.getElementById('shopLogoPreview').src = globalThis.shopLogo; 
-            document.getElementById('shopLogoPreview').style.display = 'block'; 
+            const prevLogo = window.shopLogo || '';
+            const res = await window.skmUploadCanvasToCloud(canvas, 'branding', 'logo', 0.8);
+            globalThis.shopLogo = res.url; 
+            const prevEl = document.getElementById('shopLogoPreview');
+            if (prevEl) { prevEl.src = res.url; prevEl.style.display = 'block'; }
+            if (res.cloud && prevLogo && prevLogo !== res.url && typeof window.skmDeleteOldCloudImage === 'function') {
+                window.skmDeleteOldCloudImage(prevLogo);
+            }
+            if (typeof window.showToast === 'function') {
+                window.showToast(
+                    res.cloud ? `☁️ ឡូហ្គោ Upload ចូល Cloud ជោគជ័យ! (${res.kb} KB • URL ខ្លី)` : `⚠️ រក្សាទុកជា Base64 (${res.kb} KB) — ${res.error || 'សូមបើក Bucket shop_assets លើ Supabase'}`,
+                    !res.cloud
+                );
+            }
         }; 
         img.src = ev.target.result; 
     }; 
     reader.readAsDataURL(file); 
+    e.target.value = '';
 };
 
 window.handleShopQR = function(e) { 
     const file = e.target.files[0]; if(!file) return; 
+    if (typeof window.showToast === 'function') window.showToast('⏳ កំពុងបង្ហាប់ និងផ្ទុករូប QR ចូល Cloud...');
     const reader = new FileReader(); 
     reader.onload = (ev) => { 
         const img = new Image(); 
-        img.onload = () => { 
-            const canvas = document.createElement('canvas'); const max = 300; let w = img.width, h = img.height; 
-            if(w>h) { if(w>max) { h*=max/w; w=max; } } else { if(h>max) { w*=max/h; h=max; } } 
+        img.onload = async () => { 
+            const canvas = document.createElement('canvas'); const max = 420; let w = img.width, h = img.height; 
+            if(w>h) { if(w>max) { h = Math.round(h * (max/w)); w = max; } } else { if(h>max) { w = Math.round(w * (max/h)); h = max; } } 
             canvas.width = w; canvas.height = h; 
             const ctx = canvas.getContext('2d'); 
             ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); 
             ctx.drawImage(img, 0, 0, w, h); 
-            globalThis.shopQR = canvas.toDataURL('image/jpeg', 0.8); 
-            document.getElementById('shopQRPreview').src = globalThis.shopQR; 
-            document.getElementById('shopQRPreview').style.display = 'block'; 
+            const prevQr = window.shopQR || '';
+            const res = await window.skmUploadCanvasToCloud(canvas, 'branding', 'qr', 0.82);
+            globalThis.shopQR = res.url; 
+            const prevEl = document.getElementById('shopQRPreview');
+            if (prevEl) { prevEl.src = res.url; prevEl.style.display = 'block'; }
+            if (res.cloud && prevQr && prevQr !== res.url && typeof window.skmDeleteOldCloudImage === 'function') {
+                window.skmDeleteOldCloudImage(prevQr);
+            }
+            if (typeof window.showToast === 'function') {
+                window.showToast(
+                    res.cloud ? `☁️ QR Code Upload ចូល Cloud ជោគជ័យ! (${res.kb} KB • URL ខ្លី)` : `⚠️ រក្សាទុកជា Base64 (${res.kb} KB) — ${res.error || 'សូមបើក Bucket shop_assets លើ Supabase'}`,
+                    !res.cloud
+                );
+            }
         }; 
         img.src = ev.target.result; 
     }; 
     reader.readAsDataURL(file); 
+    e.target.value = '';
+};
+
+window.migrateAllBase64ImagesToCloud = async function() {
+    if (!window.supabaseClient || !navigator.onLine) {
+        return typeof window.showToast === 'function' && window.showToast('⚠️ ត្រូវការអ៊ីនធឺណិតដើម្បីបម្លែងរូបទៅ Cloud!', true);
+    }
+    const isB64 = (s) => typeof s === 'string' && s.startsWith('data:image/') && !s.startsWith('data:image/svg+xml');
+    const br = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+    let converted = 0, failed = 0, savedBytes = 0;
+    let lastErr = '';
+
+    if (typeof window.showToast === 'function') window.showToast('⏳ កំពុងបម្លែងរូបភាព Base64 ទាំងអស់ទៅ Cloud URL ខ្លី...');
+
+    // 1. Shop Logo & Shop QR & Menu QR
+    let shopChanged = false;
+    if (isB64(window.shopLogo)) {
+        const beforeLen = window.shopLogo.length;
+        const r = await window.skmUploadDataUrlToCloud(window.shopLogo, 'branding', 'logo', 300);
+        if (r.cloud) {
+            window.shopLogo = r.url;
+            globalThis.shopLogo = r.url;
+            localStorage.setItem(window.getBranchKey('shop_logo'), r.url);
+            savedBytes += Math.max(0, beforeLen - r.url.length);
+            converted++; shopChanged = true;
+        } else { failed++; lastErr = r.error || lastErr; }
+    }
+    if (isB64(window.shopQR)) {
+        const beforeLen = window.shopQR.length;
+        const r = await window.skmUploadDataUrlToCloud(window.shopQR, 'branding', 'qr', 420);
+        if (r.cloud) {
+            window.shopQR = r.url;
+            globalThis.shopQR = r.url;
+            localStorage.setItem(window.getBranchKey('shop_qr'), r.url);
+            savedBytes += Math.max(0, beforeLen - r.url.length);
+            converted++; shopChanged = true;
+        } else { failed++; lastErr = r.error || lastErr; }
+    }
+    if (window.sysSettings && isB64(window.sysSettings.menuQR)) {
+        const beforeLen = window.sysSettings.menuQR.length;
+        const r = await window.skmUploadDataUrlToCloud(window.sysSettings.menuQR, 'branding', 'menuqr', 420);
+        if (r.cloud) {
+            window.sysSettings.menuQR = r.url;
+            savedBytes += Math.max(0, beforeLen - r.url.length);
+            converted++; shopChanged = true;
+        } else { failed++; lastErr = r.error || lastErr; }
+    }
+
+    // 2. All Inventory Product Images
+    const invArr = Array.isArray(window.inventory) ? window.inventory : [];
+    const updatedProds = [];
+    for (const p of invArr) {
+        if (!p || !isB64(p.image)) continue;
+        const beforeLen = p.image.length;
+        const r = await window.skmUploadDataUrlToCloud(p.image, 'products', 'p', 360);
+        if (r.cloud) {
+            p.image = r.url;
+            savedBytes += Math.max(0, beforeLen - r.url.length);
+            updatedProds.push(p);
+            converted++;
+        } else {
+            failed++;
+            lastErr = r.error || lastErr;
+            if (failed >= 3 && converted === 0) break; // Stop early if bucket/policy isn't enabled
+        }
+    }
+
+    if (updatedProds.length > 0) {
+        localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(invArr));
+        const nowIso = new Date().toISOString();
+        for (const p of updatedProds) {
+            try {
+                await window.supabaseClient.from('pos_products')
+                    .update({ image: p.image, updated_at: nowIso })
+                    .eq('id', String(p.id)).eq('branch_id', br);
+            } catch (_) {}
+        }
+    }
+    if (shopChanged || updatedProds.length > 0) {
+        if (typeof window.applySidebarLogoSettings === 'function') window.applySidebarLogoSettings();
+        if (typeof window.saveData === 'function') await window.saveData(window.userAccounts);
+        if (typeof window.renderInventory === 'function') window.renderInventory();
+        if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
+    }
+
+    const savedKb = Math.round(savedBytes / 1024);
+    if (converted === 0 && failed === 0) {
+        if (typeof window.ksMsg === 'function') window.ksMsg('✅ រូបភាពទាំងអស់របស់សាខានេះជា Cloud URL ខ្លីរួចហើយ (គ្មានរូប Base64 សល់ក្នុង Database ទេ)!', 'ស្អាតរួចរាល់');
+    } else if (converted > 0) {
+        if (typeof window.ksMsg === 'function') window.ksMsg(`☁️ បម្លែងរូបភាព <b>${converted} សន្លឹក</b> ទៅ Cloud URL ជោគជ័យ! (សន្សំទំហំ Database បាន ~${savedKb.toLocaleString()} KB)${failed > 0 ? `<br><small style="color:var(--warning);">បរាជ័យ ${failed} សន្លឹក</small>` : ''}`, 'ជោគជ័យ');
+    } else {
+        if (typeof window.ksMsg === 'function') window.ksMsg(`❌ មិនអាច Upload ទៅ Bucket <b>shop_assets</b> បានទេ!<br><small>${lastErr || 'សូមពិនិត្យ SQL Policy របស់ shop_assets លើ Supabase'}</small>`, 'បរាជ័យ');
+    }
 };
 
 window.saveShopName = async function() { 
@@ -2559,6 +4146,16 @@ window.saveShopName = async function() {
         window.shopName = newName;
         if(globalThis.shopLogo !== undefined) window.shopLogo = globalThis.shopLogo;
         if(globalThis.shopQR !== undefined) window.shopQR = globalThis.shopQR;
+        if (typeof window.skmUploadDataUrlToCloud === 'function' && window.supabaseClient && navigator.onLine) {
+            if (typeof window.shopLogo === 'string' && window.shopLogo.startsWith('data:image/') && !window.shopLogo.startsWith('data:image/svg+xml')) {
+                const upLogo = await window.skmUploadDataUrlToCloud(window.shopLogo, 'branding', 'logo', 300);
+                if (upLogo.cloud) { window.shopLogo = upLogo.url; globalThis.shopLogo = upLogo.url; }
+            }
+            if (typeof window.shopQR === 'string' && window.shopQR.startsWith('data:image/') && !window.shopQR.startsWith('data:image/svg+xml')) {
+                const upQr = await window.skmUploadDataUrlToCloud(window.shopQR, 'branding', 'qr', 420);
+                if (upQr.cloud) { window.shopQR = upQr.url; globalThis.shopQR = upQr.url; }
+            }
+        }
         window.shopPhone = newPhone;
         window.shopAddress = newAddress;
         window.shopTelegram = newTelegram;
@@ -2615,7 +4212,40 @@ window.renderAll = function() {
 window.resetDashboardDate = function() { 
     document.getElementById('dashDateFrom').value = ''; 
     document.getElementById('dashDateTo').value = ''; 
+    if (typeof window._highlightDashPresetBtn === 'function') window._highlightDashPresetBtn('all');
     if(typeof window.renderDashboard==='function') window.renderDashboard(); 
+};
+
+window._highlightDashPresetBtn = function(preset) {
+    document.querySelectorAll('[data-dash-preset]').forEach(b => {
+        const on = b.getAttribute('data-dash-preset') === preset;
+        b.style.background = on ? 'var(--primary)' : '';
+        b.style.color = on ? '#ffffff' : '';
+        b.style.borderColor = on ? 'var(--primary)' : '';
+    });
+};
+
+window.setDashboardDatePreset = function(preset) {
+    const fEl = document.getElementById('dashDateFrom');
+    const tEl = document.getElementById('dashDateTo');
+    if (!fEl || !tEl) return;
+    if (preset === 'all') {
+        fEl.value = '';
+        tEl.value = '';
+    } else {
+        const now = new Date();
+        const y = now.getFullYear(), m = now.getMonth(), d = now.getDate();
+        const iso = dt => window.SKM.dailySummary.toIsoDate(dt);
+        tEl.value = iso(now);
+        if (preset === 'today') fEl.value = iso(now);
+        else if (preset === 'month') fEl.value = iso(new Date(y, m, 1));
+        else if (preset === '3m') fEl.value = iso(new Date(y, m - 3, d));
+        else if (preset === '6m') fEl.value = iso(new Date(y, m - 6, d));
+        else if (preset === '1y') fEl.value = iso(new Date(y - 1, m, d));
+        else if (preset === '3y') fEl.value = iso(new Date(y - 3, m, d));
+    }
+    window._highlightDashPresetBtn(preset);
+    if (typeof window.renderDashboard === 'function') window.renderDashboard();
 };
 
 // ==========================================
@@ -2659,56 +4289,41 @@ window.renderDashboard = function() {
         
         const dateFrom = document.getElementById('dashDateFrom');
         const dateTo = document.getElementById('dashDateTo'); 
-        const fromTime = (dateFrom && dateFrom.value) ? new Date(dateFrom.value).getTime() : 0; 
-        const toTime = (dateTo && dateTo.value) ? new Date(dateTo.value).getTime() : Infinity;
-        let totalSalesRevenue = 0, totalUnpaid = 0, totalExpenses = 0, totalCOGS = 0, salesMap = {};
-        
-        (window.invoices || []).forEach(inv => { 
-            if (!inv) return;
-            let invTime = inv.timestamp || parseInt(String(inv.id).split('_')[1]) || new Date(inv.date || 0).getTime() || 0; 
-            if (invTime >= fromTime && invTime <= toTime) { 
-                const st = String(inv.status || 'unpaid').toLowerCase();
-                const totAmt = parseFloat(inv.totalAmount || inv.total || 0);
-                if(st === 'paid') {
-                    totalSalesRevenue += totAmt; 
-                } else { 
-                    let invPaid = parseFloat(inv.paidUsd || inv.paidAmount || 0); 
-                    let remaining = totAmt - invPaid; 
-                    if(remaining > 0) totalUnpaid += remaining; 
-                    totalSalesRevenue += invPaid; 
-                }
-                if(inv.items && Array.isArray(inv.items)) {
-                    inv.items.forEach(item => { 
-                        if(!item) return;
-                        let pId = item.id ? String(item.id) : (item.name || 'unknown');
-                        if(!salesMap[pId]) salesMap[pId] = { name: item.name || item.title || 'ទំនិញ', qty: 0, revenue: 0 }; 
-                        let qty = parseInt(item.cartQty !== undefined ? item.cartQty : item.qty) || 0;
-                        let price = parseFloat(item.price) || 0;
-                        
-                        const parentLookupId = item.skmVariantMeta?.parentId || item.skmBundleMeta?.parentId || item.id;
-                        let realProd = (window.inventory || []).find(p => p && (String(p.id) === String(parentLookupId) || String(p.id) === String(item.id) || p.name === item.name));
-                        let baseUnitCost = realProd ? (parseFloat(realProd.cost) || 0) : 0;
-                        let fallbackCost = item.skmBundleMeta ? (baseUnitCost * Math.max(1, parseInt(item.skmBundleMeta.deductQty) || 14)) : baseUnitCost;
-                        let cost = parseFloat(item.cost) || fallbackCost;
+        const parseBoundMs = (val, isEnd) => {
+            if (!val) return isEnd ? Infinity : 0;
+            const s = String(val).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+                return new Date(s + (isEnd ? 'T23:59:59.999' : 'T00:00:00.000')).getTime();
+            }
+            return new Date(s).getTime();
+        };
+        const fromTime = parseBoundMs(dateFrom && dateFrom.value, false);
+        const toTime = parseBoundMs(dateTo && dateTo.value, true);
+        const merged = (window.SKM && window.SKM.dailySummary)
+            ? window.SKM.dailySummary.getMergedRangeStats(fromTime, toTime)
+            : { totalSalesRevenue: 0, totalUnpaid: 0, totalExpenses: 0, totalCOGS: 0, salesMap: {}, summaryDaysUsed: 0, totalSummaryDays: 0 };
+        const totalSalesRevenue = merged.totalSalesRevenue;
+        const totalUnpaid = merged.totalUnpaid;
+        const totalExpenses = merged.totalExpenses;
+        const totalCOGS = merged.totalCOGS;
+        const salesMap = merged.salesMap || {};
 
-                        salesMap[pId].qty += qty;
-                        salesMap[pId].revenue += (price * qty);
-                        totalCOGS += (cost * qty);
-                    }); 
-                }
-            } 
-        });
-
-        (window.expenses || []).forEach(exp => {
-            if (!exp) return;
-            let expTime = exp.timestamp || new Date(exp.date || 0).getTime() || 0;
-            if(expTime >= fromTime && expTime <= toTime) totalExpenses += (parseFloat(exp.amount) || 0);
-        });
+        const rollupBadge = document.getElementById('dashRollupStatusBadge');
+        if (rollupBadge) {
+            if (merged.totalSummaryDays > 0) {
+                rollupBadge.style.display = 'inline-flex';
+                rollupBadge.textContent = merged.summaryDaysUsed > 0
+                    ? `📚 រួមបញ្ចូលប្រវត្តិសង្ខេប ${merged.summaryDaysUsed} ថ្ងៃ (សរុប ${merged.totalSummaryDays} ថ្ងៃ)`
+                    : `📚 ប្រវត្តិសង្ខេប Cloud៖ ${merged.totalSummaryDays} ថ្ងៃ`;
+            } else {
+                rollupBadge.style.display = 'none';
+            }
+        }
 
         let netProfit = totalSalesRevenue - totalCOGS - totalExpenses;
         
-        if(document.getElementById('dashTotalItems')) document.getElementById('dashTotalItems').innerText = tItems; 
-        if(document.getElementById('dashTotalQty')) document.getElementById('dashTotalQty').innerText = tQty; 
+        if(document.getElementById('dashTotalItems')) document.getElementById('dashTotalItems').innerText = tItems.toLocaleString(); 
+        if(document.getElementById('dashTotalQty')) document.getElementById('dashTotalQty').innerText = tQty.toLocaleString(); 
         if(document.getElementById('dashEstRevenue')) document.getElementById('dashEstRevenue').innerText = typeof window.fMoney==='function'?window.fMoney(estRev):`$${estRev}`; 
         if(document.getElementById('dashTotalRevenue')) document.getElementById('dashTotalRevenue').innerText = typeof window.fMoney==='function'?window.fMoney(totalSalesRevenue):`$${totalSalesRevenue}`; 
         if(document.getElementById('dashTotalExpenses')) document.getElementById('dashTotalExpenses').innerText = typeof window.fMoney==='function'?window.fMoney(totalExpenses):`$${totalExpenses}`;
@@ -2717,6 +4332,25 @@ window.renderDashboard = function() {
         if(netProfitEl) {
             netProfitEl.innerText = typeof window.fMoney==='function'?window.fMoney(netProfit):`$${netProfit}`;
             netProfitEl.style.color = netProfit >= 0 ? 'var(--success)' : 'var(--danger)';
+            const card = netProfitEl.closest('.stat-card');
+            if (card) {
+                let fixHint = document.getElementById('dashNetProfitFixHint');
+                const canFix = (window.currentRole === 'admin' || window.currentRole === 'manager');
+                if (canFix && netProfit < 0 && totalCOGS > totalSalesRevenue) {
+                    if (!fixHint) {
+                        fixHint = document.createElement('button');
+                        fixHint.id = 'dashNetProfitFixHint';
+                        fixHint.type = 'button';
+                        fixHint.style.cssText = 'margin-top:6px; padding:4px 9px; font-size:11px; font-weight:800; border-radius:999px; border:1px solid rgba(239,68,68,0.45); background:rgba(239,68,68,0.14); color:#f87171; cursor:pointer; display:inline-flex; align-items:center; gap:4px;';
+                        fixHint.onclick = () => window.openRecalculateCogsModal && window.openRecalculateCogsModal();
+                        card.appendChild(fixHint);
+                    }
+                    fixHint.style.display = 'inline-flex';
+                    fixHint.textContent = '🔧 កែថ្លៃដើមវិក្កយបត្រចាស់ (COGS: ' + (typeof window.fMoney==='function' ? window.fMoney(totalCOGS) : '$' + totalCOGS.toFixed(2)) + ')';
+                } else if (fixHint) {
+                    fixHint.style.display = 'none';
+                }
+            }
         }
         
         const lang = localStorage.getItem('app_lang') || 'km';
@@ -2731,9 +4365,9 @@ window.renderDashboard = function() {
                 expTbody.innerHTML = expItems.map(p => {
                     let catStr = p.category ? p.category : '-';
                     let nameStr = p.name ? String(p.name).replace(/'/g, "\\'") : '';
-                    let expDateFormatted = new Date(p.expiry).toLocaleDateString(lang === 'km' ? 'km-KH' : (lang === 'zh' ? 'zh-CN' : 'en-US'));
+                    let expDateFormatted = window.formatDateDMY(p.expiry);
                     let statusBadge = p.diffDays < 0 
-                        ? `<span class="badge" style="background:rgba(225,29,72,0.15); color:var(--danger); border:1px solid var(--danger);">${d.statusExpired || '❌ ផុតកំណត់ហើយ'} (${Math.abs(p.diffDays)}${d.daysUnit || ' ថ្ងៃ'})</span>`
+                        ? `<span class="badge" style="background:rgba(225,29,72,0.15); color:var(--danger); border:1px solid var(--danger);">${d.statusExpired || '❌ ផុតកំណត់ហើយ'} (${Math.abs(p.diffDays)}${d.daysAgoUnit || ' ថ្ងៃមុន'})</span>`
                         : `<span class="badge" style="background:rgba(245,158,11,0.15); color:var(--warning); border:1px solid var(--warning);">${d.statusNearExpiry || '⚠️ សល់ '}${p.diffDays}${d.daysUnit || ' ថ្ងៃទៀត'}</span>`;
                     return `<tr>
                         <td style="font-weight:bold;">${p.name}</td>
@@ -2938,6 +4572,54 @@ window.importData = function(e) {
                 window.inventory.splice(0, window.inventory.length, ...data);
             }
             
+            if (window.supabaseClient && navigator.onLine) {
+                try {
+                    const bId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+                    const nowIso = new Date().toISOString();
+                    if (Array.isArray(window.inventory) && window.inventory.length > 0) {
+                        const prodRows = window.inventory.filter(Boolean).map(p => ({
+                            id: String(p.id), branch_id: bId, name: p.name || '', category: p.category || '',
+                            cost: parseFloat(p.cost) || 0, price: parseFloat(p.price) || 0, riel: parseFloat(p.riel) || 0,
+                            qty: parseInt(p.qty) || 0, unit: p.unit || '', condition: p.condition || '',
+                            expiry: p.expiry || '', image: p.image || '', description: p.description || p.desc || '',
+                            custom_id: p.customId || p.id, updated_at: nowIso
+                        }));
+                        for (let k = 0; k < prodRows.length; k += 100) {
+                            await window.supabaseClient.from('pos_products').upsert(prodRows.slice(k, k + 100), { onConflict: 'id' });
+                        }
+                    }
+                    if (Array.isArray(window.invoices) && window.invoices.length > 0) {
+                        const ordRows = window.invoices.filter(Boolean).map(o => ({
+                            id: String(o.id || o.invoiceNo), branch_id: bId, customer_name: o.customerName || o.customer || 'អតិថិជនទូទៅ',
+                            customer_phone: o.customerPhone || o.phone || '', total_amount: parseFloat(o.totalAmount || o.total || 0),
+                            paid_amount: parseFloat(o.paidUsd || o.paidAmount || 0), status: o.status || 'unpaid',
+                            seller: o.seller || '', order_data: o.items || [], note: o.note || '', timestamp: o.timestamp || Date.now()
+                        }));
+                        for (let k = 0; k < ordRows.length; k += 100) {
+                            await window.supabaseClient.from('pos_orders').upsert(ordRows.slice(k, k + 100), { onConflict: 'id' });
+                        }
+                    }
+                    if (Array.isArray(window.customers) && window.customers.length > 0) {
+                        const custRows = window.customers.filter(Boolean).map(c => ({
+                            id: String(c.id), branch_id: bId, name: c.name || '', phone: c.phone || ''
+                        }));
+                        for (let k = 0; k < custRows.length; k += 100) {
+                            await window.supabaseClient.from('pos_customers').upsert(custRows.slice(k, k + 100), { onConflict: 'id' });
+                        }
+                    }
+                    if (Array.isArray(window.expenses) && window.expenses.length > 0) {
+                        const expRows = window.expenses.filter(Boolean).map(ex => ({
+                            id: String(ex.id), branch_id: bId, category: ex.category || 'ចំណាយផ្សេងៗ',
+                            amount: parseFloat(ex.amount) || 0, note: ex.note || '', timestamp: ex.timestamp || Date.now(), date: ex.date || ''
+                        }));
+                        for (let k = 0; k < expRows.length; k += 100) {
+                            await window.supabaseClient.from('pos_expenses').upsert(expRows.slice(k, k + 100), { onConflict: 'id' });
+                        }
+                    }
+                } catch(syncErr) {
+                    console.warn("Restore Cloud table sync warning:", syncErr);
+                }
+            }
             if(typeof window.saveData==='function') await window.saveData(window.userAccounts); 
             localStorage.setItem(window.getBranchKey('auth_users_pro'), JSON.stringify(window.userAccounts)); 
             
@@ -2972,41 +4654,52 @@ window.toggleLowStockSection = function() {
     }
 };
 
-window.runSmartDatabaseMaintenance = function() {
+window.runSmartDatabaseMaintenance = async function() {
     try {
+        // 1. Auto-purge legacy bloated skm_auto_backup_* keys from 5MB localStorage
+        const legacyKeys = [];
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('skm_auto_backup_')) legacyKeys.push(k);
+        }
+        legacyKeys.forEach(k => localStorage.removeItem(k));
+
+        // 2. Store daily auto-backup safely in IndexedDB (keeps last 7 days, 0 localStorage bloat!)
+        const br = window.SKM.getBranchId();
         const today = new Date().toISOString().split('T')[0];
-        const lastBackup = localStorage.getItem('skm_last_auto_backup_date');
-        
-        if (lastBackup !== today) {
+        const lastKey = `skm_${br}_last_idb_backup_date`;
+        if (localStorage.getItem(lastKey) !== today && window.SKM && window.SKM.idb) {
             const backupData = {
+                branchId: br,
                 inventory: window.inventory || [],
                 invoices: window.invoices || [],
                 customers: window.customers || [],
                 expenses: window.expenses || [],
-                historyLog: window.historyLog || [],
+                historyLog: (window.historyLog || []).slice(0, 300),
                 date: today
             };
-            localStorage.setItem(`skm_auto_backup_${today}`, JSON.stringify(backupData));
-            localStorage.setItem('skm_last_auto_backup_date', today);
-            
-            for (let i = 0; i < localStorage.length; i++) {
-                const key = localStorage.key(i);
-                if (key && key.startsWith('skm_auto_backup_')) {
-                    const bDateStr = key.replace('skm_auto_backup_', '');
-                    const bDate = new Date(bDateStr);
-                    const now = new Date();
-                    const diffDays = Math.ceil((now - bDate) / (1000 * 60 * 60 * 24));
-                    if (diffDays > 7) localStorage.removeItem(key);
+            await window.SKM.idb.set(`backup_${br}_${today}`, backupData);
+            localStorage.setItem(lastKey, today);
+
+            const allKeys = await window.SKM.idb.keys();
+            const now = Date.now();
+            for (const k of allKeys) {
+                if (typeof k === 'string' && k.startsWith(`backup_${br}_`)) {
+                    const dStr = k.slice(`backup_${br}_`.length);
+                    const ts = Date.parse(dStr);
+                    if (ts && ((now - ts) / 86400000) > 7) {
+                        await window.SKM.idb.del(k);
+                    }
                 }
             }
-            console.log("✅ Daily Auto-Backup Completed.");
+            console.log("✅ Daily IndexedDB Auto-Backup Completed (0 localStorage used).");
         }
 
         if (window.invoices && window.invoices.length > 3000) {
             if (window.currentRole === 'admin') {
                 setTimeout(() => {
                     const lang = localStorage.getItem('app_lang') || 'km';
-                    const msg = lang === 'en' ? "⚠️ Database is getting large (>3000 invoices). Please go to Settings > Backup & Restore to Archive old data and speed up the system." : "⚠️ ទិន្នន័យវិក្កយបត្រកើនឡើងដល់ជាង ៣០០០ កំណត់ត្រាហើយ! សូមចូលទៅកាន់ផ្ទាំង Settings > Backup & Restore ដើម្បី Archive (សម្អាត) ទិន្នន័យចាស់ៗចេញ ដើម្បីឱ្យប្រព័ន្ធដើរលឿន។";
+                    const msg = lang === 'en' ? "⚠️ Database is getting large (>3000 invoices). Please go to About > Backup & Restore to Archive old data and speed up the system." : "⚠️ ទិន្នន័យវិក្កយបត្រកើនឡើងដល់ជាង ៣០០០ កំណត់ត្រាហើយ! សូមចូលទៅកាន់ផ្ទាំង អំពីប្រព័ន្ធ > Backup ដើម្បីរក្សាទុកទិន្នន័យចាស់ៗ។";
                     if(typeof window.ksMsg === 'function') window.ksMsg(msg, "ប្រព័ន្ធជូនដំណឹង (Database Alert)");
                 }, 5000);
             }
@@ -3020,7 +4713,8 @@ window.runSmartDatabaseMaintenance = function() {
 // 18. APP ENTRY POINT (Window.onload)
 // ==========================================
 window.onload = async () => {
-    if(typeof window.loadThemeSettings==='function') window.loadThemeSettings(); 
+    if(typeof window.loadThemeSettings==='function') window.loadThemeSettings();
+    if(typeof window.applyPosLuxuryTheme==='function') window.applyPosLuxuryTheme();
     
     window.inventory = JSON.parse(localStorage.getItem(window.getBranchKey('inv_pro'))) || [];
     window.invoices = JSON.parse(localStorage.getItem(window.getBranchKey('invoices_pro'))) || [];
@@ -3041,14 +4735,9 @@ window.onload = async () => {
         if (!isLicenseValid) return; 
     }
 
-    if(typeof window.manualCloudSync === 'function') {
-        setTimeout(async () => {
-            await window.manualCloudSync(true);
-        }, 3000);
-    }
-
-    if(typeof window.loadDataFromSupabase==='function') {
-        await window.loadDataFromSupabase(window.userAccounts);
+    // ⚡ Low-Egress Startup: Sync តែ ១ ដងគត់ពេលបើក App (មិនទាញជាន់គ្នា ២ ដងទេ)
+    if (typeof window.manualCloudSync === 'function') {
+        await window.manualCloudSync(true);
     }
 
     setInterval(() => {
@@ -3097,15 +4786,79 @@ window.onload = async () => {
     if (header) { header.classList.remove('hidden-header'); } 
     window.lastInvoiceCount = window.invoices ? window.invoices.length : 0; 
     
+    // ⚡ Auto-Sync រៀងរាល់ ៦០ វិនាទី (ឆែកតែ updated_at ~50 bytes និងផ្អាកពេលបិទ Tab)
     setInterval(() => {
-        if(typeof window.manualCloudSync === 'function') window.manualCloudSync(true);
-    }, 30000); 
+        if (typeof window.manualCloudSync === 'function' && !document.hidden) {
+            window.manualCloudSync(true);
+        }
+    }, 60000);
+
+    window.skmRefreshSettingsFromLocal = function() {
+        try {
+            const bId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+            const rawSys = localStorage.getItem(`ks2_${bId}_sys_settings`);
+            if (rawSys) {
+                const parsed = JSON.parse(rawSys);
+                if (parsed && typeof parsed === 'object') window.sysSettings = parsed;
+            }
+            const sName = localStorage.getItem(`ks2_${bId}_shop_name`);
+            const sLogo = localStorage.getItem(`ks2_${bId}_shop_logo`);
+            const sQR = localStorage.getItem(`ks2_${bId}_shop_qr`);
+            const sPhone = localStorage.getItem(`ks2_${bId}_shop_phone`);
+            const sAddr = localStorage.getItem(`ks2_${bId}_shop_address`);
+            if (sName !== null) window.shopName = sName;
+            if (sLogo !== null) window.shopLogo = sLogo;
+            if (sQR !== null) window.shopQR = sQR;
+            if (sPhone !== null) window.shopPhone = sPhone;
+            if (sAddr !== null) window.shopAddress = sAddr;
+
+            const dispNameEl = document.getElementById('displayShopName');
+            if (dispNameEl && window.shopName) {
+                dispNameEl.innerHTML = `${window.shopName} <i id="editShopIcon" style="font-size:var(--fs-12); color:var(--text-muted); font-style: normal;">✏️</i>`;
+            }
+            if (typeof window.applySidebarLogoSettings === 'function') window.applySidebarLogoSettings();
+            if (typeof window.loadTableSettingsForPOS === 'function') window.loadTableSettingsForPOS();
+            if (typeof window.loadSettingsToUI === 'function') window.loadSettingsToUI();
+            if (typeof window.updateReceiptDropdownOptions === 'function') window.updateReceiptDropdownOptions();
+            if (typeof window.applyPermissions === 'function') window.applyPermissions();
+            if (window.SKM && typeof window.SKM.loadActiveProPlugins === 'function') window.SKM.loadActiveProPlugins();
+            if (typeof window.syncAdvancedPosButtons === 'function') window.syncAdvancedPosButtons();
+        } catch (err) {
+            console.warn('skmRefreshSettingsFromLocal warning:', err);
+        }
+    };
+
+    window.addEventListener('storage', (ev) => {
+        const bId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+        if (ev && ev.key && ev.key.startsWith(`ks2_${bId}_`)) {
+            if (ev.key.endsWith('_sys_settings') || ev.key.endsWith('_shop_name') || ev.key.endsWith('_shop_logo') || ev.key.endsWith('_shop_qr') || ev.key.endsWith('_shop_phone') || ev.key.endsWith('_shop_address')) {
+                window.skmRefreshSettingsFromLocal();
+            }
+        }
+    });
+
+    let lastVisibilityCheck = Date.now();
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            window.skmRefreshSettingsFromLocal();
+            if ((Date.now() - lastVisibilityCheck) > 15000) {
+                lastVisibilityCheck = Date.now();
+                if (typeof window.manualCloudSync === 'function') window.manualCloudSync(true);
+            }
+        }
+    }); 
 
     setTimeout(() => {
         if(typeof window.runSmartDatabaseMaintenance === 'function') {
             window.runSmartDatabaseMaintenance();
         }
     }, 5000);
+
+    setTimeout(() => {
+        if(typeof window.sendExpiryTelegramAlert === 'function') {
+            window.sendExpiryTelegramAlert(true);
+        }
+    }, 8500);
 };
 
 // ==========================================
@@ -3122,36 +4875,27 @@ window.printZReport = function() {
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
 
-    const fromTime = (dateFrom && dateFrom.value) ? new Date(dateFrom.value).getTime() : startOfDay; 
-    const toTime = (dateTo && dateTo.value) ? new Date(dateTo.value).getTime() : endOfDay;
+    const parseZBound = (val, fallback, isEnd) => {
+        if (!val) return fallback;
+        const s = String(val).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+            return new Date(s + (isEnd ? 'T23:59:59.999' : 'T00:00:00.000')).getTime();
+        }
+        return new Date(s).getTime();
+    };
+    const fromTime = parseZBound(dateFrom && dateFrom.value, startOfDay, false);
+    const toTime = parseZBound(dateTo && dateTo.value, endOfDay, true);
     
-    let reportDateStr = (dateFrom && dateFrom.value) ? `${new Date(fromTime).toLocaleDateString('km-KH')} - ${new Date(toTime).toLocaleDateString('km-KH')}` : window.fDate().split(' ')[0];
+    let reportDateStr = (dateFrom && dateFrom.value) ? `${window.formatDateDMY(new Date(fromTime))} - ${window.formatDateDMY(new Date(toTime))}` : window.formatDateDMY(new Date());
 
-    (window.invoices || []).forEach(inv => { 
-        if (!inv) return;
-        let invTime = inv.timestamp || parseInt(String(inv.id).split('_')[1]) || new Date(inv.date || 0).getTime() || 0; 
-        if (invTime >= fromTime && invTime <= toTime) { 
-            invoiceCount++;
-            const st = String(inv.status || 'unpaid').toLowerCase();
-            const totAmt = parseFloat(inv.totalAmount || inv.total || 0);
-            
-            if(st === 'paid') {
-                totalSalesRevenue += totAmt; 
-            } else { 
-                let invPaid = parseFloat(inv.paidUsd || inv.paidAmount || 0); 
-                let remaining = totAmt - invPaid; 
-                if(remaining > 0) totalUnpaid += remaining; 
-                totalSalesRevenue += invPaid; 
-            }
-            totalDiscount += parseFloat(inv.discount || 0);
-        } 
-    });
-
-    (window.expenses || []).forEach(exp => {
-        if (!exp) return;
-        let expTime = exp.timestamp || new Date(exp.date || 0).getTime() || 0;
-        if(expTime >= fromTime && expTime <= toTime) totalExpenses += (parseFloat(exp.amount) || 0);
-    });
+    if (window.SKM && window.SKM.dailySummary) {
+        const zMerged = window.SKM.dailySummary.getMergedRangeStats(fromTime, toTime);
+        totalSalesRevenue = zMerged.totalSalesRevenue;
+        totalUnpaid = zMerged.totalUnpaid;
+        totalExpenses = zMerged.totalExpenses;
+        totalDiscount = zMerged.totalDiscount;
+        invoiceCount = zMerged.invoiceCount;
+    }
 
     let netProfit = totalSalesRevenue - totalExpenses;
 
@@ -3198,25 +4942,30 @@ window.printZReport = function() {
     const styleFix = document.createElement('style');
     styleFix.innerHTML = `
         #inventoryExcelAction {
-            display: flex !important;
+            display: inline-flex !important;
             flex-direction: row !important;
             flex-wrap: wrap !important;
-            gap: 10px !important;
-            width: 100% !important;
-            padding: 5px 0 !important;
+            gap: 8px !important;
+            width: auto !important;
+            padding: 0 !important;
         }
         #inventoryExcelAction button {
-            flex: 1 !important;
-            display: flex !important;
+            flex: 0 0 auto !important;
+            display: inline-flex !important;
             align-items: center !important;
             justify-content: center !important;
-            gap: 8px !important;
-            padding: 12px 10px !important;
+            gap: 6px !important;
+            padding: 8px 14px !important;
             white-space: nowrap !important;
             position: relative !important;
             overflow: hidden !important;
-            min-width: 140px !important;
+            min-width: auto !important;
             border-radius: 8px !important;
+        }
+        @media (max-width: 640px) {
+            #inventoryExcelAction { width: 100% !important; }
+            #inventoryExcelAction button { flex: 1 !important; }
+            #inventoryActionButtonsGroup #btnAddNewProduct { width: 100% !important; justify-content: center !important; }
         }
         #inventoryExcelAction button img,
         #inventoryExcelAction button i,
@@ -3265,10 +5014,17 @@ window.printZReport = function() {
 })();
 
 // ==========================================
-// 🌟 មុខងារកាត់ស្តុកផ្ទាល់ពី Cloud (ការពារស្តុកជាន់គ្នា ១០០%)
+// 🌟 មុខងារកាត់ស្តុកផ្ទាល់ពី Cloud (ការពារស្តុកជាន់គ្នា ១០០% - Single Atomic Path)
 // ==========================================
-window.realtimeCloudDeduct = async function(soldItems) {
-    if (!window.supabaseClient || !navigator.onLine) return;
+window.realtimeCloudDeduct = async function(soldItems, invoiceId = null) {
+    if (!window.supabaseClient || !navigator.onLine || !Array.isArray(soldItems)) return;
+    window.__skmDeductedInvoices = window.__skmDeductedInvoices || new Set();
+    if (invoiceId && window.__skmDeductedInvoices.has(invoiceId)) {
+        console.log("🛡️ ទប់ស្កាត់ការកាត់ស្តុកជាន់គ្នាសម្រាប់វិក្កយបត្រ:", invoiceId);
+        return;
+    }
+    if (invoiceId) window.__skmDeductedInvoices.add(invoiceId);
+
     const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
     
     try {
@@ -3276,30 +5032,35 @@ window.realtimeCloudDeduct = async function(soldItems) {
             let targetId = (item.skmVariantMeta && item.skmVariantMeta.parentId) || (item.skmBundleMeta && item.skmBundleMeta.parentId) || item.id;
             let mult = (item.skmBundleMeta && parseInt(item.skmBundleMeta.deductQty)) || (item.skmVariantMeta && parseInt(item.skmVariantMeta.deductQty)) || 1;
             let soldQty = parseInt(item.cartQty || item.qty || 1) * Math.max(1, mult);
-            
-            let { data: cloudData } = await window.supabaseClient
-                .from('pos_products')
-                .select('qty')
-                .eq('id', targetId)
-                .eq('branch_id', branchId)
-                .single();
-                
-            if (cloudData) {
-                let currentCloudQty = parseInt(cloudData.qty) || 0;
-                let newQty = Math.max(0, currentCloudQty - soldQty);
-                
-                await window.supabaseClient
+            const { error: rpcError } = await window.supabaseClient.rpc('deduct_stock_safely', {
+                p_product_id: targetId,
+                p_branch_id: branchId,
+                deduct_qty: soldQty
+            });
+
+            if (rpcError) {
+                let { data: cloudData } = await window.supabaseClient
                     .from('pos_products')
-                    .update({ qty: newQty })
+                    .select('qty')
                     .eq('id', targetId)
-                    .eq('branch_id', branchId);
+                    .eq('branch_id', branchId)
+                    .maybeSingle();
                     
-                let localItem = (window.inventory || []).find(i => String(i.id) === String(targetId));
-                if (localItem) localItem.qty = newQty;
+                if (cloudData) {
+                    let currentCloudQty = parseInt(cloudData.qty) || 0;
+                    let newQty = Math.max(0, currentCloudQty - soldQty);
+                    await window.supabaseClient
+                        .from('pos_products')
+                        .update({ qty: newQty })
+                        .eq('id', targetId)
+                        .eq('branch_id', branchId);
+                    let localItem = (window.inventory || []).find(i => String(i.id) === String(targetId));
+                    if (localItem) localItem.qty = newQty;
+                }
             }
         }
         
-        localStorage.setItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
+        window.SKM.safeSetItem(window.getBranchKey('inv_pro'), JSON.stringify(window.inventory));
         if (typeof window.renderInventory === 'function') window.renderInventory();
         if (typeof window.renderPOSProducts === 'function') window.renderPOSProducts();
         
@@ -3341,3 +5102,1559 @@ window.addEventListener('DOMContentLoaded', () => {
 window.addEventListener('visibilitychange', function() {
     if (!document.hidden) setTimeout(window.updateReceiptDropdownOptions, 500);
 });
+
+
+// ==========================================
+// 21. MOBILE-FIRST BULLETPROOF INVOICE PNG EXPORT ENGINE (v12.19)
+// Fixes: CORS Tainted Canvas (Supabase/QR URLs), Mobile Scroll Clipping,
+// Mobile Canvas OOM, Android/iOS/WebView Download Block & Native Share API
+// ==========================================
+window._skmEnsureHtml2Canvas = function() {
+    if (typeof window.html2canvas === 'function') return Promise.resolve(window.html2canvas);
+    const urls = [
+        'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+        'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js'
+    ];
+    return new Promise((resolve, reject) => {
+        let idx = 0;
+        const tryNext = () => {
+            if (typeof window.html2canvas === 'function') return resolve(window.html2canvas);
+            if (idx >= urls.length) return reject(new Error('មិនអាចផ្ទុកបណ្ណាល័យ html2canvas បានទេ'));
+            const sc = document.createElement('script');
+            sc.src = urls[idx++];
+            sc.async = true;
+            sc.onload = () => {
+                if (typeof window.html2canvas === 'function') resolve(window.html2canvas);
+                else tryNext();
+            };
+            sc.onerror = tryNext;
+            document.head.appendChild(sc);
+        };
+        tryNext();
+    });
+};
+
+window.__skmInlineImgCache = window.__skmInlineImgCache || {};
+
+window._skmInlineImageForCanvas = async function(imgEl) {
+    const src = imgEl ? (imgEl.getAttribute('src') || imgEl.src || '').trim() : '';
+    if (!src || src.startsWith('data:') || src.startsWith('blob:')) return true;
+    const cs = window.getComputedStyle(imgEl);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return true;
+
+    if (window.__skmInlineImgCache[src]) {
+        imgEl.removeAttribute('crossorigin');
+        imgEl.src = window.__skmInlineImgCache[src];
+        return true;
+    }
+
+    const withTimeout = (p, ms = 1800) => Promise.race([
+        p,
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))
+    ]);
+
+    // Method A: Fetch with CORS -> DataURL (works for Supabase Storage & api.qrserver.com)
+    try {
+        const resp = await withTimeout(fetch(src, { mode: 'cors', credentials: 'omit' }), 1800);
+        if (resp && resp.ok) {
+            const blob = await resp.blob();
+            const dataUrl = await new Promise((res, rej) => {
+                const fr = new FileReader();
+                fr.onload = () => res(fr.result);
+                fr.onerror = rej;
+                fr.readAsDataURL(blob);
+            });
+            if (dataUrl) {
+                window.__skmInlineImgCache[src] = dataUrl;
+                imgEl.removeAttribute('crossorigin');
+                imgEl.src = dataUrl;
+                return true;
+            }
+        }
+    } catch (_) {}
+
+    // Method B: Fresh Image with crossOrigin="anonymous" + cache-bust -> temp canvas
+    try {
+        const sep = src.includes('?') ? '&' : '?';
+        const dataUrl = await withTimeout(new Promise((res, rej) => {
+            const im = new Image();
+            im.crossOrigin = 'anonymous';
+            im.onload = () => {
+                try {
+                    const c = document.createElement('canvas');
+                    c.width = im.naturalWidth || im.width || 200;
+                    c.height = im.naturalHeight || im.height || 200;
+                    c.getContext('2d').drawImage(im, 0, 0);
+                    res(c.toDataURL('image/png'));
+                } catch (err) { rej(err); }
+            };
+            im.onerror = rej;
+            im.src = src + sep + '_skmcors=' + Date.now();
+        }), 1800);
+        if (dataUrl) {
+            window.__skmInlineImgCache[src] = dataUrl;
+            imgEl.removeAttribute('crossorigin');
+            imgEl.src = dataUrl;
+            return true;
+        }
+    } catch (_) {}
+
+    // Fallback: Hide un-exportable third-party image in clone so canvas NEVER taints/crashes
+    imgEl.style.display = 'none';
+    return false;
+};
+
+window._skmTriggerBlobDownload = function(blob, dataUrl, fileName) {
+    try {
+        // Native Android APK Bridge if present
+        if (window.SKMAndroidBridge && typeof window.SKMAndroidBridge.saveBase64Image === 'function') {
+            window.SKMAndroidBridge.saveBase64Image(dataUrl, fileName);
+            return true;
+        }
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = fileName;
+        a.rel = 'noopener';
+        a.style.display = 'none';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => {
+            a.remove();
+            try { URL.revokeObjectURL(blobUrl); } catch (_) {}
+        }, 15000);
+        return true;
+    } catch (err) {
+        console.warn('Blob download fallback:', err);
+        return false;
+    }
+};
+
+window._skmOpenMobilePngSaveModal = function(blob, dataUrl, fileName) {
+    let modal = document.getElementById('skmMobilePngSaveModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'skmMobilePngSaveModal';
+        modal.style.cssText = 'position:fixed; inset:0; z-index:1000010; background:rgba(15,23,42,0.82); backdrop-filter:blur(6px); display:flex; align-items:center; justify-content:center; padding:14px;';
+        modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+        modal.innerHTML = `
+            <div style="background:var(--bg-card,#ffffff); color:var(--text-main,#0f172a); width:100%; max-width:430px; max-height:92vh; border-radius:18px; overflow:hidden; display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(0,0,0,0.45); border:1px solid var(--border,#cbd5e1);">
+                <div style="padding:13px 16px; border-bottom:1px solid var(--border,#e2e8f0); display:flex; align-items:center; justify-content:space-between;">
+                    <strong style="font-size:15px;">🖼️ រូបវិក្កយបត្រ (PNG)</strong>
+                    <button type="button" onclick="document.getElementById('skmMobilePngSaveModal').style.display='none'" style="border:none; background:rgba(148,163,184,0.2); color:inherit; width:32px; height:32px; border-radius:50%; font-size:16px; font-weight:800; cursor:pointer;">✕</button>
+                </div>
+                <div style="padding:14px; overflow-y:auto; flex:1; text-align:center; background:#cbd5e1;">
+                    <img id="skmMobilePngImg" src="" alt="Invoice PNG" style="max-width:100%; height:auto; border-radius:10px; box-shadow:0 8px 24px rgba(0,0,0,0.22); background:#fff; display:block; margin:0 auto; -webkit-touch-callout:default;">
+                    <div style="margin-top:10px; font-size:12px; color:#1e293b; font-weight:700; background:rgba(255,255,255,0.88); padding:8px 10px; border-radius:10px;">
+                        💡 <b>គន្លឹះលើទូរស័ព្ទ៖</b> ចុចប៊ូតុង <b>«ចែករំលែក / រក្សាទុក»</b> ខាងក្រោម ឬ <b>ចុចសង្កត់លើរូបភាព ➔ ទាញយករូបភាព (Save Image)</b>
+                    </div>
+                </div>
+                <div style="padding:12px 14px; border-top:1px solid var(--border,#e2e8f0); display:flex; flex-direction:column; gap:8px;">
+                    <button type="button" id="skmMobilePngShareBtn" class="btn btn-success" style="width:100%; padding:12px; font-size:14px; font-weight:800; justify-content:center;">📤 ចែករំលែក / រក្សាទុកចូលទូរស័ព្ទ (Share / Save)</button>
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" id="skmMobilePngDlBtn" class="btn btn-primary" style="flex:1.4; padding:10px; font-size:13px; justify-content:center;">⬇️ ទាញយក PNG</button>
+                        <button type="button" class="btn btn-outline" style="flex:1; padding:10px; font-size:13px; justify-content:center;" onclick="document.getElementById('skmMobilePngSaveModal').style.display='none'">បិទ</button>
+                    </div>
+                </div>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+
+    window.__skmLastPngExport = { blob, dataUrl, fileName };
+    const imgEl = document.getElementById('skmMobilePngImg');
+    if (imgEl) imgEl.src = dataUrl;
+
+    const shareBtn = document.getElementById('skmMobilePngShareBtn');
+    const canShareFiles = Boolean(navigator.share && typeof File === 'function' && (!navigator.canShare || (() => {
+        try { return navigator.canShare({ files: [new File([blob], fileName, { type: 'image/png' })] }); } catch (_) { return false; }
+    })()));
+
+    if (shareBtn) {
+        shareBtn.style.display = canShareFiles ? 'flex' : 'none';
+        shareBtn.onclick = async () => {
+            const cur = window.__skmLastPngExport;
+            if (!cur) return;
+            try {
+                const file = new File([cur.blob], cur.fileName, { type: 'image/png' });
+                await navigator.share({ files: [file], title: cur.fileName });
+            } catch (e) {
+                if (e && e.name !== 'AbortError' && typeof window.showToast === 'function') {
+                    window.showToast('💡 សូមចុចសង្កត់លើរូបភាព ➔ ទាញយករូបភាព!', false);
+                }
+            }
+        };
+    }
+
+    const dlBtn = document.getElementById('skmMobilePngDlBtn');
+    if (dlBtn) {
+        dlBtn.onclick = () => {
+            const cur = window.__skmLastPngExport;
+            if (!cur) return;
+            window._skmTriggerBlobDownload(cur.blob, cur.dataUrl, cur.fileName);
+            if (typeof window.showToast === 'function') window.showToast('⬇️ កំពុងទាញយក ' + cur.fileName);
+        };
+    }
+
+    modal.style.display = 'flex';
+};
+
+window.downloadInvoicePNG = async function() {
+    const captureArea = document.getElementById('invoiceCaptureArea');
+    if (!captureArea) {
+        if (typeof window.showToast === 'function') window.showToast('❌ រកមិនឃើញផ្ទាំងវិក្កយបត្រទេ!', true);
+        return;
+    }
+
+    if (typeof window.showToast === 'function') window.showToast('⏳ កំពុងបង្កើតរូបភាពវិក្កយបត្រ PNG...');
+
+    let offscreenHost = null;
+    try {
+        const h2c = await window._skmEnsureHtml2Canvas();
+        if (document.fonts && document.fonts.ready) {
+            try { await document.fonts.ready; } catch (_) {}
+        }
+
+        const cfg = (typeof window.getActiveReceiptConfig === 'function')
+            ? window.getActiveReceiptConfig()
+            : { downloadWidthPx: 380, downloadScale: 2, fontPx: 12 };
+
+        const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile|wv/i.test(navigator.userAgent || '')
+            || (window.innerWidth <= 820 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
+
+        const isA4Mode = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+        const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || (isA4Mode ? 760 : 380), isA4Mode ? 960 : (isMobileDevice ? 480 : 900)));
+        let safeScale = parseInt(cfg.downloadScale) || 2;
+        if (isMobileDevice) safeScale = Math.min(safeScale, 2);
+
+        // Clone offscreen so mobile scroll containers & narrow viewports NEVER clip the receipt!
+        offscreenHost = document.createElement('div');
+        const hostPad = isA4Mode ? 28 : 18;
+        offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:${hostPad}px; box-sizing:border-box; z-index:-1;`;
+        const curInvObj = (isA4Mode && typeof window._skmFindCurrentViewingInvoice === 'function') ? window._skmFindCurrentViewingInvoice() : null;
+        let clone = null;
+        if (isA4Mode && curInvObj && typeof window._skmBuildFormalA4InvoiceHTML === 'function') {
+            clone = document.createElement('div');
+            clone.style.cssText = 'width:100%; background:#ffffff; color:#000000;';
+            clone.innerHTML = window._skmBuildFormalA4InvoiceHTML(curInvObj);
+            offscreenHost.appendChild(clone);
+            document.body.appendChild(offscreenHost);
+        } else {
+            clone = captureArea.cloneNode(true);
+            clone.removeAttribute('id');
+            clone.style.cssText = 'width:100%; max-width:100%; background:#ffffff !important; color:#000000 !important; border:none !important; box-shadow:none !important; padding:0 !important; margin:0 !important; overflow:visible !important;';
+            offscreenHost.appendChild(clone);
+            document.body.appendChild(offscreenHost);
+            if (typeof window._skmScaleReceiptDomForConfig === 'function') {
+                window._skmScaleReceiptDomForConfig(clone, cfg);
+            } else {
+                clone.querySelectorAll('*').forEach(el => { if (el.tagName !== 'IMG') el.style.color = '#000000'; });
+            }
+        }
+
+        // Pre-inline all external images (Supabase Logo, QR Code, Dynamic KHQR) to eliminate CORS tainted canvas
+        const imgs = Array.from(clone.querySelectorAll('img'));
+        await Promise.all(imgs.map(im => window._skmInlineImageForCanvas(im)));
+
+        // Clamp canvas scale if receipt is very tall so mobile browsers never crash with OOM
+        const estHeight = offscreenHost.scrollHeight || 600;
+        if (estHeight * safeScale > 4000) {
+            safeScale = Math.max(1, Math.floor((4000 / estHeight) * 10) / 10);
+        }
+
+        const canvas = await h2c(offscreenHost, {
+            backgroundColor: '#ffffff',
+            scale: safeScale,
+            useCORS: true,
+            allowTaint: false,
+            logging: false,
+            width: targetWidth,
+            height: estHeight,
+            windowWidth: targetWidth,
+            scrollX: 0,
+            scrollY: 0
+        });
+
+        const invIdTxt = (document.getElementById('viewInvoiceIdDisplay')?.innerText || '')
+            .replace(/[^a-zA-Z0-9_-]/g, '')
+            .slice(-24) || String(Date.now());
+        const fileName = `SKM_Receipt_${invIdTxt}.png`;
+
+        const dataUrl = canvas.toDataURL('image/png');
+        const blob = await new Promise((resolve) => {
+            if (canvas.toBlob) {
+                canvas.toBlob((b) => resolve(b), 'image/png');
+            } else {
+                resolve(null);
+            }
+        }) || await (await fetch(dataUrl)).blob();
+
+        if (isMobileDevice) {
+            // Try direct download + always open Mobile Preview/Share Modal (100% reliable on Android/iOS/WebView)
+            window._skmTriggerBlobDownload(blob, dataUrl, fileName);
+            window._skmOpenMobilePngSaveModal(blob, dataUrl, fileName);
+            if (typeof window.showToast === 'function') window.showToast('✅ បង្កើតរូប PNG រួចរាល់ — អាចចែករំលែក ឬរក្សាទុកបានភ្លាម!');
+        } else {
+            const ok = window._skmTriggerBlobDownload(blob, dataUrl, fileName);
+            if (!ok) window._skmOpenMobilePngSaveModal(blob, dataUrl, fileName);
+            else if (typeof window.showToast === 'function') window.showToast('✅ ទាញយករូបវិក្កយបត្រ PNG ជោគជ័យ!');
+        }
+    } catch (err) {
+        console.error('[SKM PNG Export Error]', err);
+        if (typeof window.showToast === 'function') {
+            window.showToast('❌ មិនអាចបង្កើតរូប PNG បានទេ៖ ' + (err?.message || 'Error'), true);
+        }
+    } finally {
+        if (offscreenHost && offscreenHost.parentNode) {
+            offscreenHost.parentNode.removeChild(offscreenHost);
+        }
+    }
+};
+
+
+// ==========================================
+// 22. AUTO & MANUAL PHARMACY EXPIRY TELEGRAM ALERT (v12.21)
+// Sends daily DD/MM/YYYY summary of Expired & Near-Expiry items to Owner Telegram
+// ==========================================
+window.sendExpiryTelegramAlert = async function(isAuto = false) {
+    try {
+        const sys = window.sysSettings || {};
+        const pf = sys.proFeatures || {};
+        if (sys.expiry === false) return false;
+        if (isAuto && !(pf.pharmacyPro === true || pf.expiryAlerts === true)) return false;
+
+        const branchId = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const autoGuardKey = `ks2_${branchId}_expiry_tg_last_date`;
+        if (isAuto && localStorage.getItem(autoGuardKey) === todayIso) return false;
+
+        const botToken = String(sys.orderTelegramBotToken || sys.telegramBotToken || window.telegramBotToken || '').trim();
+        const chatId = String(sys.antiFraudTelegramChatId || sys.orderTelegramChatId || sys.telegramChatId || window.telegramChatId || '').trim();
+        if (!botToken || !chatId) {
+            if (!isAuto && typeof window.showToast === 'function') {
+                window.showToast('⚠️ សូមដាក់ Bot Token និង Chat ID ក្នុងការកំណត់ហាងជាមុនសិន!', true);
+            }
+            return false;
+        }
+        if (!navigator.onLine) {
+            if (!isAuto && typeof window.showToast === 'function') window.showToast('⚠️ គ្មានអ៊ីនធឺណិតទេ!', true);
+            return false;
+        }
+
+        const warnDays = Math.max(1, parseInt(sys.expiryWarnDays) || 30);
+        const nowMs = Date.now();
+        const expiredList = [];
+        const nearList = [];
+
+        (window.inventory || []).forEach(p => {
+            if (!p || !p.expiry) return;
+            const dObj = new Date(p.expiry);
+            if (isNaN(dObj.getTime())) return;
+            const expEndMs = new Date(p.expiry + 'T23:59:59').getTime();
+            const diffDays = Math.ceil((expEndMs - nowMs) / 86400000);
+            if (diffDays < 0) expiredList.push({ p, diffDays });
+            else if (diffDays <= warnDays) nearList.push({ p, diffDays });
+        });
+
+        expiredList.sort((a, b) => a.diffDays - b.diffDays);
+        nearList.sort((a, b) => a.diffDays - b.diffDays);
+
+        if (expiredList.length === 0 && nearList.length === 0) {
+            if (!isAuto && typeof window.showToast === 'function') {
+                window.showToast('✅ គ្មានថ្នាំ ឬទំនិញផុតកំណត់ ឬជិតផុតកំណត់ទេ!');
+            }
+            return false;
+        }
+
+        const escHtml = (s) => String(s == null ? '' : s).replace(/[&<>]/g, t => ({ '&':'&amp;','<':'&lt;','>':'&gt;' }[t]));
+        const fmt = (d) => (typeof window.formatDateDMY === 'function' ? window.formatDateDMY(d) : d);
+        const shopTitle = window.shopName || branchId;
+
+        const lines = [
+            `🚨 <b>របាយការណ៍ដាស់តឿនទំនិញផុតកំណត់ (${escHtml(shopTitle)})</b>`,
+            `📅 កាលបរិច្ឆេទ៖ <b>${fmt(new Date())}</b> | កម្រិតដាស់តឿន៖ ≤ ${warnDays} ថ្ងៃ`,
+            `❌ ផុតកំណត់ហើយ៖ <b>${expiredList.length} មុខ</b> | ⚠️ ជិតផុតកំណត់៖ <b>${nearList.length} មុខ</b>`,
+            `──────────────`
+        ];
+
+        if (expiredList.length > 0) {
+            lines.push(`<b>❌ ផុតកំណត់ហើយ (ហាមលក់)៖</b>`);
+            expiredList.slice(0, 15).forEach(({ p, diffDays }, idx) => {
+                lines.push(`${idx + 1}. <b>${escHtml(p.name)}</b> — ${fmt(p.expiry)} (ហួស ${Math.abs(diffDays)} ថ្ងៃ | ស្តុក: ${p.qty || 0})`);
+            });
+            if (expiredList.length > 15) lines.push(`... និង ${expiredList.length - 15} មុខទៀត`);
+        }
+
+        if (nearList.length > 0) {
+            lines.push(``);
+            lines.push(`<b>⚠️ ជិតផុតកំណត់ (≤ ${warnDays} ថ្ងៃ)៖</b>`);
+            nearList.slice(0, 15).forEach(({ p, diffDays }, idx) => {
+                lines.push(`${idx + 1}. <b>${escHtml(p.name)}</b> — ${fmt(p.expiry)} (សល់ ${diffDays} ថ្ងៃ | ស្តុក: ${p.qty || 0})`);
+            });
+            if (nearList.length > 15) lines.push(`... និង ${nearList.length - 15} មុខទៀត`);
+        }
+
+        const resp = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ chat_id: chatId, text: lines.join('\n'), parse_mode: 'HTML' })
+        });
+        const resJson = await resp.json().catch(() => ({}));
+        if (resp.ok && resJson.ok) {
+            localStorage.setItem(autoGuardKey, todayIso);
+            if (!isAuto && typeof window.showToast === 'function') {
+                window.showToast(`📲 ផ្ញើរបាយការណ៍ផុតកំណត់ (${expiredList.length + nearList.length} មុខ) ចូល Telegram ជោគជ័យ!`);
+            }
+            return true;
+        } else if (!isAuto && typeof window.showToast === 'function') {
+            window.showToast('❌ Telegram Error: ' + (resJson.description || 'Check Bot Token / Chat ID'), true);
+        }
+        return false;
+    } catch (err) {
+        console.warn('Expiry Telegram Alert error:', err);
+        if (!isAuto && typeof window.showToast === 'function') window.showToast('❌ ផ្ញើ Telegram បរាជ័យ!', true);
+        return false;
+    }
+};
+
+
+// ==========================================
+// 23. FORMAL BOXED A4 INVOICE + THERMAL PNG PRINT ENGINE (v12.36)
+// - A4 Mode: Executive Boxed Table (ល.រ, បរិយាយ, ចំនួន, តម្លៃរាយ, សរុប — NO Expire Date),
+//   Boxed Summary (សរុបរង / បញ្ចុះតម្លៃ / ត្រូវបង់ / ទូទាត់), 3 Signatures,
+//   AND Crisp Vector Multi-Page Print (thead repeats on Page 2+, ZERO cut-in-half rows!)
+// - Thermal 80mm / 58mm Mode: Print-Exact-Like-PNG (Crisp Khmer & QR)
+// ==========================================
+window._skmFindCurrentViewingInvoice = function() {
+    const invs = Array.isArray(window.invoices) ? window.invoices : [];
+    if (window.__skmViewingInvoiceId) {
+        const direct = invs.find(i => i && (String(i.id) === String(window.__skmViewingInvoiceId) || String(i.invoiceNo) === String(window.__skmViewingInvoiceId)));
+        if (direct) return direct;
+    }
+    const rawIdTxt = (document.getElementById('viewInvoiceIdDisplay')?.innerText || '').trim();
+    if (rawIdTxt) {
+        const cleaned = rawIdTxt.replace(/^.*?(?:លេខវិក្កយបត្រ|Invoice|ID|No\.?)\s*[:#]?\s*/i, '').trim();
+        const found = invs.find(i => i && (String(i.id) === cleaned || String(i.invoiceNo) === cleaned || rawIdTxt.includes(String(i.id || ''))));
+        if (found) return found;
+    }
+    return null;
+};
+
+window._skmFormatA4InvoiceDate = function(inv) {
+    const ts = parseInt(inv && inv.timestamp) || 0;
+    if (ts > 0) {
+        const d = new Date(ts);
+        if (!isNaN(d.getTime())) {
+            const dd = String(d.getDate()).padStart(2, '0');
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const yyyy = d.getFullYear();
+            let hrs = d.getHours();
+            const ampm = hrs >= 12 ? 'PM' : 'AM';
+            hrs = hrs % 12 || 12;
+            const mins = String(d.getMinutes()).padStart(2, '0');
+            return `${dd}/${mm}/${yyyy} • ${String(hrs).padStart(2, '0')}:${mins} ${ampm}`;
+        }
+    }
+    return (inv && inv.date) || (typeof window.fDate === 'function' ? window.fDate() : new Date().toLocaleString('km-KH'));
+};
+
+window._skmBuildFormalA4InvoiceHTML = function(inv) {
+    const esc = (typeof window.escapeHTML === 'function')
+        ? window.escapeHTML
+        : (s) => String(s == null ? '' : s).replace(/[&<>'"]/g, t => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[t]));
+    const fM = (typeof window.fMoney === 'function')
+        ? window.fMoney
+        : (n) => '$' + (parseFloat(n) || 0).toFixed(2);
+    const cfg = (typeof window.getActiveReceiptConfig === 'function')
+        ? window.getActiveReceiptConfig()
+        : { mode: 'A4', paperMm: 210, bodyMm: 190, padMm: 10, fontPx: 16, titlePx: 26, logoPx: 88, qrPx: 108 };
+
+    const fontPx = Math.max(12, Math.min(28, parseInt(cfg.fontPx) || 16));
+    const titlePx = Math.max(18, Math.min(42, parseInt(cfg.titlePx) || 26));
+    const logoPx = Math.max(52, Math.min(116, parseInt(cfg.logoPx) || 82));
+    const qrPx = Math.max(78, Math.min(140, parseInt(cfg.qrPx) || 100));
+    const metaPx = Math.max(12, fontPx - 2);
+    const subPx = Math.max(10, fontPx - 4);
+    const itemRowPx = Math.min(30, fontPx + 3);
+    const itemNamePx = Math.min(32, fontPx + 4);
+    const unitPriceCss = "color:#111827; font-weight:600; font-variant-numeric:tabular-nums;";
+    const amtPriceCss = "color:#000000; font-weight:700; font-variant-numeric:tabular-nums;";
+
+    const status = String(inv.status || 'unpaid').toLowerCase();
+    const docKm = status === 'paid' ? 'វិក្កយបត្រ / បង្កាន់ដៃ' : (status === 'preorder' ? 'បង្កាន់ដៃកក់ប្រាក់' : 'វិក្កយបត្រ');
+    const docEn = status === 'paid' ? 'INVOICE / RECEIPT' : (status === 'preorder' ? 'PRE-ORDER RECEIPT' : 'INVOICE');
+
+    const pillStyle = status === 'paid'
+        ? 'background:#ecfdf5; color:#047857; border:1px solid #6ee7b7;'
+        : (status === 'preorder'
+            ? 'background:#f5f3ff; color:#6d28d9; border:1px solid #c4b5fd;'
+            : 'background:#fffbeb; color:#b45309; border:1px solid #fcd34d;');
+    const pillLabel = status === 'paid'
+        ? ''
+        : (status === 'preorder' ? '● កក់មុន • PRE-ORDER' : '● រង់ចាំទូទាត់ • UNPAID');
+
+    const shopNm = window.shopName || 'SKM INTEGRATE';
+    const shopPh = window.shopPhone || '';
+    const shopAddr = window.shopAddress || '';
+    const custName = inv.customerName || inv.customer || 'អតិថិជនទូទៅ';
+    const custPhone = inv.customerPhone || inv.phone || '-';
+    const sellerName = inv.seller || 'Admin';
+    const invDate = window._skmFormatA4InvoiceDate(inv);
+    const invId = inv.id || inv.invoiceNo || '';
+    const rate = parseFloat(inv.rate || window.cartRate || window.sysSettings?.exchangeRate || 4000) || 4000;
+
+    let logoHtml = '';
+    if (window.shopLogo) {
+        const shape = window.sysSettings?.logoShape || 'circle';
+        const scale = parseFloat(window.sysSettings?.logoScale) || 1;
+        const radius = shape === 'circle' ? '50%' : '12px';
+        const fit = shape === 'circle' ? 'cover' : 'contain';
+        logoHtml = `<div style="width:${logoPx}px; height:${logoPx}px; flex-shrink:0; border-radius:${radius}; overflow:hidden; border:1px solid #e2e8f0; background:#ffffff; padding:3px; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(15,23,42,0.06);">
+            <img crossorigin="anonymous" src="${window.shopLogo}" style="width:100%; height:100%; object-fit:${fit}; border-radius:${radius}; transform:scale(${scale}); display:block;">
+        </div>`;
+    }
+
+    const items = Array.isArray(inv.items) ? inv.items.filter(Boolean) : [];
+    let itemsSubtotalUsd = 0;
+    let totalUnitsCount = 0;
+
+    const rowsHtml = items.map((it, idx) => {
+        const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+        totalUnitsCount += qty;
+        const unitPrice = parseFloat(it.price) || 0;
+        const pRiel = parseFloat(it.riel) || 0;
+        let uStr = '', lStr = '', lineUsd = 0;
+        if (unitPrice > 0 || it.isCombo || it.isFoc) {
+            lineUsd = unitPrice * qty;
+            uStr = fM(unitPrice);
+            lStr = fM(lineUsd);
+        } else if (pRiel > 0) {
+            lineUsd = (pRiel * qty) / rate;
+            uStr = pRiel.toLocaleString() + ' ៛';
+            lStr = Math.round(pRiel * qty).toLocaleString() + ' ៛';
+        } else {
+            uStr = fM(0);
+            lStr = fM(0);
+        }
+        itemsSubtotalUsd += lineUsd;
+
+        const safeName = esc(it.name || 'ទំនិញ')
+            + (it.isTakeaway ? ` <span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#fff7ed; color:#c2410c; border:1px solid #fed7aa; font-size:${subPx}px; font-weight:800;">ខ្ចប់</span>` : '')
+            + (it.isFoc ? ` <span style="display:inline-block; padding:1px 6px; border-radius:4px; background:#ecfdf5; color:#047857; border:1px solid #a7f3d0; font-size:${subPx}px; font-weight:800;">ថែម FOC</span>` : '');
+        const safeUnit = esc(it.unit || '');
+        const extraLines = [
+            it.serialNo ? `S/N: ${esc(it.serialNo)}` : '',
+            it.kitchenNote ? `📝 ${esc(it.kitchenNote)}` : ''
+        ].filter(Boolean).map(x => `<div style="font-size:${subPx}px; color:#64748b; margin-top:2px;">${x}</div>`).join('');
+
+        const rowBg = (idx % 2 === 1) ? '#f8fafc' : '#ffffff';
+        return `<tr style="background:${rowBg}; break-inside:avoid; page-break-inside:avoid;">
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 6px; text-align:center; font-size:${itemRowPx}px; font-weight:600; color:#475569; vertical-align:top;">${idx + 1}</td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 11px; text-align:left; vertical-align:top; white-space:normal; word-break:break-word;">
+                <div style="font-size:${itemNamePx}px; font-weight:700; color:#0f172a; line-height:1.38;">${safeName}</div>
+                ${extraLines}
+            </td>
+            <td style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 8px; text-align:center; font-size:${itemRowPx}px; font-weight:600; color:#0f172a; vertical-align:top; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td class="skm-ink-price" style="border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; padding:8px 10px; text-align:right; font-size:${itemRowPx}px; ${unitPriceCss} vertical-align:top; white-space:nowrap;">${uStr}</td>
+            <td class="skm-ink-price" style="border-bottom:1px solid #e2e8f0; padding:8px 10px; text-align:right; font-size:${itemRowPx}px; ${amtPriceCss} vertical-align:top; white-space:nowrap;">${lStr}</td>
+        </tr>`;
+    }).join('');
+
+    const totalUsd = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || itemsSubtotalUsd)) || 0;
+    const totalRiel = inv.totalRiel !== undefined ? Math.round(inv.totalRiel) : Math.round(totalUsd * rate);
+    const taxRate = parseFloat(inv.taxRate) || 0;
+
+    const rUsd = parseFloat(inv.receivedUsd) || 0;
+    const rRiel = parseFloat(inv.receivedRiel) || 0;
+    const cUsd = parseFloat(inv.changeUsd) || 0;
+    const cRiel = parseFloat(inv.changeRiel) || 0;
+    const paidUsd = status === 'paid'
+        ? totalUsd
+        : (parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || (rUsd + rRiel / rate));
+    const remUsd = Math.max(0, totalUsd - paidUsd);
+
+    let payBlockHtml = '';
+    if (status === 'paid') {
+        const recvTxt = (rUsd > 0 || rRiel > 0)
+            ? [rUsd > 0 ? fM(rUsd) : '', rRiel > 0 ? Math.round(rRiel).toLocaleString() + ' ៛' : ''].filter(Boolean).join(' + ')
+            : fM(totalUsd);
+        payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; color:#334155;">
+            <span style="font-weight:600;">ទឹកប្រាក់ត្រូវបង់</span>
+            <span class="skm-ink-price" style="font-size:${fontPx}px; ${amtPriceCss}">${recvTxt}</span>
+        </div>`;
+        if (cUsd > 0.005 || cRiel > 50) {
+            payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; color:#334155;">
+                <span style="font-weight:600;">ប្រាក់អាប់ (Change)</span>
+                <span class="skm-ink-price" style="font-size:${metaPx + 1}px; ${unitPriceCss}">${fM(cUsd)} | ${Math.round(cRiel).toLocaleString()} ៛</span>
+            </div>`;
+        }
+    } else {
+        payBlockHtml += `<div style="display:flex; justify-content:space-between; align-items:center; padding:8px 14px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; color:#334155;">
+            <span style="font-weight:600;">បានទូទាត់ (Paid)</span>
+            <span class="skm-ink-price" style="font-size:${fontPx}px; ${amtPriceCss}">${fM(paidUsd)}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:9px 14px; border-top:1px solid #fecaca; background:#fef2f2; font-size:${metaPx}px; color:#b91c1c;">
+            <span style="font-weight:700;">ប្រាក់នៅខ្វះ (Balance Due)</span>
+            <span style="font-weight:700; font-size:${fontPx + 1}px; font-variant-numeric:tabular-nums;">${fM(remUsd)}</span>
+        </div>`;
+    }
+
+    const rcptBakongId = (window.sysSettings && window.sysSettings.bakongId) ? String(window.sysSettings.bakongId).trim() : '';
+    const rcptBakongName = (window.sysSettings && window.sysSettings.bakongName) ? window.sysSettings.bakongName : shopNm;
+    const rcptQrUrl = (rcptBakongId && navigator.onLine && totalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
+        ? window.getBakongQrImageUrl(rcptBakongId, rcptBakongName, totalUsd, 'USD')
+        : (window.shopQR || window.sysSettings?.menuQR || '');
+
+    const footerText = (window.sysSettings && window.sysSettings.receiptFooter)
+        ? esc(window.sysSettings.receiptFooter).replace(/\n/g, '<br>')
+        : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។';
+
+    return `<div class="skm-a4-invoice" style="background:#ffffff; color:#0f172a; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; line-height:1.48; width:100%; padding:2px; box-sizing:border-box;">
+        <!-- 0. MODERN TOP GRADIENT ACCENT BAR -->
+        <div style="height:5px; width:100%; border-radius:999px; background:linear-gradient(90deg, #0f172a 0%, #0f766e 55%, #0ea5e9 100%); margin-bottom:14px;"></div>
+
+        <!-- 1. MODERN BRAND & DOCUMENT HEADER -->
+        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding-bottom:14px; margin-bottom:14px; border-bottom:1.5px solid #e2e8f0;">
+            <div style="display:flex; align-items:center; gap:13px; min-width:0; flex:1.3;">
+                ${logoHtml}
+                <div style="min-width:0;">
+                    <div style="font-size:${titlePx}px; font-weight:900; color:#0f172a; line-height:1.2; letter-spacing:-0.2px;">${esc(shopNm)}</div>
+                    ${shopAddr ? `<div style="font-size:${metaPx}px; color:#475569; margin-top:4px; line-height:1.38;">📍 ${esc(shopAddr)}</div>` : ''}
+                    ${shopPh ? `<div style="font-size:${metaPx}px; color:#0f172a; font-weight:700; margin-top:2px;">📞 ${esc(shopPh)}</div>` : ''}
+                </div>
+            </div>
+            <div style="text-align:right; flex-shrink:0;">
+                <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; letter-spacing:1.4px; color:#0f766e; text-transform:uppercase;">${docEn}</div>
+                <div style="font-size:${Math.max(20, Math.round(titlePx * 0.85))}px; font-weight:900; color:#0f172a; line-height:1.2; margin:2px 0 7px;">${docKm}</div>
+                ${pillLabel ? `<span style="display:inline-block; padding:4px 12px; border-radius:999px; font-weight:800; font-size:${Math.max(11, subPx)}px; ${pillStyle}">${pillLabel}</span>` : ''}
+            </div>
+        </div>
+
+        <!-- 2. TWO SEPARATE ROUNDED METADATA CARDS (MODERN SAAS LAYOUT) -->
+        <div class="skm-a4-no-break" style="display:flex; gap:12px; align-items:stretch; margin-bottom:14px; font-size:${metaPx}px;">
+            <div style="flex:1; background:#f8fafc; border:1px solid #e2e8f0; border-left:3.5px solid #0f766e; border-radius:10px; padding:10px 14px;">
+                <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; color:#0f766e; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:6px;">ព័ត៌មានអតិថិជន • BILL TO</div>
+                <div style="display:flex; gap:8px; margin-bottom:3px;"><span style="color:#64748b; min-width:78px;">អតិថិជន</span><span style="font-weight:800; color:#0f172a;">: ${esc(custName)}</span></div>
+                <div style="display:flex; gap:8px;"><span style="color:#64748b; min-width:78px;">ទូរស័ព្ទ</span><span style="font-weight:700; color:#334155;">: ${esc(custPhone)}</span></div>
+            </div>
+            <div style="flex:1; background:#f8fafc; border:1px solid #e2e8f0; border-left:3.5px solid #0f172a; border-radius:10px; padding:10px 14px;">
+                <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; color:#0f172a; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:6px;">ព័ត៌មានវិក្កយបត្រ • INVOICE INFO</div>
+                <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:3px;"><span style="color:#64748b;">លេខវិក្កយបត្រ</span><span style="font-weight:800; color:#0f172a;">${esc(invId)}</span></div>
+                <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:3px;"><span style="color:#64748b;">កាលបរិច្ឆេទ</span><span style="font-weight:700; color:#334155;">${esc(invDate)}</span></div>
+                <div style="display:flex; justify-content:space-between; gap:8px;"><span style="color:#64748b;">អ្នកលក់ / តំណាង</span><span style="font-weight:700; color:#334155;">${esc(sellerName)}</span></div>
+            </div>
+        </div>
+
+        <!-- 3. MODERN CRISP ITEMS TABLE (5 CLEAN COLUMNS, ZERO EMPTY FILLER ROWS) -->
+        <table style="width:100%; border-collapse:collapse; border:1px solid #cbd5e1; border-top:2.5px solid #0f172a; font-size:${fontPx}px;">
+            <thead style="display:table-header-group;">
+                <tr style="background:#f1f5f9; color:#0f172a;">
+                    <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 6px; width:7%; text-align:center; font-weight:800; line-height:1.25;">ល.រ<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">No.</span></th>
+                    <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 11px; width:46%; text-align:left; font-weight:800; line-height:1.25;">បរិយាយមុខទំនិញ<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Items Description</span></th>
+                    <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 8px; width:14%; text-align:center; font-weight:800; line-height:1.25;">ចំនួន<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Qty</span></th>
+                    <th style="border-bottom:1.5px solid #0f172a; border-right:1px solid #cbd5e1; padding:9px 10px; width:15%; text-align:right; font-weight:800; line-height:1.25;">តម្លៃរាយ<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Unit Price</span></th>
+                    <th style="border-bottom:1.5px solid #0f172a; padding:9px 10px; width:18%; text-align:right; font-weight:800; line-height:1.25;">សរុប<br><span style="font-size:${subPx}px; font-weight:600; color:#64748b;">Amount</span></th>
+                </tr>
+            </thead>
+            <tbody>
+                ${rowsHtml || `<tr><td colspan="5" style="padding:18px; text-align:center; color:#64748b;">គ្មានទំនិញ</td></tr>`}
+            </tbody>
+        </table>
+
+        <!-- 4. PERFECTLY ALIGNED 2-CARD FOOTER (ZERO COLLIDING BORDERS, NO DISCOUNT ROW) -->
+        <div class="skm-a4-no-break" style="display:flex; gap:12px; align-items:stretch; margin-top:14px;">
+            <!-- LEFT CARD: NOTE + SUMMARY META + COMPACT QR -->
+            <div style="flex:1.1; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px; padding:12px 14px; display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:${metaPx}px;">
+                <div style="flex:1; min-width:0;">
+                    <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; color:#0f766e; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:5px;">សំគាល់ • NOTE & SUMMARY</div>
+                    ${inv.note ? `<div style="margin-bottom:6px; color:#0f172a; font-weight:700;">${esc(inv.note)}</div>` : ''}
+                    <div style="font-size:${subPx + 1}px; color:#475569; line-height:1.65;">
+                        <div>• ចំនួនមុខទំនិញ៖ <b style="color:#0f172a;">${items.length} មុខ</b> (សរុប <b style="color:#0f172a;">${totalUnitsCount}</b>)</div>
+                        <div>• អត្រាប្តូរប្រាក់៖ <b style="color:#0f172a;">1$ = ${rate.toLocaleString()} ៛</b></div>
+                    </div>
+                </div>
+                ${rcptQrUrl ? `<div style="text-align:center; flex-shrink:0; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; padding:5px;">
+                    <img class="receipt-qr" crossorigin="anonymous" src="${rcptQrUrl}" style="width:${qrPx}px; height:${qrPx}px; object-fit:contain; display:block; margin:0 auto;">
+                    <div style="font-size:${Math.max(9, subPx - 1)}px; font-weight:800; color:#0f172a; margin-top:3px;">ស្កេនទូទាត់</div>
+                </div>` : ''}
+            </div>
+
+            <!-- RIGHT CARD: MODERN TOTALS CARD (CRISP BALANCED INK) -->
+            <div style="flex:0.9; min-width:255px; background:#ffffff; border:1.5px solid #0f172a; border-radius:10px; overflow:hidden; display:flex; flex-direction:column; justify-content:center;">
+                ${taxRate > 0 ? `<div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-bottom:1px solid #e2e8f0; font-size:${metaPx}px; color:#334155;">
+                    <span style="font-weight:600;">សរុបរង (Subtotal)</span><span class="skm-ink-price" style="font-size:${metaPx + 1}px; ${unitPriceCss}">${fM(itemsSubtotalUsd)}</span>
+                </div>
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 14px; border-bottom:1px solid #e2e8f0; font-size:${metaPx}px; color:#334155;">
+                    <span style="font-weight:600;">ពន្ធអាករ VAT (${taxRate}%)</span><span style="font-weight:600; color:#0f172a;">បូកបញ្ចូល</span>
+                </div>` : ''}
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:11px 14px; background:#f1f5f9;">
+                    <div>
+                        <div style="font-weight:700; font-size:${fontPx}px; color:#0f172a; line-height:1.2;">សរុបប្រាក់ត្រូវបង់</div>
+                        <div style="font-size:${subPx}px; font-weight:600; color:#475569;">Grand Total</div>
+                    </div>
+                    <div style="text-align:right; line-height:1.22;">
+                        <div class="skm-ink-price" style="font-size:${fontPx + 5}px; font-weight:700; color:#000000; font-variant-numeric:tabular-nums;">${fM(totalUsd)}</div>
+                        ${totalRiel > 0 ? `<div class="skm-ink-price" style="font-size:${metaPx + 1}px; font-weight:600; color:#1e293b; font-variant-numeric:tabular-nums; margin-top:2px;">${totalRiel.toLocaleString()} ៛</div>` : ''}
+                    </div>
+                </div>
+                ${payBlockHtml}
+            </div>
+        </div>
+
+        <!-- 5. MODERN 3-COLUMN SIGNATURE FOOTER -->
+        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; gap:22px; margin-top:18px; text-align:center; font-size:${metaPx}px;">
+            <div style="flex:1;">
+                <div style="height:30px;"></div>
+                <div style="border-top:1px dashed #94a3b8; padding-top:5px; font-weight:800; color:#0f172a;">អតិថិជន</div>
+                <div style="font-size:${subPx}px; color:#64748b;">Customer Signature</div>
+            </div>
+            <div style="flex:1;">
+                <div style="height:30px;"></div>
+                <div style="border-top:1px dashed #94a3b8; padding-top:5px; font-weight:800; color:#0f172a;">អ្នកត្រួតពិនិត្យ</div>
+                <div style="font-size:${subPx}px; color:#64748b;">Checked By</div>
+            </div>
+            <div style="flex:1;">
+                <div style="height:30px;"></div>
+                <div style="border-top:1px dashed #94a3b8; padding-top:5px; font-weight:800; color:#0f172a;">អ្នកលក់ / អ្នកប្រគល់</div>
+                <div style="font-size:${subPx}px; color:#64748b;">Authorized Signature</div>
+            </div>
+        </div>
+
+        <div class="skm-a4-no-break" style="text-align:center; margin-top:12px; padding-top:8px; border-top:1px solid #e2e8f0; font-size:${metaPx}px; font-weight:700; color:#475569;">${footerText}</div>
+    </div>`;
+};
+
+window._skmBuildPngStyledReceiptHTML = function(inv) {
+    const cfg = (typeof window.getActiveReceiptConfig === 'function')
+        ? window.getActiveReceiptConfig()
+        : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 };
+    const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+    if (isA4) {
+        return window._skmBuildFormalA4InvoiceHTML(inv);
+    }
+
+    const esc = (typeof window.escapeHTML === 'function')
+        ? window.escapeHTML
+        : (s) => String(s == null ? '' : s).replace(/[&<>'"]/g, t => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[t]));
+    const fM = (typeof window.fMoney === 'function')
+        ? window.fMoney
+        : (n) => '$' + (parseFloat(n) || 0).toFixed(2);
+
+    const fontPx = parseInt(cfg.fontPx) || 12;
+    const titlePx = parseInt(cfg.titlePx) || 16;
+    const logoPx = parseInt(cfg.logoPx) || 100;
+    const qrPx = parseInt(cfg.qrPx) || 170;
+
+    const status = String(inv.status || 'unpaid').toLowerCase();
+    const docType = status === 'paid'
+        ? 'បង្កាន់ដៃទទួលប្រាក់ / Receipt'
+        : (status === 'preorder' ? 'បង្កាន់ដៃកក់ប្រាក់ / Pre-order Receipt' : 'វិក្កយបត្រ / Invoice');
+
+    const shopNm = window.shopName || 'SKM INTEGRATE';
+    const contactParts = [];
+    if (window.shopPhone) contactParts.push('Tel: ' + esc(window.shopPhone));
+    if (window.shopAddress) contactParts.push(esc(window.shopAddress));
+
+    let logoHtml = '';
+    if (window.shopLogo) {
+        const shape = window.sysSettings?.logoShape || 'circle';
+        const scale = parseFloat(window.sysSettings?.logoScale) || 1;
+        const radius = shape === 'circle' ? '50%' : '10px';
+        const fit = shape === 'circle' ? 'cover' : 'contain';
+        logoHtml = `<div style="width:${logoPx}px; height:${logoPx}px; margin:0 auto 6px; border-radius:${radius}; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+            <img class="receipt-logo" crossorigin="anonymous" src="${window.shopLogo}" style="width:100%; height:100%; object-fit:${fit}; border-radius:${radius}; transform:scale(${scale}); display:block;">
+        </div>`;
+    }
+
+    const custName = inv.customerName || inv.customer || '';
+    const custPhone = inv.customerPhone || inv.phone || '';
+    const sellerName = inv.seller || '';
+    const invDate = inv.date || (typeof window.fDate === 'function' ? window.fDate() : new Date().toLocaleString('km-KH'));
+    const invId = inv.id || inv.invoiceNo || '';
+    const rate = parseFloat(inv.rate || window.cartRate || window.sysSettings?.exchangeRate || 4000) || 4000;
+    const totalUsd = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0;
+    const totalRiel = inv.totalRiel !== undefined ? Math.round(inv.totalRiel) : Math.round(totalUsd * rate);
+
+    let html = `<div style="background:#ffffff; color:#000000; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; line-height:1.45; box-sizing:border-box;">`;
+    html += `<div style="text-align:center; margin-bottom:10px;">`;
+    html += logoHtml;
+    html += `<h3 style="margin:0 0 4px; color:#000; font-size:${Math.max(titlePx, 16)}px; font-weight:800;">${esc(shopNm)}</h3>`;
+    if (contactParts.length) {
+        html += `<div style="font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin-bottom:4px;">${contactParts.join('<br>')}</div>`;
+    }
+    html += `<p style="text-align:center; font-size:${fontPx + 2}px; font-weight:800; color:#000; margin:8px 0 3px;">${docType}</p>`;
+    html += `<p style="text-align:center; font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin:0 0 2px;">${esc(invDate)}</p>`;
+    html += `<p style="text-align:center; font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin:0 0 8px;">លេខវិក្កយបត្រ: <b>${esc(invId)}</b></p>`;
+    html += `</div>`;
+
+    html += `<div style="border-top:1px dashed #000; border-bottom:1px dashed #000; padding:6px 2px; margin-bottom:8px; font-size:${Math.max(10, fontPx - 1)}px;">`;
+    if (custName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អតិថិជន:</span><b>${esc(custName)}${custPhone ? ' (' + esc(custPhone) + ')' : ''}</b></div>`;
+    if (sellerName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អ្នកលក់:</span><span>${esc(sellerName)}</span></div>`;
+    if (inv.note) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>ចំណាំ:</span><span style="text-align:right;">${esc(inv.note)}</span></div>`;
+    html += `</div>`;
+
+    html += `<table style="border-collapse:collapse; width:100%; table-layout:fixed; font-size:${fontPx}px;">
+        <thead>
+            <tr>
+                <th style="width:52%; text-align:left; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">ទំនិញ</th>
+                <th style="width:20%; text-align:center; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">ចំនួន</th>
+                <th style="width:28%; text-align:right; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">សរុប</th>
+            </tr>
+        </thead>
+        <tbody>`;
+
+    (inv.items || []).forEach((it, idx) => {
+        if (!it) return;
+        const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+        const unitPrice = parseFloat(it.price) || 0;
+        const pRiel = parseFloat(it.riel) || 0;
+        let uStr = '', lStr = '';
+        if (unitPrice > 0 || it.isCombo || it.isFoc) {
+            uStr = fM(unitPrice);
+            lStr = fM(unitPrice * qty);
+        } else if (pRiel > 0) {
+            uStr = pRiel.toLocaleString() + '៛';
+            lStr = Math.round(pRiel * qty).toLocaleString() + '៛';
+        } else {
+            uStr = fM(0);
+            lStr = fM(0);
+        }
+        const safeName = esc(it.name || 'ទំនិញ') + (it.isTakeaway ? ' <b>[ខ្ចប់]</b>' : '');
+        const safeUnit = esc(it.unit || '');
+        const extraMeta = [
+            it.serialNo ? `S/N: ${esc(it.serialNo)}` : '',
+            it.kitchenNote ? `📝 ${esc(it.kitchenNote)}` : ''
+        ].filter(Boolean).map(x => `<div style="font-size:${Math.max(9, fontPx - 2)}px; color:#333; margin-top:1px;">${x}</div>`).join('');
+
+        html += `<tr>
+            <td style="padding:6px 4px; vertical-align:top; word-break:break-word;">
+                <div style="font-weight:700;">${idx + 1}. ${safeName}</div>
+                <div style="font-size:${Math.max(9, fontPx - 2)}px; color:#444;">${uStr}${safeUnit ? ' / ' + safeUnit : ''}</div>
+                ${extraMeta}
+            </td>
+            <td style="padding:6px 4px; text-align:center; vertical-align:top; font-weight:700;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td style="padding:6px 4px; text-align:right; vertical-align:top; font-weight:800;">${lStr}</td>
+        </tr>`;
+    });
+
+    html += `</tbody></table>`;
+
+    html += `<div style="border-top:1px dashed #000; margin-top:6px; padding-top:6px;">
+        <table style="border-collapse:collapse; width:100%; font-size:${fontPx}px;">`;
+    const discVal = parseFloat(inv.discount) || 0;
+    const discType = inv.discountType || '%';
+    const taxRate = parseFloat(inv.taxRate) || 0;
+    if (discVal > 0) {
+        html += `<tr><td style="padding:3px 4px;">បញ្ចុះតម្លៃ:</td><td style="padding:3px 4px; text-align:right; font-weight:700;">${discType === '%' ? discVal + '%' : fM(discVal)}</td></tr>`;
+    }
+    if (taxRate > 0) {
+        html += `<tr><td style="padding:3px 4px;">VAT (${taxRate}%):</td><td style="padding:3px 4px; text-align:right;">បូកបញ្ចូល</td></tr>`;
+    }
+    html += `<tr>
+        <td style="padding:5px 4px 2px; font-weight:900; font-size:${fontPx + 2}px;">សរុបប្រាក់ (Total):</td>
+        <td style="padding:5px 4px 2px; text-align:right; font-weight:900; font-size:${fontPx + 2}px;">${fM(totalUsd)}</td>
+    </tr>`;
+    if (totalRiel > 0) {
+        html += `<tr>
+            <td style="padding:0 4px 4px;"></td>
+            <td style="padding:0 4px 4px; text-align:right; font-weight:800; font-size:${fontPx + 1}px;">${totalRiel.toLocaleString()} ៛</td>
+        </tr>`;
+    }
+
+    const rUsd = parseFloat(inv.receivedUsd) || 0;
+    const rRiel = parseFloat(inv.receivedRiel) || 0;
+    const cUsd = parseFloat(inv.changeUsd) || 0;
+    const cRiel = parseFloat(inv.changeRiel) || 0;
+
+    if (status === 'paid' && (rUsd > 0 || rRiel > 0)) {
+        const rParts = [];
+        if (rUsd > 0) rParts.push(fM(rUsd));
+        if (rRiel > 0) rParts.push(Math.round(rRiel).toLocaleString() + ' ៛');
+        const cParts = (cUsd > 0 || cRiel > 0)
+            ? [fM(cUsd), Math.round(cRiel).toLocaleString() + ' ៛']
+            : ['$0.00'];
+        html += `<tr><td style="padding:4px 4px 2px;">ប្រាក់ទទួល:</td><td style="padding:4px 4px 2px; text-align:right;">${rParts.join(' | ')}</td></tr>`;
+        html += `<tr><td style="padding:2px 4px;">ប្រាក់អាប់:</td><td style="padding:2px 4px; text-align:right; font-weight:700;">${cParts.join(' | ')}</td></tr>`;
+    } else if (status === 'preorder') {
+        const paidAmt = parseFloat(inv.paidUsd || inv.paidAmount || 0) || (rUsd + rRiel / rate);
+        const remUsd = Math.max(0, totalUsd - paidAmt);
+        html += `<tr><td style="padding:4px 4px 2px;">ប្រាក់កក់មុន:</td><td style="padding:4px 4px 2px; text-align:right; font-weight:700;">${fM(paidAmt)}</td></tr>`;
+        html += `<tr><td style="padding:2px 4px; font-weight:800;">ប្រាក់នៅខ្វះ:</td><td style="padding:2px 4px; text-align:right; font-weight:800;">${fM(remUsd)}</td></tr>`;
+    }
+    html += `</table></div>`;
+
+    const rcptBakongId = (window.sysSettings && window.sysSettings.bakongId) ? String(window.sysSettings.bakongId).trim() : '';
+    const rcptBakongName = (window.sysSettings && window.sysSettings.bakongName) ? window.sysSettings.bakongName : shopNm;
+    const rcptQrUrl = (rcptBakongId && navigator.onLine && totalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
+        ? window.getBakongQrImageUrl(rcptBakongId, rcptBakongName, totalUsd, 'USD')
+        : (window.shopQR || window.sysSettings?.menuQR || '');
+
+    if (rcptQrUrl) {
+        const qrTitle = (rcptBakongId && navigator.onLine && totalUsd > 0)
+            ? 'ស្កេន Bakong KHQR (លោតលុយអូតូ)'
+            : 'ស្កេនទូទាត់ប្រាក់ (Scan to Pay)';
+        html += `<div style="text-align:center; margin-top:10px; border-top:1px dashed #000; padding-top:10px;">
+            <p style="font-size:${fontPx}px; margin:0 0 6px; font-weight:800;">${qrTitle}</p>
+            <img class="receipt-qr" crossorigin="anonymous" src="${rcptQrUrl}" style="width:${qrPx}px; height:${qrPx}px; object-fit:contain; display:block; margin:0 auto;">
+        </div>`;
+    }
+
+    const footerText = (window.sysSettings && window.sysSettings.receiptFooter)
+        ? esc(window.sysSettings.receiptFooter).replace(/\n/g, '<br>')
+        : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។';
+
+    html += `<p style="text-align:center; font-size:${Math.max(9, fontPx - 2)}px; color:#333; margin:10px 0 4px;">(Rate: 1$ = ${rate.toLocaleString()}៛)</p>`;
+    html += `<p style="text-align:center; font-size:${fontPx}px; font-weight:800; margin:0;">${footerText}</p>`;
+    html += `</div>`;
+    return html;
+};
+
+window._skmScaleReceiptDomForConfig = function(rootEl, cfg) {
+    if (!rootEl || !cfg) return;
+    // Skip re-scaling if rootEl already contains our pre-styled Formal Boxed A4 invoice!
+    if (rootEl.querySelector('.skm-a4-invoice')) {
+        rootEl.querySelectorAll('table').forEach(t => { t.style.borderCollapse = 'collapse'; });
+        return;
+    }
+    const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+    const targetBodyPx = Math.max(9, parseFloat(cfg.fontPx) || (isA4 ? 16 : 12));
+    const targetTitlePx = Math.max(12, parseFloat(cfg.titlePx) || (isA4 ? 26 : 16));
+    const targetLogoPx = parseInt(cfg.logoPx) || (isA4 ? 88 : 100);
+    const targetQrPx = parseInt(cfg.qrPx) || (isA4 ? 108 : 170);
+    const ratio = targetBodyPx / 12;
+
+    rootEl.style.fontSize = `${targetBodyPx}px`;
+    rootEl.style.lineHeight = isA4 ? '1.5' : '1.42';
+
+    const allEls = Array.from(rootEl.querySelectorAll('*'));
+    const origSizes = allEls.map(el => {
+        if (el.tagName === 'IMG') return 0;
+        const cs = window.getComputedStyle(el);
+        return parseFloat(cs.fontSize) || 12;
+    });
+
+    allEls.forEach((el, i) => {
+        if (el.tagName === 'IMG') {
+            if (el.id === 'viewInvoiceLogo' || el.classList.contains('receipt-logo')) {
+                el.style.width = `${targetLogoPx}px`;
+                el.style.height = `${targetLogoPx}px`;
+            } else if (el.classList.contains('receipt-qr') || /qr/i.test(el.alt || el.src || '')) {
+                el.style.width = `${targetQrPx}px`;
+                el.style.height = `${targetQrPx}px`;
+            }
+            return;
+        }
+        el.style.color = '#000000';
+        if (el.tagName === 'TABLE') {
+            el.style.borderCollapse = 'collapse';
+            el.style.width = '100%';
+        }
+        if (el.id === 'viewShopName' || el.tagName === 'H2' || el.tagName === 'H3') {
+            el.style.setProperty('font-size', `${targetTitlePx}px`, 'important');
+        } else if (Math.abs(ratio - 1) > 0.05) {
+            const base = origSizes[i] || 12;
+            const scaled = Math.max(Math.round(targetBodyPx * 0.78), Math.round(base * ratio));
+            el.style.setProperty('font-size', `${scaled}px`, 'important');
+        }
+        if (isA4 && (el.tagName === 'TH' || el.tagName === 'TD')) {
+            el.style.padding = '8px 7px';
+        }
+    });
+};
+
+// 👁️ Hook window.viewInvoice -> Shows our Formal Boxed A4 Invoice right inside the View Modal when A4 is active!
+(function installA4ViewInvoiceHook() {
+    function wrapFn() {
+        if (typeof window.viewInvoice !== 'function' || window.viewInvoice.__skmA4BoxedWrapped) return;
+        const origView = window.viewInvoice;
+        window.viewInvoice = function(id) {
+            window.__skmViewingInvoiceId = id;
+            const res = origView.apply(this, arguments);
+            try {
+                const cfg = (typeof window.getActiveReceiptConfig === 'function') ? window.getActiveReceiptConfig() : {};
+                const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+                const modalBox = document.querySelector('#invoiceViewModal .modal');
+                const capArea = document.getElementById('invoiceCaptureArea');
+                const legacyHdr = capArea ? capArea.firstElementChild : null;
+                const viewContent = document.getElementById('invoiceViewContent');
+                const inv = window._skmFindCurrentViewingInvoice();
+
+                if (isA4 && inv && viewContent) {
+                    if (modalBox) { modalBox.style.maxWidth = '880px'; modalBox.style.width = '96%'; }
+                    if (capArea) capArea.classList.add('skm-a4-mode');
+                    if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = 'none';
+                    viewContent.innerHTML = window._skmBuildFormalA4InvoiceHTML(inv);
+                } else {
+                    if (modalBox) { modalBox.style.maxWidth = '500px'; modalBox.style.width = ''; }
+                    if (capArea) capArea.classList.remove('skm-a4-mode');
+                    if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = '';
+                }
+            } catch (err) {
+                console.warn('[SKM A4 View Preview Hook]', err);
+            }
+            return res;
+        };
+        window.viewInvoice.__skmA4BoxedWrapped = true;
+    }
+    wrapFn();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wrapFn);
+    window.addEventListener('load', wrapFn);
+})();
+
+window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
+    const h2c = await window._skmEnsureHtml2Canvas();
+    if (document.fonts && document.fonts.ready) {
+        try { await document.fonts.ready; } catch (_) {}
+    }
+
+    const cfg = (typeof window.getActiveReceiptConfig === 'function')
+        ? window.getActiveReceiptConfig()
+        : { downloadWidthPx: 380, downloadScale: 2, fontPx: 12 };
+
+    const isMobileDevice = /Android|iPhone|iPad|iPod|Mobile|wv/i.test(navigator.userAgent || '')
+        || (window.innerWidth <= 820 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
+
+    const isA4Mode = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+    const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || (isA4Mode ? 780 : 380), isA4Mode ? 960 : (isMobileDevice ? 480 : 860)));
+    let safeScale = Math.max(2, parseInt(cfg.downloadScale) || 2);
+    if (isMobileDevice) safeScale = Math.min(safeScale, 2);
+    else safeScale = Math.min(safeScale, 3);
+
+    const offscreenHost = document.createElement('div');
+    const hostPad = isA4Mode ? 26 : 18;
+    offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:${hostPad}px; box-sizing:border-box; z-index:-1; font-family:'Kantumruy Pro','Battambang',sans-serif;`;
+
+    try {
+        const isDomClone = typeof nodeOrHtml !== 'string';
+        let contentRoot = null;
+        if (!isDomClone) {
+            const inner = document.createElement('div');
+            inner.style.cssText = 'width:100%; background:#ffffff; color:#000000;';
+            inner.innerHTML = nodeOrHtml;
+            offscreenHost.appendChild(inner);
+            contentRoot = inner;
+        } else {
+            const clone = nodeOrHtml.cloneNode(true);
+            clone.removeAttribute('id');
+            clone.style.cssText = 'width:100%; max-width:100%; background:#ffffff !important; color:#000000 !important; border:none !important; box-shadow:none !important; padding:0 !important; margin:0 !important; overflow:visible !important;';
+            offscreenHost.appendChild(clone);
+            contentRoot = clone;
+        }
+
+        document.body.appendChild(offscreenHost);
+        if (isDomClone && typeof window._skmScaleReceiptDomForConfig === 'function') {
+            window._skmScaleReceiptDomForConfig(contentRoot, cfg);
+        } else {
+            offscreenHost.querySelectorAll('*').forEach(el => {
+                if (el.tagName === 'TABLE') {
+                    el.style.borderCollapse = 'collapse';
+                    el.style.width = '100%';
+                }
+            });
+        }
+
+        const imgs = Array.from(offscreenHost.querySelectorAll('img'));
+        await Promise.all(imgs.map(im => window._skmInlineImageForCanvas(im)));
+
+        const estHeight = Math.max(120, offscreenHost.scrollHeight || 600);
+        if (estHeight * safeScale > 4200) {
+            safeScale = Math.max(1, Math.floor((4200 / estHeight) * 10) / 10);
+        }
+
+        const canvas = await h2c(offscreenHost, {
+            backgroundColor: '#ffffff',
+            scale: safeScale,
+            useCORS: true,
+            allowTaint: false,
+            logging: false,
+            imageTimeout: 1800,
+            width: targetWidth,
+            height: estHeight,
+            windowWidth: targetWidth,
+            scrollX: 0,
+            scrollY: 0
+        });
+
+        return {
+            dataUrl: canvas.toDataURL('image/png'),
+            width: canvas.width,
+            height: canvas.height
+        };
+    } finally {
+        if (offscreenHost && offscreenHost.parentNode) {
+            offscreenHost.parentNode.removeChild(offscreenHost);
+        }
+    }
+};
+
+window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt') {
+    const urls = (Array.isArray(pngDataUrls) ? pngDataUrls : [pngDataUrls]).filter(Boolean);
+    if (!urls.length) return false;
+
+    const cfg = (typeof window.getActiveReceiptConfig === 'function')
+        ? window.getActiveReceiptConfig()
+        : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380 };
+
+    const isA4 = cfg.mode === 'A4' || cfg.paperMm >= 150;
+    const a4Pad = Math.max(8, cfg.padMm || 10);
+    const pageCss = isA4
+        ? `@page { size: A4 portrait; margin: 0 !important; }`
+        : `@page { size: ${cfg.paperMm || 80}mm auto; margin: 0 !important; }`;
+
+    const imgWrapStyle = isA4
+        ? `width: 100%; max-width: 210mm; margin: 0 auto; padding: ${a4Pad}mm; box-sizing: border-box; text-align: center;`
+        : `width: 100%; max-width: ${cfg.bodyMm || cfg.paperMm || 76}mm; margin: 0 auto; padding: ${Math.max(1, Math.min(3, (cfg.padMm || 2) / 2))}mm; box-sizing: border-box;`;
+
+    const pagesHtml = urls.map((u, idx) =>
+        `<div class="skm-png-page" style="${imgWrapStyle}${idx < urls.length - 1 ? ' page-break-after: always; break-after: page;' : ''}"><img src="${u}" style="width:100%; height:auto; display:block; margin:0 auto;" /></div>`
+    ).join('');
+
+    const sys = window.sysSettings || {};
+    if (window.SKMDesktopBridge && window.SKMDesktopBridge.isDesktopApp && (sys.silentPrintMode === 'desktop_silent' || sys.silentPrintMode === 'bridge')) {
+        try {
+            window.SKMDesktopBridge.printSilentHtml({
+                html: pagesHtml,
+                deviceName: (sys.cashierWinPrinter || '').trim(),
+                paperMm: cfg.paperMm || 80,
+                title: customTitle
+            });
+            return true;
+        } catch (_) {}
+    }
+
+    const oldFrame = document.getElementById('skmHiddenPrintFrame');
+    if (oldFrame) oldFrame.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'skmHiddenPrintFrame';
+    iframe.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0; visibility:hidden;';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title></title><style>
+        ${pageCss}
+        html, body { width: 100%; margin: 0; padding: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        img { image-rendering: -webkit-optimize-contrast; max-width: 100%; height: auto; display: block; }
+    </style></head><body>${pagesHtml}</body></html>`);
+    doc.close();
+
+    let printed = false;
+    const doPrint = () => {
+        if (printed) return;
+        printed = true;
+        try {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+        } catch (e) {
+            window.print();
+        }
+    };
+
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    Promise.all(imgs.map(im => new Promise(res => {
+        if (im.complete) return res();
+        im.onload = res;
+        im.onerror = res;
+    }))).then(() => setTimeout(doPrint, 80));
+    setTimeout(doPrint, 700);
+    return true;
+};
+
+// 🖨️ Reprint Button inside Invoice View Modal:
+// - A4 Mode: Prints Crisp Multi-Page Vector Boxed HTML (NO sliced rows across page breaks!)
+// - Thermal 80mm / 58mm Mode: Prints Exact PNG identical to Download PNG
+window.reprintInvoice = async function() {
+    const captureArea = document.getElementById('invoiceCaptureArea');
+    if (!captureArea) {
+        if (typeof window.showToast === 'function') window.showToast('❌ រកមិនឃើញផ្ទាំងវិក្កយបត្រទេ!', true);
+        return;
+    }
+
+    const inv = window._skmFindCurrentViewingInvoice();
+    const invIdTxt = (inv && (inv.id || inv.invoiceNo)) || (document.getElementById('viewInvoiceIdDisplay')?.innerText || 'Receipt').trim();
+    const cfg = (typeof window.getActiveReceiptConfig === 'function') ? window.getActiveReceiptConfig() : {};
+    const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+
+    if (!isA4 && window.SKMWebBtPrinter && window.SKMWebBtPrinter.isEnabled() && window.SKMWebBtPrinter.isConnected()) {
+        window.SKMWebBtPrinter.printHtml(captureArea.innerHTML, { title: invIdTxt, isPaid: false });
+        return;
+    }
+
+    // ✅ A4 Formal Vector Print (Zero sliced rows + repeating header across pages!)
+    if (isA4) {
+        const a4Html = inv ? window._skmBuildFormalA4InvoiceHTML(inv) : captureArea.innerHTML;
+        if (typeof window.executePrint === 'function') {
+            window.executePrint(a4Html, `Invoice - ${invIdTxt}`, { skipPngRaster: true });
+            return;
+        }
+    }
+
+    if (typeof window.showToast === 'function') window.showToast('🖨️ កំពុងរៀបចំបោះពុម្ពឱ្យដូចរូបភាព PNG...');
+    try {
+        const png = await window._skmCaptureNodeOrHtmlToPng(captureArea);
+        if (png && png.dataUrl) {
+            window._skmPrintPngDataUrls([png.dataUrl], `Receipt - ${invIdTxt}`);
+            return;
+        }
+    } catch (err) {
+        console.warn('[SKM Reprint PNG Fallback]', err);
+    }
+
+    if (typeof window.executePrint === 'function') {
+        window.executePrint(captureArea.innerHTML, `Receipt - ${invIdTxt}`, { skipPngRaster: true });
+    }
+};
+
+
+// ==========================================
+// 24. SMART OLD-INVOICE COST (COGS) & PROFIT RECALCULATION ENGINE (v12.51)
+// Fixes negative Net Profit caused by old bills retaining wrong cost (e.g. KHR typed as USD)
+// Syncs corrected Inventory costs -> Local invoices + Supabase pos_orders + pos_daily_summary!
+// ==========================================
+window._skmAnalyzeOldInvoiceCogs = function() {
+    const invArr = Array.isArray(window.inventory) ? window.inventory : [];
+    const ordArr = Array.isArray(window.invoices) ? window.invoices : [];
+    const rate = parseFloat(window.cartRate || window.sysSettings?.exchangeRate || document.getElementById('globalExchangeRate')?.value || 4000) || 4000;
+
+    const byId = new Map();
+    const byCustom = new Map();
+    const byName = new Map();
+    const norm = (s) => String(s || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+    invArr.forEach(p => {
+        if (!p) return;
+        if (p.id !== undefined && p.id !== null) byId.set(String(p.id), p);
+        if (p.customId) byCustom.set(String(p.customId).trim().toLowerCase(), p);
+        if (p.name) {
+            const nk = norm(p.name);
+            if (!byName.has(nk)) byName.set(nk, p);
+        }
+    });
+
+    const findCurrentProd = (it) => {
+        if (!it) return null;
+        const baseId = String((it.isSpicyBowl && it.baseProdId) ? it.baseProdId : (it.id || '')).trim();
+        if (baseId && byId.has(baseId)) return byId.get(baseId);
+        if (it.customId && byCustom.has(String(it.customId).trim().toLowerCase())) return byCustom.get(String(it.customId).trim().toLowerCase());
+        if (it.name && byName.has(norm(it.name))) return byName.get(norm(it.name));
+        return null;
+    };
+
+    let totalRevenue = 0;
+    let totalExpenses = 0;
+    let oldTotalCogs = 0;
+    let newTotalCogsAll = 0;
+    let newTotalCogsAbnormal = 0;
+    const allChanges = [];
+    const abnormalChanges = [];
+    const affectedInvAll = new Set();
+    const affectedInvAbnormal = new Set();
+
+    (window.expenses || []).forEach(exp => {
+        if (!exp) return;
+        const amt = parseFloat(exp.amount) || 0;
+        if (amt > 0) totalExpenses += amt;
+    });
+
+    ordArr.forEach((inv, invIdx) => {
+        if (!inv) return;
+        const st = String(inv.status || 'unpaid').toLowerCase();
+        if (st === 'void' || st === 'cancelled' || st === 'refunded') return;
+        const totAmt = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0;
+        if (st === 'paid') totalRevenue += totAmt;
+        else totalRevenue += (parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || 0);
+
+        const invId = String(inv.id || inv.invoiceNo || `INV-${invIdx}`);
+        const items = Array.isArray(inv.items) ? inv.items : [];
+
+        items.forEach((it, itemIdx) => {
+            if (!it) return;
+            const qty = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+            const unitPrice = parseFloat(it.price) > 0 ? parseFloat(it.price) : ((parseFloat(it.riel) || 0) / rate);
+            const origP = findCurrentProd(it);
+            const storedCost = parseFloat(it.cost) || 0;
+            const effectiveOldCost = storedCost > 0 ? storedCost : (origP ? (parseFloat(origP.cost) || 0) : 0);
+            oldTotalCogs += effectiveOldCost * qty;
+
+            let targetCost = effectiveOldCost;
+            let sourceNote = '';
+            let isKhrSuspect = false;
+
+            if (Array.isArray(it.doseItems) && it.doseItems.length > 0) {
+                let sumDoseCost = 0;
+                it.doseItems.forEach(comp => {
+                    const cp = byId.get(String(comp.id));
+                    sumDoseCost += (cp ? (parseFloat(cp.cost) || 0) : 0) * (parseFloat(comp.qty) || 1);
+                });
+                if (sumDoseCost > 0) {
+                    targetCost = Number(sumDoseCost.toFixed(4));
+                    sourceNote = 'កញ្ចប់ថ្នាំផ្សំ (Dose Pack)';
+                }
+            } else if (origP) {
+                const curInvCost = parseFloat(origP.cost) || 0;
+                // Guard: if inventory itself still has KHR typed as USD, warn clearly!
+                if (curInvCost >= 500 && unitPrice > 0 && curInvCost > unitPrice * 5 && (curInvCost / rate) <= unitPrice * 2.5) {
+                    isKhrSuspect = true;
+                    targetCost = Number((curInvCost / rate).toFixed(4));
+                    sourceNote = `⚠️ ស្តុកនៅជាប់លុយរៀល (${curInvCost.toLocaleString()} ៛ ÷ ${rate})`;
+                } else {
+                    targetCost = curInvCost;
+                    if (effectiveOldCost >= 500 && unitPrice > 0 && effectiveOldCost > unitPrice * 5) {
+                        isKhrSuspect = true;
+                        sourceNote = '🇰🇭 វិក្កយបត្រចាស់ច្រឡំលុយរៀល ➔ តម្លៃដើមថ្មីក្នុងស្តុក';
+                    } else {
+                        sourceNote = 'តាមតម្លៃដើមបច្ចុប្បន្នក្នុងស្តុក';
+                    }
+                }
+            } else if (effectiveOldCost >= 500 && unitPrice > 0 && effectiveOldCost > unitPrice * 5 && (effectiveOldCost / rate) <= unitPrice * 2.5) {
+                isKhrSuspect = true;
+                targetCost = Number((effectiveOldCost / rate).toFixed(4));
+                sourceNote = `🇰🇭 បម្លែងលុយរៀល (${effectiveOldCost.toLocaleString()} ៛ ÷ ${rate})`;
+            }
+
+            const diffPerUnit = effectiveOldCost - targetCost;
+            const totalDiff = diffPerUnit * qty; // Positive = lowers COGS = increases Net Profit!
+            const hasChange = Math.abs(diffPerUnit) > 0.001;
+            const isAbnormal = hasChange && (
+                isKhrSuspect ||
+                (unitPrice > 0 && effectiveOldCost > unitPrice && targetCost <= unitPrice) ||
+                (effectiveOldCost >= 100 && unitPrice > 0 && unitPrice < 50) ||
+                (effectiveOldCost === 0 && targetCost > 0)
+            );
+
+            newTotalCogsAll += (hasChange ? targetCost : effectiveOldCost) * qty;
+            newTotalCogsAbnormal += (isAbnormal ? targetCost : effectiveOldCost) * qty;
+
+            if (hasChange) {
+                const rec = {
+                    invIdx,
+                    itemIdx,
+                    invId,
+                    date: inv.date || '',
+                    customer: inv.customerName || inv.customer || 'អតិថិជនទូទៅ',
+                    itemName: it.name || it.title || 'ទំនិញ',
+                    qty,
+                    unitPrice,
+                    oldCost: effectiveOldCost,
+                    newCost: targetCost,
+                    profitImpact: totalDiff,
+                    isKhrSuspect,
+                    isAbnormal,
+                    sourceNote
+                };
+                allChanges.push(rec);
+                affectedInvAll.add(invId);
+                if (isAbnormal) {
+                    abnormalChanges.push(rec);
+                    affectedInvAbnormal.add(invId);
+                }
+            }
+        });
+    });
+
+    allChanges.sort((a, b) => Math.abs(b.profitImpact) - Math.abs(a.profitImpact));
+    abnormalChanges.sort((a, b) => Math.abs(b.profitImpact) - Math.abs(a.profitImpact));
+
+    return {
+        rate,
+        totalRevenue,
+        totalExpenses,
+        oldTotalCogs,
+        newTotalCogsAll,
+        newTotalCogsAbnormal,
+        oldNetProfit: totalRevenue - oldTotalCogs - totalExpenses,
+        newNetProfitAll: totalRevenue - newTotalCogsAll - totalExpenses,
+        newNetProfitAbnormal: totalRevenue - newTotalCogsAbnormal - totalExpenses,
+        allChanges,
+        abnormalChanges,
+        affectedInvAllCount: affectedInvAll.size,
+        affectedInvAbnormalCount: affectedInvAbnormal.size
+    };
+};
+
+window.openRecalculateCogsModal = function() {
+    const role = String(window.currentRole || window.activeUser?.role || '').toLowerCase();
+    if (role !== 'admin' && role !== 'manager') {
+        if (typeof window.showToast === 'function') window.showToast('⛔ មានតែ Admin ឬ Manager ប៉ុណ្ណោះអាចប្រើមុខងារនេះបាន!', true);
+        return;
+    }
+
+    let modal = document.getElementById('skmRecalcCogsModal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'skmRecalcCogsModal';
+        modal.style.cssText = 'display:none; position:fixed; inset:0; z-index:100050; background:rgba(2,6,23,0.82); justify-content:center; align-items:center; padding:12px; font-family:"Kantumruy Pro","Battambang","Nunito",sans-serif;';
+        modal.onclick = (e) => { if (e.target === modal) modal.style.display = 'none'; };
+        modal.innerHTML = `
+            <div style="background:var(--bg-card,#0f172a); color:var(--text-main,#f8fafc); width:100%; max-width:900px; max-height:92vh; border-radius:18px; border:1px solid var(--border,rgba(148,163,184,0.28)); box-shadow:0 24px 60px rgba(0,0,0,0.55); display:flex; flex-direction:column; overflow:hidden;">
+                <div style="padding:14px 18px; display:flex; justify-content:space-between; align-items:center; gap:10px; border-bottom:1px solid var(--border); background:rgba(16,185,129,0.1);">
+                    <div>
+                        <strong style="font-size:16px; color:#10b981;">💹 គណនាចំណេញ &amp; កែថ្លៃដើមវិក្កយបត្រចាស់ (Sync COGS ពីស្តុក)</strong>
+                        <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">ជួសជុលប្រាក់ចំណេញដក (-) ពេលវិក្កយបត្រចាស់នៅជាប់តម្លៃដើមខុស ឬច្រឡំដាក់លុយរៀល (៛) ជាដុល្លារ ($)</div>
+                    </div>
+                    <button type="button" class="btn btn-outline" style="border:none; font-size:18px; padding:4px 10px;" onclick="document.getElementById('skmRecalcCogsModal').style.display='none'">✕</button>
+                </div>
+                <div id="skmRecalcCogsBody" style="padding:15px 18px; overflow-y:auto; flex:1; display:flex; flex-direction:column; gap:12px;"></div>
+            </div>`;
+        document.body.appendChild(modal);
+    }
+
+    window.renderRecalculateCogsModal();
+    modal.style.display = 'flex';
+};
+
+window.renderRecalculateCogsModal = function() {
+    const body = document.getElementById('skmRecalcCogsBody');
+    if (!body) return;
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    const fM = (n) => (Number(n) < 0 ? '-$' : '$') + Math.abs(Number(n) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const a = window._skmAnalyzeOldInvoiceCogs();
+    const profitGainAll = a.newNetProfitAll - a.oldNetProfit;
+
+    const previewRows = a.allChanges.slice(0, 60).map((r, i) => `
+        <div style="padding:9px 12px; border-radius:10px; border:1px solid var(--border); border-left:4px solid ${r.isKhrSuspect ? '#ef4444' : (r.isAbnormal ? '#f59e0b' : '#10b981')}; background:rgba(15,23,42,0.05); display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+            <div style="flex:1; min-width:220px;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <span style="font-size:11px; font-weight:900; padding:1px 6px; border-radius:5px; background:rgba(148,163,184,0.2); font-family:monospace;">#${i + 1}</span>
+                    ${r.isKhrSuspect ? '<span style="font-size:11px; font-weight:900; padding:2px 7px; border-radius:999px; background:rgba(239,68,68,0.16); color:#ef4444; border:1px solid rgba(239,68,68,0.35);">🇰🇭 ច្រឡំលុយរៀល</span>' : ''}
+                    <strong style="font-size:13.5px;">${esc(r.itemName)}</strong>
+                    <span style="font-size:11px; color:var(--text-muted); font-family:monospace;">[${esc(r.invId)}]</span>
+                </div>
+                <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">
+                    ${esc(r.date)} • លក់ ${fM(r.unitPrice)} × ${r.qty} • ${esc(r.sourceNote)}
+                </div>
+            </div>
+            <div style="text-align:right; font-size:12.5px; font-weight:800; white-space:nowrap;">
+                <div>ដើម៖ <span style="color:#ef4444; text-decoration:line-through;">${fM(r.oldCost)}</span> ➔ <span style="color:#10b981;">${fM(r.newCost)}</span></div>
+                <div style="font-size:11.5px; color:${r.profitImpact >= 0 ? '#10b981' : '#f59e0b'};">ចំណេញ៖ ${r.profitImpact >= 0 ? '+' : ''}${fM(r.profitImpact)}</div>
+            </div>
+        </div>
+    `).join('');
+
+    body.innerHTML = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(175px,1fr)); gap:9px;">
+            <div style="padding:11px 13px; border-radius:12px; border:1px solid var(--border); background:rgba(15,23,42,0.06);">
+                <div style="font-size:11px; color:var(--text-muted);">📉 ចំណេញសុទ្ធបច្ចុប្បន្ន (មុនកែ)</div>
+                <div style="font-size:20px; font-weight:900; color:${a.oldNetProfit < 0 ? '#ef4444' : '#10b981'};">${fM(a.oldNetProfit)}</div>
+                <div style="font-size:11px; color:var(--text-muted);">ថ្លៃដើមចាស់៖ ${fM(a.oldTotalCogs)}</div>
+            </div>
+            <div style="padding:11px 13px; border-radius:12px; border:1.5px solid #10b981; background:rgba(16,185,129,0.08);">
+                <div style="font-size:11px; color:#10b981; font-weight:800;">✨ ចំណេញសុទ្ធថ្មី (ក្រោយកែតាមស្តុក)</div>
+                <div style="font-size:20px; font-weight:900; color:${a.newNetProfitAll < 0 ? '#f59e0b' : '#10b981'};">${fM(a.newNetProfitAll)}</div>
+                <div style="font-size:11px; color:var(--text-muted);">ថ្លៃដើមថ្មី៖ ${fM(a.newTotalCogsAll)} (${profitGainAll >= 0 ? '+' : ''}${fM(profitGainAll)})</div>
+            </div>
+            <div style="padding:11px 13px; border-radius:12px; border:1px solid var(--border); background:rgba(15,23,42,0.06);">
+                <div style="font-size:11px; color:var(--text-muted);">🧾 វិក្កយបត្រជាប់ថ្លៃដើមខុស/ចាស់</div>
+                <div style="font-size:20px; font-weight:900; color:#38bdf8;">${a.affectedInvAllCount} វិក្កយបត្រ</div>
+                <div style="font-size:11px; color:var(--text-muted);">${a.allChanges.length} ធាតុ (ខុសធ្ងន់៖ ${a.abnormalChanges.length})</div>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between; padding:10px 12px; border-radius:12px; border:1px dashed var(--primary,#10b981); background:rgba(16,185,129,0.06);">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" id="skmBtnRecalcAll" class="btn btn-success" style="padding:8px 14px; font-size:12.5px; font-weight:800;" ${a.allChanges.length === 0 ? 'disabled' : ''} onclick="window.runRecalculateOldInvoicesCogs('all')">
+                    ✅ អាប់ដេតថ្លៃដើមទាំងអស់តាមស្តុក (${a.allChanges.length} ធាតុ) + Cloud
+                </button>
+                <button type="button" id="skmBtnRecalcAbn" class="btn btn-warning" style="padding:8px 13px; font-size:12.5px; font-weight:800;" ${a.abnormalChanges.length === 0 ? 'disabled' : ''} onclick="window.runRecalculateOldInvoicesCogs('abnormal')">
+                    🇰🇭 កែតែធាតុខុសធ្ងន់/លុយរៀល (${a.abnormalChanges.length})
+                </button>
+            </div>
+            <button type="button" id="skmBtnResyncSum" class="btn btn-outline" style="padding:8px 12px; font-size:12px; border-color:#38bdf8; color:#38bdf8;" onclick="window.runRecalculateOldInvoicesCogs('summary_only')">
+                ☁️ Sync ប្រវត្តិសង្ខេប Cloud ឡើងវិញ
+            </button>
+        </div>
+
+        <div style="font-size:12px; color:var(--text-muted);">
+            ${a.allChanges.length > 0
+                ? `📋 បញ្ជីទំនិញក្នុងវិក្កយបត្រចាស់ដែលខុសពីតម្លៃដើមថ្មីក្នុងស្តុក (តម្រៀបតាមធំបំផុតមុន — បង្ហាញ ${Math.min(60, a.allChanges.length)} / ${a.allChanges.length})៖`
+                : '✅ វិក្កយបត្រទាំងអស់មានថ្លៃដើមត្រូវគ្នានឹងស្តុកបច្ចុប្បន្នហើយ! បើ Dashboard នៅជាប់លេខចាស់ សូមចុច «☁️ Sync ប្រវត្តិសង្ខេប Cloud ឡើងវិញ»។'
+            }
+        </div>
+        <div style="display:flex; flex-direction:column; gap:7px;">
+            ${previewRows}
+        </div>
+    `;
+};
+
+window.runRecalculateOldInvoicesCogs = async function(mode = 'all') {
+    const role = String(window.currentRole || window.activeUser?.role || '').toLowerCase();
+    if (role !== 'admin' && role !== 'manager') return;
+
+    const btnAll = document.getElementById('skmBtnRecalcAll');
+    const btnAbn = document.getElementById('skmBtnRecalcAbn');
+    const btnSum = document.getElementById('skmBtnResyncSum');
+    [btnAll, btnAbn, btnSum].forEach(b => { if (b) b.disabled = true; });
+
+    try {
+        const analysis = window._skmAnalyzeOldInvoiceCogs();
+        const targetChanges = mode === 'abnormal'
+            ? analysis.abnormalChanges
+            : (mode === 'summary_only' ? [] : analysis.allChanges);
+
+        const touchedInvoices = new Map();
+        targetChanges.forEach(ch => {
+            const inv = window.invoices && window.invoices[ch.invIdx];
+            if (!inv || !Array.isArray(inv.items) || !inv.items[ch.itemIdx]) return;
+            inv.items[ch.itemIdx].cost = ch.newCost;
+            touchedInvoices.set(ch.invId, inv);
+        });
+
+        if (touchedInvoices.size > 0) {
+            if (typeof window.showToast === 'function') {
+                window.showToast(`⏳ កំពុងអាប់ដេតថ្លៃដើមលើវិក្កយបត្រ ${touchedInvoices.size} សន្លឹកឡើង Cloud...`);
+            }
+            window.SKM.safeSetItem(window.getBranchKey('invoices_pro'), JSON.stringify(window.SKM.slimInvoicesForLocal(window.invoices)));
+
+            if (window.supabaseClient && navigator.onLine) {
+                const branchId = window.SKM.getBranchId();
+                const payload = Array.from(touchedInvoices.values()).map(inv => ({
+                    id: String(inv.id || inv.invoiceNo),
+                    branch_id: branchId,
+                    customer_name: inv.customerName || inv.customer || 'អតិថិជនទូទៅ',
+                    customer_phone: inv.customerPhone || inv.phone || '',
+                    total_amount: parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0,
+                    paid_amount: parseFloat(inv.paidUsd !== undefined ? inv.paidUsd : (inv.paidAmount || 0)) || 0,
+                    status: inv.status || 'unpaid',
+                    seller: inv.seller || inv.cashier || '',
+                    order_data: (inv.items || []).map(window.SKM.slimInvoiceItem),
+                    note: inv.note || '',
+                    timestamp: inv.timestamp || Date.now()
+                }));
+                for (let i = 0; i < payload.length; i += 40) {
+                    const { error } = await window.supabaseClient
+                        .from('pos_orders')
+                        .upsert(payload.slice(i, i + 40), { onConflict: 'id' });
+                    if (error) console.warn('[SKM RecalcCOGS] pos_orders upsert warning:', error);
+                }
+            }
+        }
+
+        // Always force-recompute & overwrite Cloud pos_daily_summary so Dashboard updates immediately!
+        if (window.SKM && window.SKM.dailySummary) {
+            await window.SKM.dailySummary.syncCompleteLiveDays(true);
+        }
+        if (typeof window.touchCloudSync === 'function') await window.touchCloudSync();
+        if (typeof window.logAction === 'function' && touchedInvoices.size > 0) {
+            window.logAction('update', 'ប្រាក់ចំណេញ & ថ្លៃដើម (COGS)', touchedInvoices.size, `អាប់ដេតថ្លៃដើមវិក្កយបត្រចាស់ (${targetChanges.length} ធាតុ)`, window.activeUser);
+        }
+        if (typeof window.renderDashboard === 'function') window.renderDashboard();
+        if (typeof window.renderUnpaid === 'function') window.renderUnpaid();
+        if (typeof window.renderRecalculateCogsModal === 'function') window.renderRecalculateCogsModal();
+
+        const fresh = window._skmAnalyzeOldInvoiceCogs();
+        const profitTxt = (fresh.oldNetProfit < 0 ? '-$' : '$') + Math.abs(fresh.oldNetProfit).toFixed(2);
+        if (typeof window.showToast === 'function') {
+            window.showToast(
+                mode === 'summary_only'
+                    ? `✅ បាន Sync ប្រវត្តិសង្ខេប Cloud ឡើងវិញ! ចំណេញសុទ្ធ៖ ${profitTxt}`
+                    : `✅ អាប់ដេតថ្លៃដើម ${touchedInvoices.size} វិក្កយបត្រ + Cloud ជោគជ័យ! ចំណេញសុទ្ធថ្មី៖ ${profitTxt}`
+            );
+        }
+    } catch (err) {
+        console.error('[SKM RecalcCOGS Error]', err);
+        if (typeof window.showToast === 'function') window.showToast('❌ មានបញ្ហាក្នុងការអាប់ដេត៖ ' + (err?.message || 'Error'), true);
+    } finally {
+        [btnAll, btnAbn, btnSum].forEach(b => { if (b) b.disabled = false; });
+    }
+};

@@ -336,6 +336,7 @@
         <div class="nav-item" id="nav-expenses" onclick="window.switchTab('expenses', '📉 ការចំណាយ (Expenses)', this)"><i>📉</i> ការចំណាយ</div>
         <div class="nav-item" id="nav-history" onclick="window.switchTab('history', '📜 ប្រវត្តិប្រតិបត្តិការ (Activity Logs)', this)"><i>📜</i> ប្រតិបត្តិការ</div>
         <div class="nav-item" id="nav-settings" onclick="window.switchTab('settings', '⚙️ ការកំណត់ប្រព័ន្ធ (Settings)', this)"><i>⚙️</i> ការកំណត់</div>
+        <div class="nav-item" id="nav-admin-settings" style="display: none; color: #06b6d4;" onclick="window.open('admin_settings.html?branch=' + encodeURIComponent(window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1'), '_blank')" title="បើកផ្ទាំង Admin Settings (Master POS & Menu)"><i>🛠️</i> Admin Settings</div>
         <div class="nav-item" id="nav-about" onclick="window.switchTab('about', 'ℹ️ អំពីប្រព័ន្ធ (About & Version)', this)"><i>ℹ️</i> អំពីប្រព័ន្ធ</div>
         
         <div style="flex-grow: 1;"></div>
@@ -1542,9 +1543,9 @@
     <script src="auth.js"></script>
     <script src="inventory.js?v=12.35"></script>
     <script src="pos.js?v=12.45"></script>
-    <script src="finance.js?v=12.51"></script>
+    <script src="finance.js?v=12.55"></script>
     <script src="customer.js"></script>
-    <script src="main.js?v=12.54"></script>
+    <script src="main.js?v=12.55"></script>
 
     <!-- កូដចុះឈ្មោះ Service Worker និងមុខងារ Helper Globals -->
     <script>
