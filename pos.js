@@ -172,6 +172,10 @@ window.SKM_BUSINESS_UNIT_PRESETS = {
         units: ['ចាន', 'ឈុត', 'ឆ្នាំង', 'ចង្កាក់', 'កែវ', 'ដប', 'កំប៉ុង', 'គីឡូ', 'ខាំ', 'កេះ'],
         placeholder: 'ឧ. ចាន, ឈុត, កែវ, គីឡូ'
     },
+    spicy_noodle: {
+        units: ['ចាន', 'ឈុត', 'ចង្កាក់', 'កែវ', 'ដប', 'កំប៉ុង', 'ថាស'],
+        placeholder: 'ឧ. ចាន, ឈុត, កែវ, ដប'
+    },
     mart: {
         units: ['កេះ', 'ឡូ', 'យួរ', 'ប្រអប់', 'កញ្ចប់', 'ដប', 'កំប៉ុង', 'បេ', 'គីឡូ', 'ឯកតា'],
         placeholder: 'ឧ. កេះ, ឡូ, ប្រអប់, ដប'
@@ -198,6 +202,7 @@ window.detectBranchBusinessProfile = function() {
     const p2 = (sys.pos2Enabled && typeof sys.pos2Enabled === 'object') ? sys.pos2Enabled : {};
     const p3 = (sys.pos3Enabled && typeof sys.pos3Enabled === 'object') ? sys.pos3Enabled : {};
     if (pf.pharmacyPro === true) return 'pharmacy';
+    if (pf.spicyNoodlePro === true) return 'spicy_noodle';
     if (pf.restaurantPro === true) return 'restaurant';
     if (sys.toggleCafeAddons === true || pf.posModifiers === true) return 'cafe';
     if (pf.serialImei === true || p3.serialWarranty === true) return 'electronics';
@@ -297,6 +302,10 @@ window.getPosCartQtyMap = function() {
         const q = parseInt(c.cartQty) || 0;
         const k1 = String(c.id);
         map[k1] = (map[k1] || 0) + q;
+        if (c.isSpicyBowl && c.baseProdId) {
+            const k2 = String(c.baseProdId);
+            map[k2] = (map[k2] || 0) + q;
+        }
         if (c.skmVariantMeta && c.skmVariantMeta.parentId) {
             const kp = String(c.skmVariantMeta.parentId);
             map[kp] = (map[kp] || 0) + q;
@@ -922,7 +931,7 @@ window.getCartItemUnitPricing = function(c) {
     }
     const rate = window.cartRate || 4000;
     const isCustomPriced = Boolean(c.isCombo || c.isDosePack || c.skmMultiUnit || c.skmVariantMeta || c.skmBundleMeta || c._isMarketPrice || c._isQuickExtra || (c.phOverridePrice != null && !isNaN(parseFloat(c.phOverridePrice))));
-    const baseLookupId = c.id;
+    const baseLookupId = c.isSpicyBowl && c.baseProdId ? c.baseProdId : c.id;
     const origProd = isCustomPriced ? null : (window.inventory || []).find(i => i && String(i.id) === String(baseLookupId));
 
     // Cache immutable base price for non-inventory items (Combo / Market / Quick Extra) so repeated renderCart() NEVER compounds discounts or modifiers!
@@ -967,7 +976,7 @@ window.updateCartQty = function(id, change) {
     if (!cItem) return;
     const isAdHocItem = Boolean(cItem._isMarketPrice || cItem._isQuickExtra || cItem._isVipRoomFee || String(cItem.id || '').startsWith('INV_ITEM_'));
     const isSpecialPack = Boolean(cItem.isCombo || cItem.isDosePack || cItem.skmMultiUnit || cItem.skmVariantMeta || cItem.skmBundleMeta || isAdHocItem);
-    const lookupId = (cItem.isFoc && cItem.focBaseId) ? cItem.focBaseId : id;
+    const lookupId = (cItem.isFoc && cItem.focBaseId) ? cItem.focBaseId : ((cItem.isSpicyBowl && cItem.baseProdId) ? cItem.baseProdId : id);
     const p = isSpecialPack ? null : (window.inventory || []).find(i => i && String(i.id) === String(lookupId)); 
     if (!isSpecialPack && !p && change > 0) return;
     const isUnlimited = isAdHocItem || (!isSpecialPack && p && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p));
@@ -1000,7 +1009,7 @@ window.setCartQtyManually = function(id, val) {
         if (!cItem) return;
         const isAdHocItem = Boolean(cItem._isMarketPrice || cItem._isQuickExtra || cItem._isVipRoomFee || String(cItem.id || '').startsWith('INV_ITEM_'));
         const isSpecialPack = Boolean(cItem.isCombo || cItem.isDosePack || cItem.skmMultiUnit || cItem.skmVariantMeta || cItem.skmBundleMeta || isAdHocItem);
-        const lookupId = (cItem.isFoc && cItem.focBaseId) ? cItem.focBaseId : id;
+        const lookupId = (cItem.isFoc && cItem.focBaseId) ? cItem.focBaseId : ((cItem.isSpicyBowl && cItem.baseProdId) ? cItem.baseProdId : id);
         const p = isSpecialPack ? null : (window.inventory || []).find(i => i && String(i.id) === String(lookupId)); 
         if(!isSpecialPack && !p) return;
         const isUnlimited = isAdHocItem || (!isSpecialPack && p && typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p));
@@ -1102,7 +1111,7 @@ window.resetQuickEditCartPrice = function() {
             }
         }
     } else {
-        const baseId = item.id;
+        const baseId = (item.isSpicyBowl && item.baseProdId) ? item.baseProdId : item.id;
         const orig = (window.inventory || []).find(p => p && String(p.id) === String(baseId));
         if (orig) { item.price = parseFloat(orig.price) || 0; item.riel = parseFloat(orig.riel) || 0; }
         else if (item._baseUnitUsd != null) { item.price = Number(item._baseUnitUsd) || 0; item.riel = Math.round(item.price * rateNow); }
@@ -1117,7 +1126,7 @@ window.saveQuickEditCartPrice = function() {
     const item = (window.cart || []).find(c => c && String(c.id) === String(cid));
     if (!item) return;
     const nextVal = Math.max(0, Number((parseFloat(document.getElementById('skmQpInp')?.value) || 0).toFixed(2)));
-    const baseId = item.id;
+    const baseId = (item.isSpicyBowl && item.baseProdId) ? item.baseProdId : item.id;
     const origProd = (window.inventory || []).find(p => p && String(p.id) === String(baseId));
     const origUsd = origProd ? (parseFloat(origProd.price) || 0) : (parseFloat(item._origPrice ?? item.price) || 0);
     const prevUsd = Number(window.getCartItemUnitPricing(item).baseUsd || item.price || 0);
@@ -1250,7 +1259,12 @@ window.renderCart = function() {
             if (pfAdv.posModifiers && !c.isCombo) {
                 advItemBtns += `<button type="button" onclick="window.openPosModifierModal && window.openPosModifierModal('${window.escapeJsAttr(c.id)}')" title="ជម្រើស Size/ស្ករ/ទឹកកក & ក្តារចុចលេខ" style="border:1px solid var(--border); background:transparent; color:var(--primary); border-radius:5px; padding:1px 5px; font-size:10px; cursor:pointer; margin-left:3px;">⚙️</button>`;
             }
-            if ((pfAdv.orderModes || pfAdv.restaurantPro) && !c.isFoc) {
+            if (pfAdv.spicyNoodlePro === true && !c.isFoc && !c.isCombo) {
+                const hasSp = (c.spicyLevel !== undefined && c.spicyLevel !== '') || Boolean(c.kitchenNote);
+                const spTxt = (c.spicyLevel !== undefined && c.spicyLevel !== '') ? `🌶️${window.escapeHTML(String(c.spicyLevel))}` : (c.kitchenNote ? '📝Note✓' : '🌶️ហឹរ/Note');
+                advItemBtns += `<button type="button" onclick="window.openSpicyNoodleBowlModal && window.openSpicyNoodleBowlModal('${window.escapeJsAttr(c.id)}')" title="រើសកម្រិតហឹរ (0-7) & Note តាមចាន" style="border:1px solid ${hasSp ? '#ef4444' : 'var(--border)'}; background:${hasSp ? 'rgba(239,68,68,0.18)' : 'transparent'}; color:${hasSp ? '#ef4444' : 'var(--text-muted)'}; border-radius:5px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer; margin-left:3px;">${spTxt}</button>`;
+            }
+            if ((pfAdv.orderModes || pfAdv.restaurantPro || pfAdv.spicyNoodlePro) && !c.isFoc) {
                 const isTk = Boolean(c.isTakeaway);
                 advItemBtns += `<button type="button" onclick="window.toggleCartItemTakeaway && window.toggleCartItemTakeaway('${window.escapeJsAttr(c.id)}')" title="ដាក់មុខនេះជាទិញខ្ចប់ (Takeaway)" style="border:1px solid ${isTk ? '#f97316' : 'var(--border)'}; background:${isTk ? 'rgba(249,115,22,0.22)' : 'transparent'}; color:${isTk ? '#f97316' : 'var(--text-muted)'}; border-radius:5px; padding:1px 5px; font-size:10px; font-weight:800; cursor:pointer; margin-left:3px;">🛍️${isTk ? 'ខ្ចប់' : ''}</button>`;
             }
@@ -1728,7 +1742,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     const variantBundleParentsToSync = [];
     window.cart.forEach((c, index) => {
         if(!c) return; 
-        const chkProdId = c.id;
+        const chkProdId = (c.isSpicyBowl && c.baseProdId) ? c.baseProdId : c.id;
         const idx = c.isCombo ? -1 : (window.inventory || []).findIndex(p => p && String(p.id) === String(chkProdId));
         const pr = window.getCartItemUnitPricing(c);
         let effectiveUsd = pr.finalUnitUsd;

@@ -206,6 +206,11 @@ const DEMOS = [
         feats: ['ផ្ទាំង Home ទៅយកផ្ទាល់ (Pickup) / ញ៉ាំនៅហាង (QR តុ)', 'រើស Size S/M/L + ស្ករ 0–150% + ទឹកកក + Topping', 'កាមេរ៉ាស្កេន QR តុផ្ទាល់ & រើសម៉ោងមកយក', 'ប្រព័ន្ធសន្សំពិន្ទុ Cloud + កូដប្រូម៉ូសិន']
     },
     {
+        style: 'spicy_noodle', ico: '🍜', title: 'ហាងមីហឹរ (Spicy Noodle)', sub: 'Spicy Level 0–7 Pro',
+        brand: '#dc2626', dark: '#991b1b',
+        feats: ['ប៊ូតុងរើសកម្រិតហឹរ 0 ដល់ 7 ច្បាស់ៗតាមចាន', 'កាមេរ៉ាស្កេន QR តុ & កត់ចំណាំផ្ទះបាយ', 'បំបែកទឹកស៊ុបដាច់សម្រាប់ខ្ចប់ ឬដឹកជញ្ជូន', 'ភ្ជាប់ផ្ទាល់ចូល POS & Telegram ផ្ទះបាយ']
+    },
+    {
         style: 'restaurant', ico: '🍽️', title: 'ភោជនីយដ្ឋាន & អាហារដ្ឋាន', sub: 'Modern Dining App',
         brand: '#b45309', dark: '#92400e',
         feats: ['ស្កេន QR តុ ឬរើសបន្ទប់ VIP ដោយខ្លួនឯង', 'ជម្រើសចានធម្មតា/ពិសេស + កម្រិតហឹរ + Add-ons', 'តាមដានស្ថានភាពម្ហូបផ្ទាល់ (រង់ចាំ ➔ រួចរាល់)', 'ដាក់ទំនិញច្រើនមុខ & កុម្ម៉ង់ម្តងទៀតក្នុង ១ ចុច']
@@ -233,7 +238,7 @@ const DEMOS = [
 ];
 
 const PROFILE_ICON_MAP = {
-    pharmacy: '💊', cafe: '☕', restaurant: '🍽️',
+    pharmacy: '💊', cafe: '☕', spicy_noodle: '🍜', restaurant: '🍽️',
     mart: '🛒', retail_figure: '🧸', electronics: '📱', service: '🏋️'
 };
 
@@ -259,11 +264,13 @@ function detectIconFromStoreRow(branchId, sys, shopName) {
     if (PROFILE_ICON_MAP[prof]) return PROFILE_ICON_MAP[prof];
     const pf = (sys && sys.proFeatures) ? sys.proFeatures : {};
     if (pf.pharmacyPro) return '💊';
+    if (pf.spicyNoodlePro) return '🍜';
     if (pf.restaurantPro) return '🍽️';
     if (sys && sys.toggleCafeAddons) return '☕';
     const nm = (String(shopName || '') + ' ' + bid).toLowerCase();
     if (/pharm|med|ឱសថ|ពេទ្យ|clinic|sampov/.test(nm)) return '💊';
     if (/cafe|coffee|កាហ្វេ|tea|drink/.test(nm)) return '☕';
+    if (/noodle|មីហឹរ|spicy/.test(nm)) return '🍜';
     if (/rest|food|អាហារ|bbq|soup/.test(nm)) return '🍽️';
     if (/mart|shop|store|ម៉ាត/.test(nm)) return '🛒';
     if (/phone|tech|elec|ទូរស័ព្ទ/.test(nm)) return '📱';
