@@ -501,7 +501,7 @@ window.renderPOSProducts = function() {
 
 
 // ==========================================
-// 🎭 VARIANT & BUNDLE PICKER MODAL v6 (Stable vid + Cross-Cart Stock Guard + Mobile Clean)
+// 🎭 VARIANT & BUNDLE PICKER MODAL v7 (4-in-1 Dynamic Remaining Bundle + Exact Snapshot Reservation)
 // ==========================================
 window.getVariantCartKey = function(prod, v, varIdx) {
     const keyPart = (v && v.vid) ? String(v.vid) : String(varIdx);
@@ -520,6 +520,29 @@ window.getVariantCartQty = function(prod, v, varIdx) {
     }, 0);
 };
 
+window.getVariantBundleReservedQty = function(prod, v, varIdx) {
+    let totalRes = 0;
+    (window.cart || []).forEach(c => {
+        if (!c || !c.skmBundleMeta || String(c.skmBundleMeta.parentId) !== String(prod.id)) return;
+        const cq = Math.max(0, parseInt(c.cartQty) || 0);
+        if (cq <= 0) return;
+        const snap = Array.isArray(c.skmBundleMeta.deductSnapshot) ? c.skmBundleMeta.deductSnapshot : null;
+        if (snap && snap.length > 0) {
+            snap.forEach(s => {
+                const matchVid = (v.vid && s.vid && String(v.vid) === String(s.vid));
+                const matchName = (v.name && s.variantName && String(v.name).trim().toLowerCase() === String(s.variantName).trim().toLowerCase());
+                const matchIdx = (!v.vid && !s.vid && parseInt(s.variantIndex, 10) === varIdx);
+                if (matchVid || matchName || matchIdx) {
+                    totalRes += (Math.max(0, parseInt(s.qty) || 0) * cq);
+                }
+            });
+        } else {
+            totalRes += cq;
+        }
+    });
+    return totalRes;
+};
+
 window.getAllSingleVariantsCartQty = function(prodId) {
     return (window.cart || []).reduce((sum, c) => {
         if (c && c.skmVariantMeta && String(c.skmVariantMeta.parentId) === String(prodId)) {
@@ -529,10 +552,22 @@ window.getAllSingleVariantsCartQty = function(prodId) {
     }, 0);
 };
 
+window.getAllBundleReservedUnits = function(prodId, defaultSetQty) {
+    return (window.cart || []).reduce((sum, c) => {
+        if (!c || !c.skmBundleMeta || String(c.skmBundleMeta.parentId) !== String(prodId)) return sum;
+        const cq = Math.max(0, parseInt(c.cartQty) || 0);
+        const step = Math.max(1, parseInt(c.skmBundleMeta.deductQty) || defaultSetQty || 14);
+        return sum + (cq * step);
+    }, 0);
+};
+
 window.getBundleCartQty = function(prodId) {
-    const cartKey = `${prodId}__BUNDLE`;
-    const item = (window.cart || []).find(c => c && String(c.id) === cartKey);
-    return item ? (parseInt(item.cartQty) || 0) : 0;
+    return (window.cart || []).reduce((sum, c) => {
+        if (c && c.skmBundleMeta && String(c.skmBundleMeta.parentId) === String(prodId)) {
+            return sum + (parseInt(c.cartQty) || 0);
+        }
+        return sum;
+    }, 0);
 };
 
 window.getVariantAvailableLeft = function(prod, v, varIdx) {
@@ -541,35 +576,36 @@ window.getVariantAvailableLeft = function(prod, v, varIdx) {
     const hasVarQty = (v.qty !== undefined && v.qty !== null && v.qty !== '');
     const vQty = hasVarQty ? Math.max(0, parseInt(v.qty) || 0) : Math.max(0, parseInt(prod.qty) || 0);
     const singleInCart = window.getVariantCartQty(prod, v, varIdx);
-    const bundlesInCart = window.getBundleCartQty(prod.id);
+    const bundleResForVar = window.getVariantBundleReservedQty(prod, v, varIdx);
     const setQty = Math.max(1, parseInt(prod.bundle?.setQty) || 14);
-    const parentAvail = Math.max(0, (parseInt(prod.qty) || 0) - window.getAllSingleVariantsCartQty(prod.id) - (bundlesInCart * setQty));
-    // Each bundle reserves at least 1 unit of every variant
-    const varLeft = Math.max(0, vQty - singleInCart - bundlesInCart);
+    const parentAvail = Math.max(0, (parseInt(prod.qty) || 0) - window.getAllSingleVariantsCartQty(prod.id) - window.getAllBundleReservedUnits(prod.id, setQty));
+    const varLeft = Math.max(0, vQty - singleInCart - bundleResForVar);
     return Math.min(varLeft, parentAvail);
 };
 
 window.getBundleAvailableLeft = function(prod) {
     if (!prod || !prod.bundle) return 0;
     if (typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(prod)) return 999999;
-    const setQty = Math.max(1, parseInt(prod.bundle.setQty) || 14);
-    const parentQty = Math.max(0, parseInt(prod.qty) || 0);
-    const singleTotalInCart = window.getAllSingleVariantsCartQty(prod.id);
-    const bundlesInCart = window.getBundleCartQty(prod.id);
-    const remainingTotalUnits = Math.max(0, parentQty - singleTotalInCart - (bundlesInCart * setQty));
-    let maxByTotal = Math.floor(remainingTotalUnits / setQty);
-
-    const vars = Array.isArray(prod.variants) ? prod.variants : [];
-    if (vars.length > 0) {
-        let minVarSets = 999999;
-        vars.forEach((v, idx) => {
-            if (!v || v.qty === undefined || v.qty === null || v.qty === '') return;
-            const vLeft = Math.max(0, (parseInt(v.qty) || 0) - window.getVariantCartQty(prod, v, idx) - bundlesInCart);
-            minVarSets = Math.min(minVarSets, vLeft);
-        });
-        if (minVarSets < 999999) maxByTotal = Math.min(maxByTotal, minVarSets);
+    if (typeof window.skmComputeBundleQuote === 'function') {
+        const qt = window.skmComputeBundleQuote(prod, window.cart || []);
+        if (!qt || !qt.canBuy) return 0;
+        if (qt.isPartial) return 1;
+        // Full set: count how many full sets remain
+        const setQty = Math.max(1, parseInt(prod.bundle.setQty) || 14);
+        const remUnits = Math.max(0, (parseInt(prod.qty) || 0) - window.getAllSingleVariantsCartQty(prod.id) - window.getAllBundleReservedUnits(prod.id, setQty));
+        let maxB = Math.floor(remUnits / setQty);
+        const vars = Array.isArray(prod.variants) ? prod.variants : [];
+        if (vars.length > 0) {
+            let minV = 999999;
+            vars.forEach((v, idx) => {
+                if (!v || v.qty === undefined || v.qty === null || v.qty === '') return;
+                minV = Math.min(minV, window.getVariantAvailableLeft(prod, v, idx));
+            });
+            if (minV < 999999) maxB = Math.min(maxB, minV);
+        }
+        return Math.max(0, maxB);
     }
-    return Math.max(0, maxByTotal);
+    return 0;
 };
 
 window.getVariantOrBundleMaxStock = function(cItem) {
@@ -587,6 +623,8 @@ window.getVariantOrBundleMaxStock = function(cItem) {
         return curCartQty + left;
     }
     if (cItem.skmBundleMeta && cItem.skmBundleMeta.parentId) {
+        // Partial remaining bundle already consumes ALL remaining stock -> cap at current qty (1)
+        if (cItem.skmBundleMeta.isPartial) return Math.max(1, curCartQty);
         const parent = (window.inventory || []).find(p => p && String(p.id) === String(cItem.skmBundleMeta.parentId));
         if (!parent) return 0;
         if (typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(parent)) return 999999;
@@ -648,26 +686,44 @@ window.openVariantBundlePicker = function(prod) {
 
     let bundleHtml = '';
     if (b) {
-        const bUsd = parseFloat(b.price) > 0 ? parseFloat(b.price) : ((parseFloat(b.riel) || 0) / rate);
-        const bRiel = parseFloat(b.riel) > 0 ? parseFloat(b.riel) : Math.round(bUsd * rate);
-        const setQty = Math.max(1, parseInt(b.setQty) || 14);
-        const availBundles = isUnlimited ? 999 : window.getBundleAvailableLeft(prod);
-        const remainingUnits = Math.max(0, (parseInt(prod.qty) || 0) - window.getAllSingleVariantsCartQty(prod.id) - (window.getBundleCartQty(prod.id) * setQty));
-        const bundleNotEnough = !isUnlimited && availBundles <= 0;
-        const blockBundle = bundleNotEnough && !allowPreorder;
+        const quote = (typeof window.skmComputeBundleQuote === 'function')
+            ? window.skmComputeBundleQuote(prod, window.cart || [], rate)
+            : null;
+        if (quote) {
+            const canBuyBundle = quote.canBuy;
+            const blockBundle = !canBuyBundle && !allowPreorder;
+            const discChip = (quote.canBuy && quote.effectivePct > 0)
+                ? `<span style="display:inline-block; background:rgba(255,255,255,0.22); color:#fff; border-radius:999px; padding:1px 7px; font-size:10.5px; font-weight:900; margin-left:5px;">-${quote.effectivePct}%</span>`
+                : '';
+            const strikeHtml = (quote.canBuy && quote.isPartial && quote.retailSumUsd > quote.priceUsd)
+                ? `<span style="text-decoration:line-through; opacity:0.78; font-size:11px; margin-right:5px;">$${quote.retailSumUsd.toFixed(2)}</span>`
+                : '';
+            let subInfoHtml = '';
+            if (!canBuyBundle) {
+                if (quote.reason === 'below_min') {
+                    subInfoHtml = `<div style="font-size:11px; font-weight:700; margin-top:2px;">ℹ️ សល់ ${quote.availTotalQty} រូប (លក់រាយធម្មតា • ម៉ៅចាប់ពី ${quote.minQty} រូប)${allowPreorder ? ' • Pre-order' : ''}</div>`;
+                } else if (quote.reason === 'out_of_stock') {
+                    subInfoHtml = `<div style="font-size:11px; font-weight:700; margin-top:2px;">❌ អស់ស្តុក (សល់ 0/${quote.setQty})${allowPreorder ? ' • Pre-order' : ''}</div>`;
+                } else {
+                    subInfoHtml = `<div style="font-size:11px; font-weight:700; margin-top:2px;">🔒 មិនគ្រប់សំណុំពេញ (${quote.availTotalQty}/${quote.setQty})${allowPreorder ? ' • Pre-order' : ''}</div>`;
+                }
+            } else if (quote.isPartial) {
+                subInfoHtml = `<div style="font-size:11px; font-weight:700; opacity:0.9; margin-top:2px;">✨ គណនាអូតូលើរូបនៅសល់ទាំង ${quote.actualQty} រូប (តម្លៃរាយសរុប $${quote.retailSumUsd.toFixed(2)})</div>`;
+            }
 
-        bundleHtml = `<div style="margin-top:8px; padding-top:10px; border-top:1px dashed var(--border);">
-            <button type="button" class="btn ${bundleNotEnough ? 'btn-outline' : 'btn-success'}" ${blockBundle ? 'disabled' : ''} style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 13px; font-weight:900; font-size:13.5px; box-sizing:border-box; ${bundleNotEnough ? 'opacity:0.6; border-color:var(--danger); color:var(--danger);' : ''}" onclick="window.selectProductBundle('${window.escapeJsAttr(prod.id)}')">
-                <span style="flex:1; min-width:0; text-align:left; word-break:break-word; line-height:1.3;">
-                    📦 ${window.escapeHTML(b.label || ('យកទាំងអស់ ' + setQty + ' រូប'))}
-                    ${bundleNotEnough ? `<div style="font-size:11px; font-weight:700; margin-top:2px;">❌ មិនគ្រប់សំណុំ (នៅសល់ ${remainingUnits}/${setQty})${allowPreorder ? ' • Pre-order' : ''}</div>` : ''}
-                </span>
-                <span style="flex-shrink:0; text-align:right; line-height:1.25; white-space:nowrap;">
-                    <div>$${bUsd.toFixed(2)}</div>
-                    <div style="font-size:11px; opacity:0.88;">${Math.round(bRiel).toLocaleString()}៛</div>
-                </span>
-            </button>
-        </div>`;
+            bundleHtml = `<div style="margin-top:8px; padding-top:10px; border-top:1px dashed var(--border);">
+                <button type="button" class="btn ${canBuyBundle ? 'btn-success' : 'btn-outline'}" ${blockBundle ? 'disabled' : ''} style="width:100%; display:flex; justify-content:space-between; align-items:center; gap:10px; padding:11px 13px; font-weight:900; font-size:13.5px; box-sizing:border-box; ${!canBuyBundle ? 'opacity:0.6; border-color:var(--danger); color:var(--danger);' : ''}" onclick="window.selectProductBundle('${window.escapeJsAttr(prod.id)}')">
+                    <span style="flex:1; min-width:0; text-align:left; word-break:break-word; line-height:1.3;">
+                        📦 ${window.escapeHTML(quote.label)}${discChip}
+                        ${subInfoHtml}
+                    </span>
+                    <span style="flex-shrink:0; text-align:right; line-height:1.25; white-space:nowrap;">
+                        <div>${strikeHtml}$${quote.priceUsd.toFixed(2)}</div>
+                        <div style="font-size:11px; opacity:0.88;">${Math.round(quote.priceRiel).toLocaleString()}៛</div>
+                    </span>
+                </button>
+            </div>`;
+        }
     }
 
     modal.innerHTML = `<div class="modal" style="max-width:440px; width:94%;">
@@ -749,36 +805,49 @@ window.selectProductBundle = function(prodId) {
     const b = p && p.bundle ? p.bundle : null;
     if (!p || !b) return;
 
+    const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
     const isUnlimited = typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(p);
-    const setQty = Math.max(1, parseInt(b.setQty) || 14);
-    const availBundles = isUnlimited ? 999 : window.getBundleAvailableLeft(p);
     const allowPreorder = Boolean(window.sysSettings && window.sysSettings.preorder);
-    const cartKey = `${p.id}__BUNDLE`;
+    const quote = (typeof window.skmComputeBundleQuote === 'function')
+        ? window.skmComputeBundleQuote(p, window.cart || [], rate)
+        : null;
+    if (!quote) return;
+
     if (!window.cart) window.cart = [];
-    const existing = window.cart.find(c => c && String(c.id) === cartKey);
 
-    const doPushBundle = () => {
-        const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
-        const bUsd = parseFloat(b.price) > 0 ? parseFloat(b.price) : ((parseFloat(b.riel) || 0) / rate);
-        const bRiel = parseFloat(b.riel) > 0 ? parseFloat(b.riel) : Math.round(bUsd * rate);
+    const doPushBundle = (usePreorderFull = false) => {
+        const isPartial = !usePreorderFull && quote.isPartial;
+        const actualQty = usePreorderFull ? quote.setQty : quote.actualQty;
+        const finalUsd = usePreorderFull ? (parseFloat(b.price) > 0 ? parseFloat(b.price) : ((parseFloat(b.riel) || 0) / rate)) : quote.priceUsd;
+        const finalRiel = usePreorderFull ? (parseFloat(b.riel) > 0 ? parseFloat(b.riel) : Math.round(finalUsd * rate)) : quote.priceRiel;
+        const labelTxt = usePreorderFull ? (b.label || ('សំណុំ ' + quote.setQty + ' រូប')) : quote.label;
+        const cartKey = isPartial ? `${p.id}__BUNDLE_REM` : `${p.id}__BUNDLE`;
+        const existing = window.cart.find(c => c && String(c.id) === cartKey);
 
-        if (existing) {
+        if (existing && !isPartial) {
             existing.cartQty = (parseInt(existing.cartQty) || 1) + 1;
             existing.qty = existing.cartQty;
-        } else {
+        } else if (!existing) {
             window.cart.push({
                 id: cartKey,
-                name: `${p.name} [${b.label || ('សំណុំ ' + setQty + ' រូប')}]`,
+                name: `${p.name} [${labelTxt}${isPartial && quote.effectivePct > 0 ? ` -${quote.effectivePct}%` : ''}]`,
                 category: p.category || '',
                 unit: 'សំណុំ',
                 image: p.image || '',
-                cost: (parseFloat(p.cost) || 0) * setQty,
-                price: bUsd,
-                riel: bRiel,
-                _baseUnitUsd: bUsd,
+                cost: (parseFloat(p.cost) || 0) * actualQty,
+                price: finalUsd,
+                riel: finalRiel,
+                _baseUnitUsd: finalUsd,
                 cartQty: 1,
                 qty: 1,
-                skmBundleMeta: { parentId: p.id, deductQty: setQty }
+                skmBundleMeta: {
+                    parentId: p.id,
+                    deductQty: actualQty,
+                    isPartial: isPartial,
+                    deductSnapshot: usePreorderFull ? [] : (quote.deductSnapshot || []),
+                    origRetailUsd: quote.retailSumUsd || 0,
+                    discountPct: quote.effectivePct || 0
+                }
             });
         }
         const m = document.getElementById('skmVariantPickerModal');
@@ -788,15 +857,18 @@ window.selectProductBundle = function(prodId) {
         window.syncPosCartBadgesOnly();
     };
 
-    if (!isUnlimited && availBundles <= 0) {
+    if (!isUnlimited && !quote.canBuy) {
         if (allowPreorder && typeof window.ksMsg === 'function') {
-            window.ksMsg(`ស្តុកមិនគ្រប់សំណុំ (${p.qty || 0}/${setQty}) ទេ! តើអ្នកចង់កត់ត្រាជា Pre-order មែនទេ?`, 'បញ្ជាក់ Pre-order', true, doPushBundle);
+            window.ksMsg(`ស្តុកមិនគ្រប់សំណុំ (${quote.availTotalQty}/${quote.setQty}) ទេ! តើអ្នកចង់កត់ត្រាជា Pre-order ឈុតពេញមែនទេ?`, 'បញ្ជាក់ Pre-order', true, () => doPushBundle(true));
             return;
         }
-        return notifyPosUser(`❌ ស្តុកមិនគ្រប់សំណុំទេ (នៅសល់មិនគ្រប់ ${setQty} រូប ឬមានរូបខ្លះដាក់ក្នុងកន្ត្រក/អស់ស្តុកហើយ)!`, 'ស្តុកមិនគ្រប់', true);
+        if (quote.reason === 'below_min') {
+            return notifyPosUser(`ℹ️ នៅសល់តែ ${quote.availTotalQty} រូប — សូមលក់រាយធម្មតា (ម៉ៅសំណុំចាប់ពី ${quote.minQty} រូបឡើង)!`, 'មិនគ្រប់ចំនួនម៉ៅ', true);
+        }
+        return notifyPosUser(`❌ ស្តុកមិនគ្រប់សំណុំទេ (នៅសល់ ${quote.availTotalQty}/${quote.setQty} រូប)!`, 'ស្តុកមិនគ្រប់', true);
     }
 
-    doPushBundle();
+    doPushBundle(false);
 };
 
 window.addToCart = function(id) { 
@@ -1027,11 +1099,16 @@ window.resetQuickEditCartPrice = function() {
             item.riel = parseFloat(found.variant.riel) > 0 ? parseFloat(found.variant.riel) : Math.round(vU * rateNow);
         }
     } else if (item.skmBundleMeta && item.skmBundleMeta.parentId) {
-        const parent = (window.inventory || []).find(p => p && String(p.id) === String(item.skmBundleMeta.parentId));
-        if (parent && parent.bundle) {
-            const bU = parseFloat(parent.bundle.price) > 0 ? parseFloat(parent.bundle.price) : ((parseFloat(parent.bundle.riel) || 0) / rateNow);
-            item.price = bU; item._baseUnitUsd = bU;
-            item.riel = parseFloat(parent.bundle.riel) > 0 ? parseFloat(parent.bundle.riel) : Math.round(bU * rateNow);
+        if (item.skmBundleMeta.isPartial && item._baseUnitUsd != null) {
+            item.price = Number(item._baseUnitUsd) || 0;
+            item.riel = Math.round(item.price * rateNow);
+        } else {
+            const parent = (window.inventory || []).find(p => p && String(p.id) === String(item.skmBundleMeta.parentId));
+            if (parent && parent.bundle) {
+                const bU = parseFloat(parent.bundle.price) > 0 ? parseFloat(parent.bundle.price) : ((parseFloat(parent.bundle.riel) || 0) / rateNow);
+                item.price = bU; item._baseUnitUsd = bU;
+                item.riel = parseFloat(parent.bundle.riel) > 0 ? parseFloat(parent.bundle.riel) : Math.round(bU * rateNow);
+            }
         }
     } else {
         const baseId = (item.isSpicyBowl && item.baseProdId) ? item.baseProdId : item.id;

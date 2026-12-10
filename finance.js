@@ -525,10 +525,10 @@ window.openInvoiceEditModal = function(invId) {
                     }
                 });
                 if (p.bundle && typeof p.bundle === 'object') {
-                    const setQty = Math.max(1, parseInt(p.bundle.setQty) || 14);
-                    const bUsd = parseFloat(p.bundle.price) > 0 ? parseFloat(p.bundle.price) : ((parseFloat(p.bundle.riel) || 0) / rate);
-                    if ((parseInt(p.qty) || 0) >= setQty || allowPre) {
-                        addSelect.innerHTML += `<option value="${p.id}__BUNDLE">📦 ${p.name} [${p.bundle.label || ('សំណុំ ' + setQty)}] — $${bUsd.toFixed(2)} | ស្តុក: ${p.qty}</option>`;
+                    const qtF = (typeof window.skmComputeBundleQuote === 'function') ? window.skmComputeBundleQuote(p, [], rate) : null;
+                    if (qtF && (qtF.canBuy || allowPre)) {
+                        const bKey = qtF.isPartial ? `${p.id}__BUNDLE_REM` : `${p.id}__BUNDLE`;
+                        addSelect.innerHTML += `<option value="${bKey}">📦 ${p.name} [${qtF.label}${qtF.isPartial && qtF.effectivePct > 0 ? ' -' + qtF.effectivePct + '%' : ''}] — $${qtF.priceUsd.toFixed(2)} | សល់: ${qtF.availTotalQty}</option>`;
                     }
                 }
             } else if (parseFloat(p.qty) > 0 || allowPre) {
@@ -670,24 +670,32 @@ window.addItemToEditingInvoice = function() {
             qty: 1,
             skmVariantMeta: { parentId: parent.id, vid: v.vid || '', variantName: v.name || '', variantIndex: vIdx, deductQty: 1 }
         };
-    } else if (selVal.endsWith('__BUNDLE')) {
-        const parentId = selVal.replace(/__BUNDLE$/, '');
+    } else if (selVal.endsWith('__BUNDLE') || selVal.endsWith('__BUNDLE_REM')) {
+        const parentId = selVal.replace(/__BUNDLE(?:_REM)?$/, '');
         const parent = products.find(prod => prod && String(prod.id) === parentId);
         if (!parent || !parent.bundle) return;
-        const setQty = Math.max(1, parseInt(parent.bundle.setQty) || 14);
-        const bUsd = parseFloat(parent.bundle.price) > 0 ? parseFloat(parent.bundle.price) : ((parseFloat(parent.bundle.riel) || 0) / rate);
-        const bRiel = parseFloat(parent.bundle.riel) > 0 ? parseFloat(parent.bundle.riel) : Math.round(bUsd * rate);
+        const qtAdd = (typeof window.skmComputeBundleQuote === 'function') ? window.skmComputeBundleQuote(parent, [], rate) : null;
+        const actualQty = qtAdd ? (qtAdd.canBuy ? qtAdd.actualQty : qtAdd.setQty) : Math.max(1, parseInt(parent.bundle.setQty) || 14);
+        const bUsd = qtAdd ? qtAdd.priceUsd : (parseFloat(parent.bundle.price) > 0 ? parseFloat(parent.bundle.price) : ((parseFloat(parent.bundle.riel) || 0) / rate));
+        const bRiel = qtAdd ? qtAdd.priceRiel : Math.round(bUsd * rate);
+        const bLabel = qtAdd ? qtAdd.label : (parent.bundle.label || ('សំណុំ ' + actualQty + ' រូប'));
+        const isPart = Boolean(qtAdd && qtAdd.isPartial);
         itemToPush = {
             id: selVal,
-            name: `${parent.name} [${parent.bundle.label || ('សំណុំ ' + setQty + ' រូប')}]`,
+            name: `${parent.name} [${bLabel}${isPart && qtAdd.effectivePct > 0 ? ' -' + qtAdd.effectivePct + '%' : ''}]`,
             category: parent.category || '',
             unit: 'សំណុំ',
-            cost: (parseFloat(parent.cost) || 0) * setQty,
+            cost: (parseFloat(parent.cost) || 0) * actualQty,
             price: bUsd,
             riel: bRiel,
             cartQty: 1,
             qty: 1,
-            skmBundleMeta: { parentId: parent.id, deductQty: setQty }
+            skmBundleMeta: {
+                parentId: parent.id,
+                deductQty: actualQty,
+                isPartial: isPart,
+                deductSnapshot: (qtAdd && Array.isArray(qtAdd.deductSnapshot)) ? qtAdd.deductSnapshot : []
+            }
         };
     } else {
         const p = products.find(prod => prod && String(prod.id) === selVal);

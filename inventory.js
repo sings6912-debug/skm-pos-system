@@ -164,6 +164,250 @@ window.skmFindVariantInProduct = function(prod, metaOrItem) {
     return { variant: null, index: -1 };
 };
 
+// 🧮 4-IN-1 DYNAMIC REMAINING BUNDLE PRICING ENGINE (Auto Scale / Custom Tiers / Fixed % / Strict)
+window.skmParseBundleTiers = function(rawStr) {
+    const mapKh = { '០':'0','១':'1','២':'2','៣':'3','៤':'4','៥':'5','៦':'6','៧':'7','៨':'8','៩':'9' };
+    const norm = String(rawStr || '').replace(/[០-៩]/g, ch => mapKh[ch] || ch);
+    const out = [];
+    norm.split(/[,;\n]+/).forEach(part => {
+        const m = part.trim().match(/^(\d+)\s*[:=\-]\s*([0-9]+(?:\.[0-9]+)?)\s*%?$/);
+        if (m) {
+            const min = Math.max(1, parseInt(m[1], 10));
+            const pct = Math.max(0, Math.min(90, parseFloat(m[2])));
+            out.push({ min, pct });
+        }
+    });
+    out.sort((a, b) => b.min - a.min);
+    return out;
+};
+
+window.skmRoundBundlePrice = function(rawUsd, step, maxCapUsd) {
+    const val = Math.max(0, Number(rawUsd) || 0);
+    const st = parseFloat(step);
+    let res = val;
+    if (st && st > 0) {
+        res = Math.round(val / st) * st;
+        if (maxCapUsd > 0 && res > maxCapUsd) {
+            res = Math.floor(maxCapUsd / st) * st;
+        }
+        if (res <= 0 && val > 0) res = Number(val.toFixed(2));
+    }
+    return Number(res.toFixed(2));
+};
+
+window.skmComputeBundleQuote = function(prod, cartItems, fallbackRate) {
+    if (!prod || !prod.bundle || typeof prod.bundle !== 'object') return null;
+    const b = prod.bundle;
+    const rate = parseFloat(fallbackRate || document.getElementById('globalExchangeRate')?.value || window.cartRate || 4000) || 4000;
+    const isUnlimited = typeof window.isRestaurantUnlimitedItem === 'function' && window.isRestaurantUnlimitedItem(prod);
+    const bUsd = parseFloat(b.price) > 0 ? parseFloat(b.price) : ((parseFloat(b.riel) || 0) / rate);
+    const bRiel = parseFloat(b.riel) > 0 ? parseFloat(b.riel) : Math.round(bUsd * rate);
+    const setQty = Math.max(1, parseInt(b.setQty) || 14);
+    const mode = b.partialMode || 'auto_scale';
+    const minQty = Math.max(2, parseInt(b.minQty) || 3);
+    const roundStep = (b.roundStep !== undefined && b.roundStep !== null && b.roundStep !== '') ? Math.max(0, parseFloat(b.roundStep)) : 0.5;
+    const vars = Array.isArray(prod.variants) ? prod.variants.filter(v => v && typeof v === 'object') : [];
+    const listCart = Array.isArray(cartItems) ? cartItems : [];
+
+    // Calculate reservations currently in cart for this product
+    const reservedByVarIdx = new Array(vars.length).fill(0);
+    let totalReservedUnits = 0;
+
+    listCart.forEach(c => {
+        if (!c) return;
+        const cq = Math.max(0, parseInt(c.cartQty !== undefined ? c.cartQty : c.qty) || 0);
+        if (cq <= 0) return;
+
+        if (c.skmVariantMeta && String(c.skmVariantMeta.parentId) === String(prod.id)) {
+            const mult = Math.max(1, parseInt(c.skmVariantMeta.deductQty) || 1);
+            const units = cq * mult;
+            totalReservedUnits += units;
+            if (vars.length > 0) {
+                const found = window.skmFindVariantInProduct(prod, c);
+                if (found.index >= 0 && found.index < vars.length) {
+                    reservedByVarIdx[found.index] += units;
+                }
+            }
+        } else if (c.skmBundleMeta && String(c.skmBundleMeta.parentId) === String(prod.id)) {
+            const snap = Array.isArray(c.skmBundleMeta.deductSnapshot) ? c.skmBundleMeta.deductSnapshot : null;
+            if (snap && snap.length > 0 && vars.length > 0) {
+                snap.forEach(s => {
+                    const sq = Math.max(0, parseInt(s.qty) || 0) * cq;
+                    totalReservedUnits += sq;
+                    const found = window.skmFindVariantInProduct(prod, { skmVariantMeta: s });
+                    if (found.index >= 0 && found.index < vars.length) {
+                        reservedByVarIdx[found.index] += sq;
+                    }
+                });
+            } else {
+                const bStep = Math.max(1, parseInt(c.skmBundleMeta.deductQty) || setQty);
+                totalReservedUnits += cq * bStep;
+                if (vars.length > 0) {
+                    for (let i = 0; i < vars.length; i++) reservedByVarIdx[i] += cq;
+                }
+            }
+        }
+    });
+
+    const availList = vars.map((v, idx) => {
+        const hasQ = (v.qty !== undefined && v.qty !== null && v.qty !== '');
+        const rawQ = isUnlimited ? 999999 : (hasQ ? Math.max(0, parseInt(v.qty) || 0) : Math.max(0, parseInt(prod.qty) || 0));
+        const availQty = isUnlimited ? 999999 : Math.max(0, rawQ - reservedByVarIdx[idx]);
+        const unitUsd = parseFloat(v.price) > 0 ? parseFloat(v.price) : ((parseFloat(v.riel) || 0) / rate);
+        return { idx, vid: v.vid || '', name: v.name || ('ជម្រើស ' + (idx + 1)), rawQ, availQty, unitUsd };
+    });
+
+    const parentRawQty = Math.max(0, parseInt(prod.qty) || 0);
+    const parentAvailQty = isUnlimited ? 999999 : Math.max(0, parentRawQty - totalReservedUnits);
+    const varSumAvail = availList.reduce((s, x) => s + (x.availQty >= 999999 ? 1 : x.availQty), 0);
+    const availTotalQty = isUnlimited ? setQty : (vars.length > 0 ? varSumAvail : parentAvailQty);
+    const hasZeroVar = !isUnlimited && vars.length > 0 && availList.some(x => x.availQty <= 0);
+    const isFullSetAvailable = isUnlimited || (availTotalQty >= setQty && !hasZeroVar);
+
+    // Build snapshot for a Full Set (exact setQty units)
+    if (isFullSetAvailable) {
+        let fullSnap = [];
+        let fullRetailSum = 0;
+        if (vars.length > 0 && !isUnlimited) {
+            if (availTotalQty === setQty) {
+                fullSnap = availList.filter(x => x.availQty > 0).map(x => ({
+                    vid: x.vid, variantName: x.name, variantIndex: x.idx, qty: x.availQty
+                }));
+                fullRetailSum = availList.reduce((s, x) => s + (x.availQty * x.unitUsd), 0);
+            } else {
+                const take = new Array(vars.length).fill(0);
+                let rem = setQty;
+                // First take 1 of each variant
+                for (let i = 0; i < vars.length && rem > 0; i++) {
+                    if (availList[i].availQty > 0) { take[i]++; rem--; }
+                }
+                let guard = 0;
+                while (rem > 0 && guard < 100) {
+                    guard++;
+                    let progressed = false;
+                    for (let i = 0; i < vars.length && rem > 0; i++) {
+                        if (availList[i].availQty > take[i]) { take[i]++; rem--; progressed = true; }
+                    }
+                    if (!progressed) break;
+                }
+                availList.forEach((x, i) => {
+                    if (take[i] > 0) {
+                        fullSnap.push({ vid: x.vid, variantName: x.name, variantIndex: x.idx, qty: take[i] });
+                        fullRetailSum += take[i] * x.unitUsd;
+                    }
+                });
+            }
+        }
+        const effPct = (fullRetailSum > bUsd && fullRetailSum > 0) ? Math.round((1 - bUsd / fullRetailSum) * 100) : 0;
+        return {
+            canBuy: true,
+            isPartial: false,
+            mode,
+            reason: 'full_set',
+            label: b.label || ('យកទាំងអស់ ' + setQty + ' រូប'),
+            priceUsd: Number(bUsd.toFixed(2)),
+            priceRiel: Math.round(bRiel),
+            retailSumUsd: Number(fullRetailSum.toFixed(2)),
+            effectivePct: effPct,
+            actualQty: setQty,
+            setQty,
+            availTotalQty,
+            minQty,
+            deductSnapshot: fullSnap
+        };
+    }
+
+    // Partial / Incomplete Set Logic
+    if (mode === 'strict') {
+        return {
+            canBuy: false, isPartial: false, mode, reason: 'strict',
+            label: b.label || ('យកទាំងអស់ ' + setQty + ' រូប'),
+            priceUsd: Number(bUsd.toFixed(2)), priceRiel: Math.round(bRiel),
+            retailSumUsd: 0, effectivePct: 0, actualQty: setQty, setQty, availTotalQty, minQty, deductSnapshot: []
+        };
+    }
+
+    if (availTotalQty <= 0) {
+        return {
+            canBuy: false, isPartial: true, mode, reason: 'out_of_stock',
+            label: b.label || ('យកទាំងអស់ ' + setQty + ' រូប'),
+            priceUsd: Number(bUsd.toFixed(2)), priceRiel: Math.round(bRiel),
+            retailSumUsd: 0, effectivePct: 0, actualQty: 0, setQty, availTotalQty: 0, minQty, deductSnapshot: []
+        };
+    }
+
+    if (availTotalQty < minQty) {
+        return {
+            canBuy: false, isPartial: true, mode, reason: 'below_min',
+            label: b.label || ('យកទាំងអស់ ' + setQty + ' រូប'),
+            priceUsd: Number(bUsd.toFixed(2)), priceRiel: Math.round(bRiel),
+            retailSumUsd: 0, effectivePct: 0, actualQty: availTotalQty, setQty, availTotalQty, minQty, deductSnapshot: []
+        };
+    }
+
+    // Compute actual retail sum of remaining available units
+    const availRetailSumUsd = vars.length > 0
+        ? availList.reduce((s, x) => s + (x.availQty * x.unitUsd), 0)
+        : (availTotalQty * (parseFloat(prod.price) > 0 ? parseFloat(prod.price) : (bUsd / setQty)));
+
+    let discountPct = 0;
+    if (mode === 'fixed_pct') {
+        discountPct = Math.max(0, Math.min(90, parseFloat(b.fixedPct) || 0));
+    } else if (mode === 'tiers') {
+        const tiers = window.skmParseBundleTiers(b.tiers || '10:25, 6:18, 3:10');
+        const matched = tiers.find(t => availTotalQty >= t.min);
+        if (!matched) {
+            const lowestMin = tiers.length > 0 ? tiers[tiers.length - 1].min : minQty;
+            return {
+                canBuy: false, isPartial: true, mode, reason: 'below_min',
+                label: b.label || ('យកទាំងអស់ ' + setQty + ' រូប'),
+                priceUsd: Number(bUsd.toFixed(2)), priceRiel: Math.round(bRiel),
+                retailSumUsd: Number(availRetailSumUsd.toFixed(2)), effectivePct: 0,
+                actualQty: availTotalQty, setQty, availTotalQty, minQty: lowestMin, deductSnapshot: []
+            };
+        }
+        discountPct = matched.pct;
+    } else {
+        // auto_scale: derive original full-set discount % and scale linearly by (availTotalQty / setQty)
+        let origFullRetail = parseFloat(b.origRetailSum) || 0;
+        if (!(origFullRetail > bUsd) && vars.length > 0) {
+            const sumAllAtLeast1 = availList.reduce((s, x) => s + (x.unitUsd * Math.max(1, x.rawQ)), 0);
+            const sumCntAtLeast1 = availList.reduce((s, x) => s + Math.max(1, x.rawQ), 0);
+            origFullRetail = sumCntAtLeast1 > 0 ? (sumAllAtLeast1 / sumCntAtLeast1) * setQty : 0;
+        }
+        let baseFullPct = (origFullRetail > bUsd && origFullRetail > 0)
+            ? ((1 - (bUsd / origFullRetail)) * 100)
+            : 15;
+        baseFullPct = Math.max(5, Math.min(65, baseFullPct));
+        discountPct = baseFullPct * Math.min(1, availTotalQty / Math.max(1, setQty));
+    }
+
+    const rawFinalUsd = availRetailSumUsd * (1 - (discountPct / 100));
+    const finalUsd = window.skmRoundBundlePrice(rawFinalUsd, roundStep, availRetailSumUsd);
+    const finalRiel = Math.round(finalUsd * rate);
+    const effectivePct = availRetailSumUsd > 0 ? Math.max(0, Math.round((1 - (finalUsd / availRetailSumUsd)) * 100)) : Math.round(discountPct);
+    const snap = availList.filter(x => x.availQty > 0).map(x => ({
+        vid: x.vid, variantName: x.name, variantIndex: x.idx, qty: x.availQty
+    }));
+
+    return {
+        canBuy: true,
+        isPartial: true,
+        mode,
+        reason: 'partial_ok',
+        label: `យកទាំងអស់នៅសល់ ${availTotalQty} រូប`,
+        priceUsd: finalUsd,
+        priceRiel: finalRiel,
+        retailSumUsd: Number(availRetailSumUsd.toFixed(2)),
+        effectivePct,
+        actualQty: availTotalQty,
+        setQty,
+        availTotalQty,
+        minQty,
+        deductSnapshot: snap
+    };
+};
+
 // Unified stock delta engine for Normal, Variant & Bundle items (deltaUnits > 0 = restore, < 0 = deduct)
 window.skmApplyItemStockDelta = function(item, deltaUnits) {
     const inv = window.inventory || [];
@@ -199,6 +443,23 @@ window.skmApplyItemStockDelta = function(item, deltaUnits) {
     if (bunMeta && bunMeta.parentId) {
         const parent = inv.find(p => p && String(p.id) === String(bunMeta.parentId));
         if (!parent) return { parent: null, changed: false, absUnits: 0 };
+        const snap = Array.isArray(bunMeta.deductSnapshot) ? bunMeta.deductSnapshot : null;
+        if (snap && snap.length > 0) {
+            let totalUnitsMoved = 0;
+            snap.forEach(s => {
+                const moveQ = Math.max(0, parseInt(s.qty) || 0) * delta;
+                if (moveQ === 0) return;
+                totalUnitsMoved += moveQ;
+                if (Array.isArray(parent.variants) && parent.variants.length > 0) {
+                    const found = window.skmFindVariantInProduct(parent, { skmVariantMeta: s });
+                    if (found.variant && found.variant.qty !== undefined && found.variant.qty !== null) {
+                        found.variant.qty = Math.max(0, (parseInt(found.variant.qty) || 0) + moveQ);
+                    }
+                }
+            });
+            parent.qty = Math.max(0, (parseFloat(parent.qty) || 0) + totalUnitsMoved);
+            return { parent, changed: true, absUnits: Math.abs(totalUnitsMoved), isVariantOrBundle: true };
+        }
         const setQty = Math.max(1, parseInt(bunMeta.deductQty || parent.bundle?.setQty) || 14);
         const realDelta = delta * setQty;
         if (Array.isArray(parent.variants) && parent.variants.length > 0) {
@@ -283,6 +544,78 @@ window.skmSyncProductsToCloud = async function(productsList) {
 window.toggleProductBundleInputs = function(checked) {
     const box = document.getElementById('pBundleFieldsBox');
     if (box) box.style.display = checked ? 'flex' : 'none';
+    if (checked) {
+        window.onBundlePartialModeChange();
+    }
+};
+
+window.onBundlePartialModeChange = function() {
+    const mode = document.getElementById('pBundlePartialMode')?.value || 'auto_scale';
+    const isStrict = (mode === 'strict');
+    const minW = document.getElementById('pBundleMinQtyWrap');
+    const rndW = document.getElementById('pBundleRoundWrap');
+    const tierW = document.getElementById('pBundleTiersWrap');
+    const fixW = document.getElementById('pBundleFixedPctWrap');
+    if (minW) minW.style.display = isStrict ? 'none' : 'block';
+    if (rndW) rndW.style.display = isStrict ? 'none' : 'block';
+    if (tierW) tierW.style.display = (mode === 'tiers') ? 'block' : 'none';
+    if (fixW) fixW.style.display = (mode === 'fixed_pct') ? 'block' : 'none';
+    window.updateBundleLivePreview();
+};
+
+window.updateBundleLivePreview = function() {
+    const box = document.getElementById('pBundleLivePreview');
+    if (!box) return;
+    const enabled = document.getElementById('pBundleEnabled')?.checked;
+    if (!enabled) { box.innerHTML = ''; return; }
+
+    const mode = document.getElementById('pBundlePartialMode')?.value || 'auto_scale';
+    if (mode === 'strict') {
+        box.innerHTML = '🔒 <b>ម៉ូដឈុតពេញ ១០០%៖</b> បើលក់រាយអស់សូម្បីតែ ១ រូប ប៊ូតុងសំណុំនឹងចាក់សោមិនឱ្យម៉ៅទេ។';
+        return;
+    }
+
+    const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
+    const setQty = Math.max(1, parseInt(document.getElementById('pBundleSetQty')?.value) || 14);
+    const bPrice = parseFloat(document.getElementById('pBundlePrice')?.value) || ((parseFloat(document.getElementById('pBundleRiel')?.value) || 0) / rate);
+    const minQty = Math.max(2, parseInt(document.getElementById('pBundleMinQty')?.value) || 3);
+    const roundStep = parseFloat(document.getElementById('pBundleRoundStep')?.value || '0.5');
+    const fixedPct = parseFloat(document.getElementById('pBundleFixedPct')?.value) || 0;
+    const tiersRaw = document.getElementById('pBundleTiers')?.value || '10:25, 6:18, 3:10';
+
+    // Gather current variant rows in modal to calculate realistic average unit price
+    let varRetailSum = 0, varQtySum = 0;
+    document.querySelectorAll('#pVariantRowsContainer .skm-var-row').forEach(row => {
+        const u = parseFloat(row.querySelector('.var-price')?.value) || ((parseFloat(row.querySelector('.var-riel')?.value) || 0) / rate);
+        const q = Math.max(1, parseInt(row.querySelector('.var-qty')?.value) || 1);
+        if (u > 0) { varRetailSum += u * q; varQtySum += q; }
+    });
+    const avgUnit = varQtySum > 0 ? (varRetailSum / varQtySum) : (bPrice > 0 ? (bPrice / setQty) * 1.3 : 3.0);
+    const origFullRetail = varQtySum === setQty ? varRetailSum : (avgUnit * setQty);
+
+    const sampleQtys = [];
+    [Math.max(minQty, setQty - 2), Math.round(setQty * 0.65), minQty].forEach(q => {
+        if (q < setQty && q >= minQty && !sampleQtys.includes(q)) sampleQtys.push(q);
+    });
+
+    const parts = sampleQtys.map(q => {
+        const fakeProd = {
+            id: '_prev',
+            price: avgUnit,
+            qty: q,
+            variants: [{ vid: 'p', name: 'Sample', price: avgUnit, riel: Math.round(avgUnit * rate), qty: q }],
+            bundle: {
+                label: 'Preview', price: bPrice, riel: Math.round(bPrice * rate), setQty,
+                partialMode: mode, minQty, fixedPct, tiers: tiersRaw, roundStep, origRetailSum: origFullRetail
+            }
+        };
+        const qt = window.skmComputeBundleQuote(fakeProd, [], rate);
+        if (!qt || !qt.canBuy) return `<span>សល់ ${q} រូប ➔ លក់រាយ</span>`;
+        return `<span style="display:inline-block; background:rgba(16,185,129,0.14); color:#10b981; padding:1px 7px; border-radius:6px; font-weight:800; margin:2px 4px 2px 0;">សល់ ${q} រូប ≈ $${qt.priceUsd.toFixed(2)} (-${qt.effectivePct}%)</span>`;
+    });
+
+    const fullBadge = bPrice > 0 ? `<span style="display:inline-block; background:rgba(56,189,248,0.14); color:#38bdf8; padding:1px 7px; border-radius:6px; font-weight:800; margin:2px 4px 2px 0;">ពេញ ${setQty} រូប = $${bPrice.toFixed(2)}</span>` : '';
+    box.innerHTML = `<div style="margin-bottom:3px; font-weight:800;">👁️ គំរូតម្លៃម៉ៅពេលសល់ (ប៉ាន់ស្មានតាមតម្លៃមធ្យម $${avgUnit.toFixed(2)}/រូប)៖</div><div>${fullBadge}${parts.join('')}<span style="font-size:10.5px; opacity:0.85;"> • សល់ក្រោម ${minQty} រូប ➔ លក់រាយធម្មតា</span></div>`;
 };
 
 window.autoCalcVariantRowRiel = function(priceInput) {
@@ -295,6 +628,7 @@ window.autoCalcVariantRowRiel = function(priceInput) {
     if (!isNaN(usd) && usd >= 0) {
         rielInp.value = usd > 0 ? Math.round(usd * rate) : '';
     }
+    window.updateBundleLivePreview();
 };
 
 window.autoCalcBundleRiel = function(priceInput) {
@@ -305,6 +639,7 @@ window.autoCalcBundleRiel = function(priceInput) {
     if (!isNaN(usd) && usd >= 0) {
         rielInp.value = usd > 0 ? Math.round(usd * rate) : '';
     }
+    window.updateBundleLivePreview();
 };
 
 window.syncParentQtyFromVariants = function() {
@@ -317,6 +652,7 @@ window.syncParentQtyFromVariants = function() {
     });
     const pQtyEl = document.getElementById('pQty');
     if (pQtyEl) pQtyEl.value = total;
+    window.updateBundleLivePreview();
 };
 
 window.refreshVariantRowIndices = function() {
@@ -580,6 +916,12 @@ window.populateVariantBundleModal = function(prod = null) {
     if (document.getElementById('pBundlePrice')) document.getElementById('pBundlePrice').value = (b && b.price !== undefined) ? b.price : '';
     if (document.getElementById('pBundleRiel')) document.getElementById('pBundleRiel').value = (b && b.riel !== undefined) ? b.riel : '';
     if (document.getElementById('pBundleSetQty')) document.getElementById('pBundleSetQty').value = b?.setQty || 14;
+    if (document.getElementById('pBundlePartialMode')) document.getElementById('pBundlePartialMode').value = b?.partialMode || 'auto_scale';
+    if (document.getElementById('pBundleMinQty')) document.getElementById('pBundleMinQty').value = b?.minQty || 3;
+    if (document.getElementById('pBundleFixedPct')) document.getElementById('pBundleFixedPct').value = (b && b.fixedPct !== undefined) ? b.fixedPct : 20;
+    if (document.getElementById('pBundleTiers')) document.getElementById('pBundleTiers').value = b?.tiers || '10:25, 6:18, 3:10';
+    if (document.getElementById('pBundleRoundStep')) document.getElementById('pBundleRoundStep').value = (b && b.roundStep !== undefined) ? String(b.roundStep) : '0.5';
+    window.onBundlePartialModeChange();
 };
 
 window.collectVariantBundleFromModal = function(existingProd = null) {
@@ -589,6 +931,7 @@ window.collectVariantBundleFromModal = function(existingProd = null) {
             bundle: (existingProd && existingProd.bundle && typeof existingProd.bundle === 'object') ? existingProd.bundle : null
         };
     }
+    const rate = parseFloat(document.getElementById('globalExchangeRate')?.value) || window.cartRate || 4000;
     const variants = [];
     document.querySelectorAll('#pVariantRowsContainer .skm-var-row').forEach(row => {
         const vid = row.dataset.vid || window.skmMakeVariantId();
@@ -608,8 +951,24 @@ window.collectVariantBundleFromModal = function(existingProd = null) {
         const price = parseFloat(document.getElementById('pBundlePrice')?.value) || 0;
         const riel = parseFloat(document.getElementById('pBundleRiel')?.value) || 0;
         const setQty = Math.max(1, parseInt(document.getElementById('pBundleSetQty')?.value) || 14);
+        const partialMode = document.getElementById('pBundlePartialMode')?.value || 'auto_scale';
+        const minQty = Math.max(2, parseInt(document.getElementById('pBundleMinQty')?.value) || 3);
+        const fixedPct = Math.max(0, Math.min(90, parseFloat(document.getElementById('pBundleFixedPct')?.value) || 0));
+        const tiers = (document.getElementById('pBundleTiers')?.value || '10:25, 6:18, 3:10').trim();
+        const roundStepRaw = document.getElementById('pBundleRoundStep')?.value;
+        const roundStep = (roundStepRaw === '' || roundStepRaw === undefined) ? 0.5 : Math.max(0, parseFloat(roundStepRaw));
+
+        // Preserve or compute origRetailSum when full set is stocked so auto_scale stays accurate even after partial sales
+        let origRetailSum = (existingProd && existingProd.bundle && parseFloat(existingProd.bundle.origRetailSum) > 0)
+            ? parseFloat(existingProd.bundle.origRetailSum) : 0;
+        const totalVarQty = variants.reduce((s, v) => s + (parseInt(v.qty) || 0), 0);
+        if (variants.length > 0 && totalVarQty >= setQty) {
+            const sumAll = variants.reduce((s, v) => s + ((parseFloat(v.price) > 0 ? parseFloat(v.price) : ((parseFloat(v.riel) || 0) / rate)) * (parseInt(v.qty) || 0)), 0);
+            origRetailSum = Number(((sumAll / totalVarQty) * setQty).toFixed(2));
+        }
+
         if (price > 0 || riel > 0) {
-            bundle = { label, price, riel, setQty };
+            bundle = { label, price, riel, setQty, partialMode, minQty, fixedPct, tiers, roundStep, origRetailSum };
         }
     }
     return { variants, bundle };
