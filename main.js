@@ -3316,7 +3316,6 @@ window.applyPermissions = function() {
     setFlex('nav-expenses', sExp);
     setFlex('nav-history', sHist);
     setFlex('nav-settings', sSet);
-    setFlex('nav-admin-settings', sSet);
     setFlex('nav-about', sAbout);
 
     setFlex('grid-btn-pos', sPOS);
