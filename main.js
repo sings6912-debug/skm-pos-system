@@ -3352,6 +3352,7 @@ window.applyPermissions = function() {
     setBlock('btnCheckoutUnpaid', window.sysSettings?.unpaid !== false);
     setBlock('btnCheckoutPreorder', window.sysSettings?.preorder === true);
     setBlock('pExpiryContainer', window.sysSettings?.expiry !== false);
+    if (typeof window.syncHideIdentityVisibility === 'function') window.syncHideIdentityVisibility();
 
     if (isAdmin || isManager) {
         if (typeof window.renderUsersList === 'function') window.renderUsersList();
@@ -4822,6 +4823,7 @@ window.onload = async () => {
             if (typeof window.applyPermissions === 'function') window.applyPermissions();
             if (window.SKM && typeof window.SKM.loadActiveProPlugins === 'function') window.SKM.loadActiveProPlugins();
             if (typeof window.syncAdvancedPosButtons === 'function') window.syncAdvancedPosButtons();
+            if (typeof window.syncHideIdentityVisibility === 'function') window.syncHideIdentityVisibility();
         } catch (err) {
             console.warn('skmRefreshSettingsFromLocal warning:', err);
         }
@@ -5329,12 +5331,19 @@ window.downloadInvoicePNG = async function() {
         offscreenHost = document.createElement('div');
         const hostPad = isA4Mode ? 28 : 18;
         offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:${hostPad}px; box-sizing:border-box; z-index:-1;`;
-        const curInvObj = (isA4Mode && typeof window._skmFindCurrentViewingInvoice === 'function') ? window._skmFindCurrentViewingInvoice() : null;
+        const hideId = Boolean(typeof window.isHideReceiptIdentityAllowed === 'function' && window.isHideReceiptIdentityAllowed() && window.__skmViewHideIdentity === true);
+        const curInvObj = (typeof window._skmFindCurrentViewingInvoice === 'function') ? window._skmFindCurrentViewingInvoice() : null;
         let clone = null;
         if (isA4Mode && curInvObj && typeof window._skmBuildFormalA4InvoiceHTML === 'function') {
             clone = document.createElement('div');
             clone.style.cssText = 'width:100%; background:#ffffff; color:#000000;';
-            clone.innerHTML = window._skmBuildFormalA4InvoiceHTML(curInvObj);
+            clone.innerHTML = window._skmBuildFormalA4InvoiceHTML(curInvObj, { hideIdentity: hideId });
+            offscreenHost.appendChild(clone);
+            document.body.appendChild(offscreenHost);
+        } else if (!isA4Mode && curInvObj && typeof window._skmBuildPngStyledReceiptHTML === 'function') {
+            clone = document.createElement('div');
+            clone.style.cssText = 'width:100%; background:#ffffff; color:#000000;';
+            clone.innerHTML = window._skmBuildPngStyledReceiptHTML(curInvObj, { hideIdentity: hideId });
             offscreenHost.appendChild(clone);
             document.body.appendChild(offscreenHost);
         } else {
@@ -5523,6 +5532,101 @@ window.sendExpiryTelegramAlert = async function(isAuto = false) {
 //   AND Crisp Vector Multi-Page Print (thead repeats on Page 2+, ZERO cut-in-half rows!)
 // - Thermal 80mm / 58mm Mode: Print-Exact-Like-PNG (Crisp Khmer & QR)
 // ==========================================
+
+// ==========================================
+// 🕶️ HIDE LOGO & SHOP IDENTITY ON PRINT / PNG (v12.57 — Admin Settings Tab 8 Default OFF)
+// ==========================================
+window.__skmHideReceiptIdentity = false;
+window.__skmViewHideIdentity = false;
+
+window.isHideReceiptIdentityAllowed = function() {
+    return Boolean(window.sysSettings && window.sysSettings.allowHideReceiptIdentity === true);
+};
+
+window.syncHideIdentityVisibility = function() {
+    const allowed = window.isHideReceiptIdentityAllowed();
+    const posRow = document.getElementById('posCartHideIdentityRow');
+    const chkRow = document.getElementById('checkoutHideIdentityRow');
+    const viewBar = document.getElementById('viewInvoiceHideIdentityBar');
+    if (posRow) posRow.style.display = allowed ? 'flex' : 'none';
+    if (chkRow) chkRow.style.display = allowed ? 'flex' : 'none';
+    if (viewBar) viewBar.style.display = allowed ? 'flex' : 'none';
+    if (!allowed) {
+        window.__skmHideReceiptIdentity = false;
+        window.__skmViewHideIdentity = false;
+        ['chkPosHideIdentity', 'chkCheckoutHideIdentity', 'chkViewHideIdentity'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el) el.checked = false;
+        });
+    }
+};
+
+window.syncHideIdentityToggles = function(checked) {
+    const val = Boolean(window.isHideReceiptIdentityAllowed() && checked);
+    window.__skmHideReceiptIdentity = val;
+    const posChk = document.getElementById('chkPosHideIdentity');
+    const modalChk = document.getElementById('chkCheckoutHideIdentity');
+    if (posChk && posChk.checked !== val) posChk.checked = val;
+    if (modalChk && modalChk.checked !== val) modalChk.checked = val;
+};
+
+window._skmRenderViewInvoiceModalPreview = function() {
+    try {
+        const cfg = (typeof window.getActiveReceiptConfig === 'function') ? window.getActiveReceiptConfig() : {};
+        const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+        const hideId = Boolean(window.isHideReceiptIdentityAllowed() && window.__skmViewHideIdentity === true);
+        const modalBox = document.querySelector('#invoiceViewModal .modal');
+        const capArea = document.getElementById('invoiceCaptureArea');
+        const legacyHdr = capArea ? capArea.firstElementChild : null;
+        const viewContent = document.getElementById('invoiceViewContent');
+        const inv = window._skmFindCurrentViewingInvoice();
+
+        const badge = document.getElementById('viewHideIdentityBadge');
+        if (badge) {
+            badge.textContent = hideId ? '🕶️ កំពុងលាក់ Logo & អត្តសញ្ញាណ' : 'បង្ហាញធម្មតា';
+            badge.style.background = hideId ? 'rgba(16,185,129,0.22)' : 'rgba(148,163,184,0.22)';
+            badge.style.color = hideId ? '#34d399' : '#cbd5e1';
+        }
+
+        if (inv && viewContent) {
+            if (isA4) {
+                if (modalBox) { modalBox.style.maxWidth = '880px'; modalBox.style.width = '96%'; }
+                if (capArea) capArea.classList.add('skm-a4-mode');
+                if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = 'none';
+                viewContent.innerHTML = window._skmBuildFormalA4InvoiceHTML(inv, { hideIdentity: hideId });
+            } else {
+                if (modalBox) { modalBox.style.maxWidth = '500px'; modalBox.style.width = ''; }
+                if (capArea) capArea.classList.remove('skm-a4-mode');
+                if (hideId) {
+                    if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = 'none';
+                    viewContent.innerHTML = window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: true });
+                } else {
+                    if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = '';
+                    viewContent.innerHTML = window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: false });
+                    if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = 'none';
+                }
+            }
+        } else if (capArea && legacyHdr && legacyHdr.id !== 'invoiceViewContent') {
+            if (modalBox) { modalBox.style.maxWidth = '500px'; modalBox.style.width = ''; }
+            capArea.classList.remove('skm-a4-mode');
+            legacyHdr.style.display = '';
+            const lImg = document.getElementById('viewInvoiceLogo');
+            const sNm = document.getElementById('viewShopName');
+            const sCt = document.getElementById('viewShopContact');
+            if (lImg) lImg.style.display = hideId ? 'none' : (lImg.src ? 'block' : 'none');
+            if (sNm) sNm.style.display = hideId ? 'none' : '';
+            if (sCt) sCt.style.display = hideId ? 'none' : '';
+        }
+    } catch (err) {
+        console.warn('[SKM View Preview Render]', err);
+    }
+};
+
+window.toggleViewInvoiceHideIdentity = function(checked) {
+    window.__skmViewHideIdentity = Boolean(window.isHideReceiptIdentityAllowed() && checked);
+    window._skmRenderViewInvoiceModalPreview();
+};
+
 window._skmFindCurrentViewingInvoice = function() {
     const invs = Array.isArray(window.invoices) ? window.invoices : [];
     if (window.__skmViewingInvoiceId) {
@@ -5556,7 +5660,8 @@ window._skmFormatA4InvoiceDate = function(inv) {
     return (inv && inv.date) || (typeof window.fDate === 'function' ? window.fDate() : new Date().toLocaleString('km-KH'));
 };
 
-window._skmBuildFormalA4InvoiceHTML = function(inv) {
+window._skmBuildFormalA4InvoiceHTML = function(inv, opts = {}) {
+    const hideIdentity = Boolean(opts && opts.hideIdentity === true);
     const esc = (typeof window.escapeHTML === 'function')
         ? window.escapeHTML
         : (s) => String(s == null ? '' : s).replace(/[&<>'"]/g, t => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[t]));
@@ -5699,20 +5804,25 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
 
     const rcptBakongId = (window.sysSettings && window.sysSettings.bakongId) ? String(window.sysSettings.bakongId).trim() : '';
     const rcptBakongName = (window.sysSettings && window.sysSettings.bakongName) ? window.sysSettings.bakongName : shopNm;
-    const rcptQrUrl = (rcptBakongId && navigator.onLine && totalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
-        ? window.getBakongQrImageUrl(rcptBakongId, rcptBakongName, totalUsd, 'USD')
-        : (window.shopQR || window.sysSettings?.menuQR || '');
+    const rcptQrUrl = hideIdentity
+        ? ''
+        : ((rcptBakongId && navigator.onLine && totalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
+            ? window.getBakongQrImageUrl(rcptBakongId, rcptBakongName, totalUsd, 'USD')
+            : (window.shopQR || window.sysSettings?.menuQR || ''));
 
-    const footerText = (window.sysSettings && window.sysSettings.receiptFooter)
-        ? esc(window.sysSettings.receiptFooter).replace(/\n/g, '<br>')
-        : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។';
+    const footerText = hideIdentity
+        ? 'សូមអរគុណ!'
+        : ((window.sysSettings && window.sysSettings.receiptFooter)
+            ? esc(window.sysSettings.receiptFooter).replace(/\n/g, '<br>')
+            : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។');
 
-    return `<div class="skm-a4-invoice" style="background:#ffffff; color:#0f172a; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; line-height:1.48; width:100%; padding:2px; box-sizing:border-box;">
-        <!-- 0. MODERN TOP GRADIENT ACCENT BAR -->
-        <div style="height:5px; width:100%; border-radius:999px; background:linear-gradient(90deg, #0f172a 0%, #0f766e 55%, #0ea5e9 100%); margin-bottom:14px;"></div>
-
-        <!-- 1. MODERN BRAND & DOCUMENT HEADER -->
-        <div class="skm-a4-no-break" style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding-bottom:14px; margin-bottom:14px; border-bottom:1.5px solid #e2e8f0;">
+    const a4HeaderHtml = hideIdentity
+        ? `<div class="skm-a4-no-break" style="text-align:center; padding-bottom:14px; margin-bottom:14px; border-bottom:1.5px solid #e2e8f0;">
+            <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; letter-spacing:1.4px; color:#0f766e; text-transform:uppercase;">${docEn}</div>
+            <div style="font-size:${Math.max(22, Math.round(titlePx * 0.9))}px; font-weight:900; color:#0f172a; line-height:1.25; margin:2px 0 6px;">${docKm}</div>
+            ${pillLabel ? `<span style="display:inline-block; padding:4px 12px; border-radius:999px; font-weight:800; font-size:${Math.max(11, subPx)}px; ${pillStyle}">${pillLabel}</span>` : ''}
+        </div>`
+        : `<div class="skm-a4-no-break" style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding-bottom:14px; margin-bottom:14px; border-bottom:1.5px solid #e2e8f0;">
             <div style="display:flex; align-items:center; gap:13px; min-width:0; flex:1.3;">
                 ${logoHtml}
                 <div style="min-width:0;">
@@ -5726,7 +5836,14 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
                 <div style="font-size:${Math.max(20, Math.round(titlePx * 0.85))}px; font-weight:900; color:#0f172a; line-height:1.2; margin:2px 0 7px;">${docKm}</div>
                 ${pillLabel ? `<span style="display:inline-block; padding:4px 12px; border-radius:999px; font-weight:800; font-size:${Math.max(11, subPx)}px; ${pillStyle}">${pillLabel}</span>` : ''}
             </div>
-        </div>
+        </div>`;
+
+    return `<div class="skm-a4-invoice" style="background:#ffffff; color:#0f172a; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; line-height:1.48; width:100%; padding:2px; box-sizing:border-box;">
+        <!-- 0. MODERN TOP GRADIENT ACCENT BAR -->
+        <div style="height:5px; width:100%; border-radius:999px; background:linear-gradient(90deg, #0f172a 0%, #0f766e 55%, #0ea5e9 100%); margin-bottom:14px;"></div>
+
+        <!-- 1. MODERN BRAND & DOCUMENT HEADER -->
+        ${a4HeaderHtml}
 
         <!-- 2. TWO SEPARATE ROUNDED METADATA CARDS (MODERN SAAS LAYOUT) -->
         <div class="skm-a4-no-break" style="display:flex; gap:12px; align-items:stretch; margin-bottom:14px; font-size:${metaPx}px;">
@@ -5739,7 +5856,7 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
                 <div style="font-size:${Math.max(10, subPx)}px; font-weight:800; color:#0f172a; text-transform:uppercase; letter-spacing:0.6px; margin-bottom:6px;">ព័ត៌មានវិក្កយបត្រ • INVOICE INFO</div>
                 <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:3px;"><span style="color:#64748b;">លេខវិក្កយបត្រ</span><span style="font-weight:800; color:#0f172a;">${esc(invId)}</span></div>
                 <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:3px;"><span style="color:#64748b;">កាលបរិច្ឆេទ</span><span style="font-weight:700; color:#334155;">${esc(invDate)}</span></div>
-                <div style="display:flex; justify-content:space-between; gap:8px;"><span style="color:#64748b;">អ្នកលក់ / តំណាង</span><span style="font-weight:700; color:#334155;">${esc(sellerName)}</span></div>
+                ${hideIdentity ? '' : `<div style="display:flex; justify-content:space-between; gap:8px;"><span style="color:#64748b;">អ្នកលក់ / តំណាង</span><span style="font-weight:700; color:#334155;">${esc(sellerName)}</span></div>`}
             </div>
         </div>
 
@@ -5822,13 +5939,14 @@ window._skmBuildFormalA4InvoiceHTML = function(inv) {
     </div>`;
 };
 
-window._skmBuildPngStyledReceiptHTML = function(inv) {
+window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
+    const hideIdentity = Boolean(opts && opts.hideIdentity === true);
     const cfg = (typeof window.getActiveReceiptConfig === 'function')
         ? window.getActiveReceiptConfig()
         : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 };
     const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
     if (isA4) {
-        return window._skmBuildFormalA4InvoiceHTML(inv);
+        return window._skmBuildFormalA4InvoiceHTML(inv, opts);
     }
 
     const esc = (typeof window.escapeHTML === 'function')
@@ -5875,10 +5993,12 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
 
     let html = `<div style="background:#ffffff; color:#000000; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; line-height:1.45; box-sizing:border-box;">`;
     html += `<div style="text-align:center; margin-bottom:10px;">`;
-    html += logoHtml;
-    html += `<h3 style="margin:0 0 4px; color:#000; font-size:${Math.max(titlePx, 16)}px; font-weight:800;">${esc(shopNm)}</h3>`;
-    if (contactParts.length) {
-        html += `<div style="font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin-bottom:4px;">${contactParts.join('<br>')}</div>`;
+    if (!hideIdentity) {
+        html += logoHtml;
+        html += `<h3 style="margin:0 0 4px; color:#000; font-size:${Math.max(titlePx, 16)}px; font-weight:800;">${esc(shopNm)}</h3>`;
+        if (contactParts.length) {
+            html += `<div style="font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin-bottom:4px;">${contactParts.join('<br>')}</div>`;
+        }
     }
     html += `<p style="text-align:center; font-size:${fontPx + 2}px; font-weight:800; color:#000; margin:8px 0 3px;">${docType}</p>`;
     html += `<p style="text-align:center; font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin:0 0 2px;">${esc(invDate)}</p>`;
@@ -5887,7 +6007,7 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
 
     html += `<div style="border-top:1px dashed #000; border-bottom:1px dashed #000; padding:6px 2px; margin-bottom:8px; font-size:${Math.max(10, fontPx - 1)}px;">`;
     if (custName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អតិថិជន:</span><b>${esc(custName)}${custPhone ? ' (' + esc(custPhone) + ')' : ''}</b></div>`;
-    if (sellerName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អ្នកលក់:</span><span>${esc(sellerName)}</span></div>`;
+    if (!hideIdentity && sellerName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អ្នកលក់:</span><span>${esc(sellerName)}</span></div>`;
     if (inv.note) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>ចំណាំ:</span><span style="text-align:right;">${esc(inv.note)}</span></div>`;
     html += `</div>`;
 
@@ -5983,9 +6103,11 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
 
     const rcptBakongId = (window.sysSettings && window.sysSettings.bakongId) ? String(window.sysSettings.bakongId).trim() : '';
     const rcptBakongName = (window.sysSettings && window.sysSettings.bakongName) ? window.sysSettings.bakongName : shopNm;
-    const rcptQrUrl = (rcptBakongId && navigator.onLine && totalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
-        ? window.getBakongQrImageUrl(rcptBakongId, rcptBakongName, totalUsd, 'USD')
-        : (window.shopQR || window.sysSettings?.menuQR || '');
+    const rcptQrUrl = hideIdentity
+        ? ''
+        : ((rcptBakongId && navigator.onLine && totalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
+            ? window.getBakongQrImageUrl(rcptBakongId, rcptBakongName, totalUsd, 'USD')
+            : (window.shopQR || window.sysSettings?.menuQR || ''));
 
     if (rcptQrUrl) {
         const qrTitle = (rcptBakongId && navigator.onLine && totalUsd > 0)
@@ -5997,9 +6119,11 @@ window._skmBuildPngStyledReceiptHTML = function(inv) {
         </div>`;
     }
 
-    const footerText = (window.sysSettings && window.sysSettings.receiptFooter)
-        ? esc(window.sysSettings.receiptFooter).replace(/\n/g, '<br>')
-        : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។';
+    const footerText = hideIdentity
+        ? 'សូមអរគុណ!'
+        : ((window.sysSettings && window.sysSettings.receiptFooter)
+            ? esc(window.sysSettings.receiptFooter).replace(/\n/g, '<br>')
+            : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។');
 
     html += `<p style="text-align:center; font-size:${Math.max(9, fontPx - 2)}px; color:#333; margin:10px 0 4px;">(Rate: 1$ = ${rate.toLocaleString()}៛)</p>`;
     html += `<p style="text-align:center; font-size:${fontPx}px; font-weight:800; margin:0;">${footerText}</p>`;
@@ -6062,41 +6186,29 @@ window._skmScaleReceiptDomForConfig = function(rootEl, cfg) {
 
 // 👁️ Hook window.viewInvoice -> Shows our Formal Boxed A4 Invoice right inside the View Modal when A4 is active!
 (function installA4ViewInvoiceHook() {
-    function wrapFn() {
-        if (typeof window.viewInvoice !== 'function' || window.viewInvoice.__skmA4BoxedWrapped) return;
-        const origView = window.viewInvoice;
-        window.viewInvoice = function(id) {
+    function wrapOne(fnName) {
+        if (typeof window[fnName] !== 'function' || window[fnName].__skmA4BoxedWrapped) return;
+        const origView = window[fnName];
+        window[fnName] = function(id) {
             window.__skmViewingInvoiceId = id;
+            window.__skmViewHideIdentity = false;
+            const chk = document.getElementById('chkViewHideIdentity');
+            if (chk) chk.checked = false;
             const res = origView.apply(this, arguments);
-            try {
-                const cfg = (typeof window.getActiveReceiptConfig === 'function') ? window.getActiveReceiptConfig() : {};
-                const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
-                const modalBox = document.querySelector('#invoiceViewModal .modal');
-                const capArea = document.getElementById('invoiceCaptureArea');
-                const legacyHdr = capArea ? capArea.firstElementChild : null;
-                const viewContent = document.getElementById('invoiceViewContent');
-                const inv = window._skmFindCurrentViewingInvoice();
-
-                if (isA4 && inv && viewContent) {
-                    if (modalBox) { modalBox.style.maxWidth = '880px'; modalBox.style.width = '96%'; }
-                    if (capArea) capArea.classList.add('skm-a4-mode');
-                    if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = 'none';
-                    viewContent.innerHTML = window._skmBuildFormalA4InvoiceHTML(inv);
-                } else {
-                    if (modalBox) { modalBox.style.maxWidth = '500px'; modalBox.style.width = ''; }
-                    if (capArea) capArea.classList.remove('skm-a4-mode');
-                    if (legacyHdr && legacyHdr.id !== 'invoiceViewContent') legacyHdr.style.display = '';
-                }
-            } catch (err) {
-                console.warn('[SKM A4 View Preview Hook]', err);
-            }
+            if (typeof window.syncHideIdentityVisibility === 'function') window.syncHideIdentityVisibility();
+            if (typeof window._skmRenderViewInvoiceModalPreview === 'function') window._skmRenderViewInvoiceModalPreview();
             return res;
         };
-        window.viewInvoice.__skmA4BoxedWrapped = true;
+        window[fnName].__skmA4BoxedWrapped = true;
     }
-    wrapFn();
-    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wrapFn);
-    window.addEventListener('load', wrapFn);
+    function wrapAll() {
+        wrapOne('viewInvoice');
+        wrapOne('viewInvoiceDetails');
+        if (typeof window.syncHideIdentityVisibility === 'function') window.syncHideIdentityVisibility();
+    }
+    wrapAll();
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wrapAll);
+    window.addEventListener('load', wrapAll);
 })();
 
 window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
@@ -6273,15 +6385,17 @@ window.reprintInvoice = async function() {
     const invIdTxt = (inv && (inv.id || inv.invoiceNo)) || (document.getElementById('viewInvoiceIdDisplay')?.innerText || 'Receipt').trim();
     const cfg = (typeof window.getActiveReceiptConfig === 'function') ? window.getActiveReceiptConfig() : {};
     const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+    const hideId = Boolean(typeof window.isHideReceiptIdentityAllowed === 'function' && window.isHideReceiptIdentityAllowed() && window.__skmViewHideIdentity === true);
 
     if (!isA4 && window.SKMWebBtPrinter && window.SKMWebBtPrinter.isEnabled() && window.SKMWebBtPrinter.isConnected()) {
-        window.SKMWebBtPrinter.printHtml(captureArea.innerHTML, { title: invIdTxt, isPaid: false });
+        const btHtml = inv ? window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: hideId }) : captureArea.innerHTML;
+        window.SKMWebBtPrinter.printHtml(btHtml, { title: invIdTxt, isPaid: false });
         return;
     }
 
     // ✅ A4 Formal Vector Print (Zero sliced rows + repeating header across pages!)
     if (isA4) {
-        const a4Html = inv ? window._skmBuildFormalA4InvoiceHTML(inv) : captureArea.innerHTML;
+        const a4Html = inv ? window._skmBuildFormalA4InvoiceHTML(inv, { hideIdentity: hideId }) : captureArea.innerHTML;
         if (typeof window.executePrint === 'function') {
             window.executePrint(a4Html, `Invoice - ${invIdTxt}`, { skipPngRaster: true });
             return;
@@ -6290,7 +6404,8 @@ window.reprintInvoice = async function() {
 
     if (typeof window.showToast === 'function') window.showToast('🖨️ កំពុងរៀបចំបោះពុម្ពឱ្យដូចរូបភាព PNG...');
     try {
-        const png = await window._skmCaptureNodeOrHtmlToPng(captureArea);
+        const thermalTarget = inv ? window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: hideId }) : captureArea;
+        const png = await window._skmCaptureNodeOrHtmlToPng(thermalTarget);
         if (png && png.dataUrl) {
             window._skmPrintPngDataUrls([png.dataUrl], `Receipt - ${invIdTxt}`);
             return;

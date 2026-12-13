@@ -1152,6 +1152,14 @@
                     <label>📝 សារអរគុណខាងក្រោមវិក្កយបត្រ (Receipt Footer Text):</label>
                     <input type="text" id="setAdminReceiptFooter" class="input-st" value="សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។" placeholder="សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។" oninput="updateLiveReceiptPreview()" onchange="saveAdminSettings()">
                 </div>
+
+                <div class="toggle-row" style="margin-top: 14px; margin-bottom: 0; background: rgba(15, 23, 42, 0.04); border: 1px dashed #64748b;">
+                    <div>
+                        <div style="font-weight: 800; color: var(--brand-dark);">🕶️ បើកប៊ូតុង «លាក់ Logo &amp; អត្តសញ្ញាណហាង» ពេលព្រីន / ទាញយកវិក្កយបត្រ <span class="t9-badge-off">Default OFF</span></div>
+                        <div style="font-size: 11.5px; color: var(--text-muted); font-weight: 600; margin-top: 2px;">ពេលបើកមុខងារនេះ អ្នកលក់អាចចុចធីកលាក់ Logo, ឈ្មោះហាង, អាសយដ្ឋាន, លេខទូរស័ព្ទ, ឈ្មោះអ្នកលក់ និង QR ទូទាត់ នៅពេលព្រីន ឬទាញយក PNG (សម្រាប់ម៉ូយបោះដុំ)។</div>
+                    </div>
+                    <input type="checkbox" id="toggleAllowHideReceiptIdentity" style="width: 20px; height: 20px; accent-color: #0f766e; cursor: pointer; flex-shrink: 0;" onchange="saveAdminSettings()">
+                </div>
             </div>
 
             <!-- បង្កើត និងរក្សាទុកឈ្មោះខ្នាតម៉ាស៊ីនព្រីនថ្មី -->
@@ -3318,6 +3326,7 @@
         renderCustomPrinterPresets();
         if (sys.receiptSize && document.getElementById('setAdminReceiptSize')) document.getElementById('setAdminReceiptSize').value = sys.receiptSize;
         if (sys.receiptFooter && document.getElementById('setAdminReceiptFooter')) document.getElementById('setAdminReceiptFooter').value = sys.receiptFooter;
+        if (document.getElementById('toggleAllowHideReceiptIdentity')) document.getElementById('toggleAllowHideReceiptIdentity').checked = sys.allowHideReceiptIdentity === true;
         if (sys.customReceiptConfig) applyReceiptConfigToInputs(sys.customReceiptConfig);
         else applyReceiptConfigToInputs(DEFAULT_RECEIPT_PRESETS[sys.receiptSize || '80mm']);
 
@@ -3627,6 +3636,7 @@
             sys.customReceiptConfig = getCurrentReceiptInputsConfig(); sys.customPrinterPresets = customPrinterPresets;
         }
         if (document.getElementById('setAdminReceiptFooter')) sys.receiptFooter = document.getElementById('setAdminReceiptFooter').value.trim();
+        sys.allowHideReceiptIdentity = document.getElementById('toggleAllowHideReceiptIdentity')?.checked === true;
 
         sys.deptPrinters = deptPrinters; sys.categoryRouting = categoryRouting;
         sys.toggleMultiPrinter = document.getElementById('toggleMultiPrinter')?.checked || false;

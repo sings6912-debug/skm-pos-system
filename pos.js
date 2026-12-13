@@ -1441,6 +1441,11 @@ window.openCheckoutModal = function() {
     document.getElementById('checkoutReceivedUsd').value = ''; 
     document.getElementById('checkoutReceivedRiel').value = ''; 
     document.getElementById('checkoutChangeDisplay').innerText = '$0.00 | 0 ៛'; 
+    if (typeof window.syncHideIdentityVisibility === 'function') window.syncHideIdentityVisibility();
+    if (typeof window.syncHideIdentityToggles === 'function') {
+        const posChkEl = document.getElementById('chkPosHideIdentity');
+        window.syncHideIdentityToggles(Boolean(posChkEl && posChkEl.checked));
+    }
     document.getElementById('checkoutModal').style.display = 'flex'; 
     
     if (window.innerWidth <= 768) { document.getElementById('mobileCartContainer').classList.remove('open'); }
@@ -1717,19 +1722,27 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     let newInvId = window.generateInvoiceId(); 
     let timestampNow = Date.now(); 
 
+    const hideIdentityNow = Boolean(
+        window.sysSettings && window.sysSettings.allowHideReceiptIdentity === true &&
+        (window.__skmHideReceiptIdentity === true || document.getElementById('chkPosHideIdentity')?.checked || document.getElementById('chkCheckoutHideIdentity')?.checked)
+    );
+
     let receiptHTML = `<div style="text-align:center; margin-bottom: 8px;">`; 
     const rCfg = window.getActiveReceiptConfig();
-    if(window.shopLogo) {
-        let shape = window.sysSettings?.logoShape || 'circle';
-        let scale = window.sysSettings?.logoScale || 1;
-        let radius = shape === 'circle' ? '50%' : '8px';
-        let fit = shape === 'circle' ? 'cover' : 'contain';
-        receiptHTML += `<img class="receipt-logo" src="${window.shopLogo}" style="width: ${rCfg.logoPx}px; height: ${rCfg.logoPx}px; object-fit: ${fit}; border-radius: ${radius}; margin-bottom: 5px; transform: scale(${scale});">`; 
+    if (!hideIdentityNow) {
+        if(window.shopLogo) {
+            let shape = window.sysSettings?.logoShape || 'circle';
+            let scale = window.sysSettings?.logoScale || 1;
+            let radius = shape === 'circle' ? '50%' : '8px';
+            let fit = shape === 'circle' ? 'cover' : 'contain';
+            receiptHTML += `<img class="receipt-logo" src="${window.shopLogo}" style="width: ${rCfg.logoPx}px; height: ${rCfg.logoPx}px; object-fit: ${fit}; border-radius: ${radius}; margin-bottom: 5px; transform: scale(${scale});">`; 
+        }
+        receiptHTML += `<h2 style="margin:0; font-size:16px;">${window.escapeHTML(window.shopName)}</h2>`; 
+        if(window.shopPhone) receiptHTML += `<p style="margin:2px 0; font-size:12px;">Tel: ${window.escapeHTML(window.shopPhone)}</p>`; 
+        if(window.shopAddress) receiptHTML += `<p style="margin:2px 0; font-size:12px;">${window.escapeHTML(window.shopAddress)}</p>`; 
+        receiptHTML += `<div class="print-dashed-line"></div>`;
     }
-    receiptHTML += `<h2 style="margin:0; font-size:16px;">${window.escapeHTML(window.shopName)}</h2>`; 
-    if(window.shopPhone) receiptHTML += `<p style="margin:2px 0; font-size:12px;">Tel: ${window.escapeHTML(window.shopPhone)}</p>`; 
-    if(window.shopAddress) receiptHTML += `<p style="margin:2px 0; font-size:12px;">${window.escapeHTML(window.shopAddress)}</p>`; 
-    receiptHTML += `<div class="print-dashed-line"></div><p style="margin:4px 0; font-size:14px; font-weight:bold;">${docType}</p><p style="margin:2px 0; font-size:11px; text-align:left;">កាលបរិច្ឆេទ: ${window.fDate()}</p><p style="margin:2px 0; font-size:11px; text-align:left;">លេខវិក្កយបត្រ: ${window.escapeHTML(newInvId)}</p><p style="margin:2px 0; font-size:11px; text-align:left;">អ្នកលក់: ${window.escapeHTML(currentSellerName)}</p>`;
+    receiptHTML += `<p style="margin:4px 0; font-size:14px; font-weight:bold;">${docType}</p><p style="margin:2px 0; font-size:11px; text-align:left;">កាលបរិច្ឆេទ: ${window.fDate()}</p><p style="margin:2px 0; font-size:11px; text-align:left;">លេខវិក្កយបត្រ: ${window.escapeHTML(newInvId)}</p>${hideIdentityNow ? '' : `<p style="margin:2px 0; font-size:11px; text-align:left;">អ្នកលក់: ${window.escapeHTML(currentSellerName)}</p>`}`;
     if(custNameInput) receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left;">អតិថិជន: <b>${window.escapeHTML(custNameInput)}</b> ${custPhoneInput?`(${window.escapeHTML(custPhoneInput)})`:''}</p>`;
     if(selectedTable && selectedTable !== custNameInput) receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left; font-weight:bold;">តុ: ${window.escapeHTML(selectedTable)}</p>`;
     receiptHTML += `<div class="print-dashed-line"></div></div><table style="width:100%; text-align:left; font-size: 12px; table-layout: fixed;"><thead><tr><th style="width: 50%; border-bottom: 1px solid #000; padding-bottom: 4px;">ទំនិញ</th><th style="width: 20%; text-align:center; border-bottom: 1px solid #000; padding-bottom: 4px;">ចំនួន</th><th style="width: 30%; text-align:right; border-bottom: 1px solid #000; padding-bottom: 4px;">សរុប</th></tr></thead><tbody>`;
@@ -1918,13 +1931,15 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     }
     receiptHTML += `</table>`;
 
-    let footerText = (window.sysSettings && window.sysSettings.receiptFooter) ? window.escapeHTML(window.sysSettings.receiptFooter).replace(/\n/g, '<br>') : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។';
+    let footerText = hideIdentityNow ? 'សូមអរគុណ!' : ((window.sysSettings && window.sysSettings.receiptFooter) ? window.escapeHTML(window.sysSettings.receiptFooter).replace(/\n/g, '<br>') : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។');
     
     const rcptBakongId = (window.sysSettings && window.sysSettings.bakongId) ? String(window.sysSettings.bakongId).trim() : '';
     const rcptBakongName = (window.sysSettings && window.sysSettings.bakongName) ? window.sysSettings.bakongName : (window.shopName || 'SKM SHOP');
-    const rcptQrUrl = (rcptBakongId && navigator.onLine && window.cartFinalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
-        ? window.getBakongQrImageUrl(rcptBakongId, rcptBakongName, window.cartFinalUsd, 'USD')
-        : window.shopQR;
+    const rcptQrUrl = hideIdentityNow
+        ? ''
+        : ((rcptBakongId && navigator.onLine && window.cartFinalUsd > 0 && typeof window.getBakongQrImageUrl === 'function')
+            ? window.getBakongQrImageUrl(rcptBakongId, rcptBakongName, window.cartFinalUsd, 'USD')
+            : window.shopQR);
     if (rcptQrUrl) receiptHTML += `<div style="text-align:center; margin-top: 10px; border-top: 1px dashed #000; padding-top: 10px;"><p style="font-size:12px; margin-bottom:5px; font-weight:bold;">${rcptBakongId && navigator.onLine && window.cartFinalUsd > 0 ? 'ស្កេន Bakong KHQR (លោតលុយអូតូ)' : 'ស្កេនទូទាត់ប្រាក់ (Scan to Pay)'}</p><img class="receipt-qr" src="${rcptQrUrl}" style="width: ${rCfg.qrPx}px; height: ${rCfg.qrPx}px; object-fit: contain;"></div>`;
     receiptHTML += `<p style="text-align:center; font-size:10px; margin-top: 10px;">(Rate: 1$ = ${window.cartRate}៛)</p><p style="text-align:center; font-size:12px; margin-top: 5px; font-weight:bold;">${footerText}</p>`; 
     
@@ -1959,8 +1974,9 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     if(typeof window.renderDashboard === 'function') window.renderDashboard();
     if(typeof window.refreshFloorPlanStatus === 'function') window.refreshFloorPlanStatus();
     
+    const printOrderObj = hideIdentityNow ? { ...newInvoice, _hideIdentity: true } : newInvoice;
     let combinedPrintHTML = (typeof window._skmBuildPngStyledReceiptHTML === 'function')
-        ? window._skmBuildPngStyledReceiptHTML(newInvoice)
+        ? window._skmBuildPngStyledReceiptHTML(newInvoice, { hideIdentity: hideIdentityNow })
         : receiptHTML;
     if (window.sysSettings && window.sysSettings.toggleMultiPrinter && Object.keys(printerJobs).length > 0) {
         window.__skmLastPosMultiPrintTs = Date.now();
@@ -1968,9 +1984,15 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         if (extraTickets) combinedPrintHTML += extraTickets;
     }
     if (typeof window.dispatchSilentOrBrowserPrint === 'function') {
-        window.dispatchSilentOrBrowserPrint(newInvoice, printerJobs, combinedPrintHTML, `Receipt - ${newInvId}`);
+        window.dispatchSilentOrBrowserPrint(printOrderObj, printerJobs, combinedPrintHTML, `Receipt - ${newInvId}`);
     } else {
         window.executePrint(combinedPrintHTML, `Receipt - ${newInvId}`);
+    }
+    // Auto-reset 1-time Hide Identity toggle after printing so next customer gets normal branded receipt
+    if (typeof window.syncHideIdentityToggles === 'function') {
+        window.syncHideIdentityToggles(false);
+    } else {
+        window.__skmHideReceiptIdentity = false;
     }
 
     const bIdForOrder = window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1';
@@ -2318,18 +2340,21 @@ window.addEventListener('visibilitychange', function() {
 window.buildPlainReceiptText = function(order, titleHeader = '') {
     const line = '--------------------------------';
     const out = [];
+    const hideId = Boolean(order && order._hideIdentity === true);
     if (titleHeader) {
         out.push(`*** ${titleHeader} ***`);
-    } else {
+    } else if (!hideId) {
         out.push(String(window.shopName || 'SKM INTEGRATE'));
         if (window.shopPhone) out.push(`Tel: ${window.shopPhone}`);
         if (window.shopAddress) out.push(String(window.shopAddress));
+    } else {
+        out.push('*** INVOICE / RECEIPT ***');
     }
     out.push(line);
     out.push(`INV: ${order.id || ''}`);
     out.push(`Date: ${order.date || ''}`);
     out.push(`Customer: ${order.customerName || 'Walk-in'}`);
-    if (order.seller) out.push(`Staff: ${order.seller}`);
+    if (!hideId && order.seller) out.push(`Staff: ${order.seller}`);
     if (order.note) out.push(`Note: ${order.note}`);
     out.push(line);
     (order.items || []).forEach((it, idx) => {
@@ -2349,7 +2374,7 @@ window.buildPlainReceiptText = function(order, titleHeader = '') {
             out.push(`CHANGE: $${Number(order.changeUsd || 0).toFixed(2)} | ${Math.round(order.changeRiel || 0).toLocaleString()} KHR`);
         }
         out.push(line);
-        out.push((window.sysSettings && window.sysSettings.receiptFooter) || 'Thank you! Please come again.');
+        out.push(hideId ? 'Thank you!' : ((window.sysSettings && window.sysSettings.receiptFooter) || 'Thank you! Please come again.'));
     }
     out.push('\n\n');
     return out.join('\n');

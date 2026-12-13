@@ -1037,7 +1037,8 @@ window.reprintInvoice = function() {
     if (!inv) return;
 
     if (typeof window._skmBuildPngStyledReceiptHTML === 'function' && typeof window.executePrint === 'function') {
-        const styledHtml = window._skmBuildPngStyledReceiptHTML(inv);
+        const hideId = Boolean(typeof window.isHideReceiptIdentityAllowed === 'function' && window.isHideReceiptIdentityAllowed() && window.__skmViewHideIdentity === true);
+        const styledHtml = window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: hideId });
         if (styledHtml) {
             window.executePrint(styledHtml, `Invoice - ${inv.id || inv.invoiceNo || window.currentActiveInvoiceId}`);
             return;
