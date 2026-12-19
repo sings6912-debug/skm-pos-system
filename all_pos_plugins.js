@@ -4937,6 +4937,8 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
             showExpiry: document.getElementById('skmTagShowExpiryChk')?.checked === true,
             showBorder: document.getElementById('skmTagShowBorderChk')?.checked !== false,
             header: document.getElementById('skmTagHeaderInput')?.value || ''
+        ,
+            bwThresh: parseInt(document.getElementById('skmTagBwThresh')?.value || '210', 10) || 210
         };
     }
 
@@ -5412,7 +5414,7 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
                     <div style="display:flex; align-items:center; gap:10px;">
                         <div style="width:38px; height:38px; background:rgba(245,158,11,0.15); border-radius:11px; display:flex; align-items:center; justify-content:center; font-size:19px;">🏷️</div>
                         <div>
-                            <h3 style="margin:0; font-size:15.5px; font-weight:900;">ព្រីនស្លាកតម្លៃ, អក្សរខ្មែរ &amp; បារកូដ (Studio V11.0)</h3>
+                            <h3 style="margin:0; font-size:15.5px; font-weight:900;">ព្រីនស្លាកតម្លៃ, អក្សរខ្មែរ &amp; បារកូដ (Studio V11.1)</h3>
                             <div style="font-size:11px; color:var(--text-muted,#64748b); font-weight:700;">1–4 ជួរ • វាយអក្សរខ្មែរសេរី • 300 DPI Graphic (Honeywell/ទូរស័ព្ទ) • Save ខ្នាត</div>
                         </div>
                     </div>
@@ -5442,7 +5444,7 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
                             <span style="font-size:12px; font-weight:900; color:#f59e0b;">👁️ មើលគំរូមុនព្រីន (Live Preview)</span>
                             <div style="display:flex; gap:5px; flex-wrap:wrap;">
                                 <button type="button" onclick="window.quickRotatePriceTag()" style="background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff; border:none; border-radius:7px; padding:5px 9px; font-weight:800; cursor:pointer; font-family:inherit; font-size:11px;">🔄 +90°</button>
-                                <button type="button" onclick="window.printPriceTagTestRow()" style="background:rgba(16,185,129,0.14); color:#059669; border:1px solid #10b981; border-radius:7px; padding:5px 9px; font-weight:800; cursor:pointer; font-family:inherit; font-size:11px;">🧪 ព្រីនតេស្ត ១ ជួរ</button>
+                                <button type="button" onclick="window.printPriceTagTestRow()" title="ព្រីនតេស្ត ១ ជួរដោយប្រើអក្សរពិតដែលកំពុងវាយ/រើស" style="background:rgba(16,185,129,0.14); color:#059669; border:1px solid #10b981; border-radius:7px; padding:5px 9px; font-weight:800; cursor:pointer; font-family:inherit; font-size:11px;">🧪 តេស្តអក្សរពិត ១ ជួរ</button>
                                 <button type="button" onclick="window.togglePriceTagSettingsPanel()" style="background:rgba(14,165,233,0.12); color:#0284c7; border:1px solid rgba(14,165,233,0.45); border-radius:7px; padding:5px 9px; font-weight:800; cursor:pointer; font-family:inherit; font-size:11px;">⚙️ សេរេក្រដាស &amp; អក្សរ <span id="skmTagSettingsChev">${showSettingsPanel ? '▲ បង្រួម' : '▼ បើកសេរេ'}</span></button>
                             </div>
                         </div>
@@ -5613,6 +5615,11 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
                             <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; font-size:11.5px; font-weight:800;" title="ធ្វើឱ្យអក្សរខ្មែរ និងបារកូដខ្មៅដិតសុទ្ធ ១០០% មិនប្រផេះលើម៉ាស៊ីនកំដៅ Honeywell">
                                 <input type="checkbox" id="skmTagPureBwChk" ${savedPureBw ? 'checked' : ''} onchange="window.updateTagLivePreview()" style="width:15px; height:15px; accent-color:#10b981;">
                                 <span>🖤 ខ្មៅដិតសុទ្ធ (Honeywell)</span>
+                            </label>
+                            <label style="display:inline-flex; align-items:center; gap:5px; font-size:11px; font-weight:800;" title="កម្រិតដិតខ្មៅ (ខ្ពស់ = ដិតជាង, ទាប = ស្អាតមិនឡើងស្នាម)">
+                                <span>កម្រិតដិត:</span>
+                                <input type="range" id="skmTagBwThresh" min="130" max="240" step="5" value="${prefs.bwThresh || 210}" oninput="document.getElementById('skmTagBwThreshLbl').textContent=this.value; window.updateTagLivePreview();" style="width:72px; accent-color:#0f172a;">
+                                <span id="skmTagBwThreshLbl">${prefs.bwThresh || 210}</span>
                             </label>
                         </div>
                     </div>
@@ -6105,11 +6112,12 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
 
         // 🖤 Pure Black & White Thermal Threshold (Eliminates Honeywell halftone/dithering blur!)
         if (cfg.pureBw) {
+            const thresh = parseInt(document.getElementById('skmTagBwThresh')?.value || '210', 10) || 210;
             const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const d = imgData.data;
             for (let i = 0; i < d.length; i += 4) {
                 const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-                const v = lum < 185 ? 0 : 255;
+                const v = lum < thresh ? 0 : 255;
                 d[i] = v;
                 d[i + 1] = v;
                 d[i + 2] = v;
@@ -6222,8 +6230,8 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
         ${pageRule}
         * { box-sizing: border-box; margin: 0; padding: 0; }
         html, body { width: ${cfg.totalW}mm; margin: 0 !important; padding: 0 !important; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        .png-row { width: ${cfg.totalW}mm; height: ${cfg.safePageH}mm; overflow: hidden; display: flex; align-items: center; justify-content: center; page-break-inside: avoid; break-inside: avoid; }
-        .png-row img { width: ${cfg.totalW}mm; height: ${cfg.safePageH}mm; object-fit: contain; display: block; image-rendering: pixelated; }
+        .png-row { width: 100%; max-width: ${cfg.totalW}mm; height: ${cfg.safePageH}mm; overflow: hidden; display: flex; align-items: center; justify-content: flex-start; page-break-inside: avoid; break-inside: avoid; }
+        .png-row img { width: 100%; max-width: ${cfg.totalW}mm; height: ${cfg.safePageH}mm; object-fit: contain; display: block; image-rendering: pixelated; }
     </style>
 </head>
 <body>${pages}</body>
@@ -6274,22 +6282,38 @@ window.skmRegisterBundledPlugin('pos', "🏷️ បង្កើតស្លា�
 </html>`;
     }
 
-    // 🧪 ព្រីនតេស្ត ១ ជួរ (ផ្ទៀងក្រដាស & អក្សរខ្មែរ)
+    // 🧪 តេស្តអក្សរពិត ១ ជួរ (ប្រើអក្សរខ្មែរដែលកំពុងវាយ/រើស មិនប្តូរជាអក្សរផ្សេង!)
     window.printPriceTagTestRow = async function() {
         saveTagPrefs();
         const cfg = getTagDimensionsAndFonts();
         const header = (document.getElementById('skmTagHeaderInput')?.value || '').trim() || window.shopName || 'SKM';
         const testItems = [];
-        for (let i = 1; i <= cfg.cols; i++) {
-            testItems.push({
-                type: 'test',
-                line1: `តេស្ត #${i}/${cfg.cols}`,
-                line2: `${cfg.labelW}×${cfg.labelH}mm`,
-                line3: `G:${cfg.colGap} X:${cfg.offsetX} Y:${cfg.offsetY}`
-            });
+        const liveTxt = (document.getElementById('skmTagCustomTextInput')?.value || '').trim();
+        const liveCode = (document.getElementById('skmTagCustomCodeInput')?.value || '').trim();
+
+        if (activeMode === 'custom' && (liveTxt || liveCode)) {
+            const sample = { type: 'custom', text: liveTxt, code: liveCode, name: liveTxt.split('\n')[0] || liveCode, price: '0.00', riel: 0, qty: 1 };
+            for (let i = 0; i < cfg.cols; i++) testItems.push(sample);
+        } else if (printList.length > 0) {
+            for (const it of printList) {
+                const q = Math.max(1, parseInt(it.qty) || 1);
+                for (let k = 0; k < q && testItems.length < cfg.cols; k++) testItems.push(it);
+                if (testItems.length >= cfg.cols) break;
+            }
+            while (testItems.length < cfg.cols) testItems.push(printList[0]);
+        } else {
+            for (let i = 1; i <= cfg.cols; i++) {
+                testItems.push({
+                    type: 'test',
+                    line1: `តេស្ត #${i}/${cfg.cols}`,
+                    line2: `${cfg.labelW}×${cfg.labelH}mm`,
+                    line3: `G:${cfg.colGap} X:${cfg.offsetX} Y:${cfg.offsetY}`
+                });
+            }
         }
+
         if (cfg.printEngine === 'graphic') {
-            notifyTagUser('🖼️ កំពុងបង្កើតរូប 300 DPI សម្រាប់តេស្ត ១ ជួរ...', false);
+            notifyTagUser('🖼️ កំពុងបង្កើតរូប 300 DPI (អក្សរពិត ១ ជួរ)...', false);
             const canvases = await build300DpiRowCanvases(testItems, cfg, header, true);
             const html = buildGraphicPngPrintHtml(canvases.map(c => c.toDataURL('image/png')), cfg);
             dispatchTagPrintDocument(html, cfg);
