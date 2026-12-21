@@ -274,13 +274,15 @@
             color: var(--text-soft); font-size: 12px; font-weight: 900; letter-spacing: 0.3px;
         }
         .cart-list {
-            flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+            flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+            display: flex; flex-direction: column; gap: 8px;
             padding-right: 4px; min-height: 0; scroll-behavior: smooth;
         }
         .cart-list::-webkit-scrollbar { width: 5px; }
         .cart-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
 
         .cart-row {
+            flex-shrink: 0; min-height: 64px;
             display: grid; grid-template-columns: 1fr 66px 86px 96px; gap: 8px; align-items: center;
             background: var(--surface-row); padding: 10px 14px; border-radius: 15px;
             border: 1px solid var(--border); position: relative; overflow: hidden;
