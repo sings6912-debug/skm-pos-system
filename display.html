@@ -470,6 +470,10 @@
                 <div style="font-size:12px; color:#94a3b8; margin-top:4px;">អាចជ្រើសរើសម្តងច្រើនវីដេអូដើម្បីចាក់បន្តគ្នាជា Playlist ស្វ័យប្រវត្តិ</div>
             </div>
 
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+                <button type="button" class="top-btn ads-btn" style="flex:1; justify-content:center; padding:9px 14px; font-size:13px;" onclick="window.open('skm_video_ad_studio.html?branch=' + encodeURIComponent(BRANCH), '_blank')"><i class="fa-solid fa-wand-magic-sparkles"></i> ✨ បើកផ្ទាំងបង្កើត &amp; កែអក្សរវីដេអូ Ads ថ្មី (Local Only)</button>
+            </div>
+
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                 <span style="font-size:13px; font-weight:800; color:#cbd5e1;">បញ្ជីវីដេអូក្នុងម៉ាស៊ីន៖ <span id="plTotalSize" style="color:#38bdf8;">0 MB</span></span>
                 <button type="button" class="top-btn" style="padding:5px 10px; font-size:11.5px; background:rgba(239,68,68,0.16); border-color:rgba(239,68,68,0.45); color:#f87171;" onclick="clearAllAdVideos()"><i class="fa-solid fa-trash"></i> លុបទាំងអស់</button>
@@ -1027,6 +1031,13 @@
             if (typeof BroadcastChannel !== 'undefined') {
                 const ch = new BroadcastChannel(`skm_pos_display_${BRANCH}`);
                 ch.onmessage = (ev) => renderDisplayState(ev.data);
+                const chAds = new BroadcastChannel(`skm_disp_ads_updated_${BRANCH}`);
+                chAds.onmessage = (ev) => {
+                    if (ev.data && ev.data.type === 'reload_ads') {
+                        loadLocalAdVideos();
+                        showDispToast('🎬 បានទទួលវីដេអូ Ads ថ្មី (Local Only)!');
+                    }
+                };
             }
             window.addEventListener('storage', (ev) => {
                 if (ev.key === stateKey && ev.newValue) {
