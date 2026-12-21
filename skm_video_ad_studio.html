@@ -803,6 +803,7 @@
       }
     } catch (_) {}
 
+    const studioCacheKey = `skm_ad_studio_inv_cache_${br}`;
     let list = [];
     if (!forceCloud) {
       try {
@@ -812,6 +813,12 @@
           if (Array.isArray(parsed) && parsed.length) list = parsed.filter(Boolean);
         }
       } catch (_) {}
+      if (!list.length) {
+        try {
+          const cached = JSON.parse(localStorage.getItem(studioCacheKey) || 'null');
+          if (cached && Array.isArray(cached.items) && cached.items.length) list = cached.items.filter(Boolean);
+        } catch (_) {}
+      }
     }
 
     // Fallback to Supabase pos_products (minimal columns only!) if localStorage is empty or user clicked Cloud button
@@ -832,6 +839,12 @@
         }
         if (Array.isArray(data) && data.length) {
           list = data.filter(Boolean);
+          try {
+            const slim = list.map(p => Object.assign({}, p, {
+              image: (p.image && String(p.image).length > 35000) ? '' : (p.image || '')
+            }));
+            localStorage.setItem(studioCacheKey, JSON.stringify({ ts: Date.now(), items: slim }));
+          } catch (_) {}
         }
       } catch (err) {
         console.warn('Cloud product fetch skipped:', err);

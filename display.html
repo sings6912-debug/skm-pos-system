@@ -2,7 +2,10 @@
 <html lang="km">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="mobile-web-app-capable" content="yes">
     <title>SKM Luxury Customer Display — Pro v3</title>
     <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700;800&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -736,6 +739,7 @@
             <span class="live-dot" id="liveConnBadge">LIVE</span>
             <span class="clock-pill" id="liveClock">--:--:--</span>
             <div class="tool-group">
+                <button type="button" class="icon-btn" onclick="forceSyncDisplayConfig()" title="ទាញការកំណត់ និងទំនិញថ្មីពី Cloud"><i class="fa-solid fa-rotate"></i></button>
                 <button type="button" class="icon-btn" onclick="openSkinModal()" title="ប្តូរស្បែកពណ៌អេក្រង់ភ្ញៀវ"><i class="fa-solid fa-palette"></i> ស្បែក</button>
                 <button type="button" class="icon-btn" id="btnSoundToggle" onclick="toggleVideoMute()" title="បើក/បិទសំឡេងវីដេអូ" style="display:none;"><i class="fa-solid fa-volume-xmark"></i></button>
                 <button type="button" class="icon-btn ads-btn" onclick="openAdsManagerModal()" title="គ្រប់គ្រងវីដេអូផ្សាយពាណិជ្ជកម្ម"><i class="fa-solid fa-film"></i> <span class="ads-badge-count" id="adsCountBadge">0</span></button>
@@ -1388,19 +1392,47 @@
 
             if (sb && navigator.onLine) {
                 try {
-                    let { data } = await sb.from('branch_store').select('shop_info, sys_settings').eq('branch_id', BRANCH).maybeSingle();
-                    if (!data) {
-                        const resI = await sb.from('branch_store').select('shop_info, sys_settings').ilike('branch_id', BRANCH).limit(1);
-                        if (resI.data && resI.data.length) data = resI.data[0];
-                    }
-                    if (data) {
-                        if (data.sys_settings) sysSettings = Object.assign({}, sysSettings, data.sys_settings);
-                        if (data.shop_info) {
-                            shopName = data.shop_info.shopName || shopName;
-                            shopLogo = data.shop_info.shopLogo || shopLogo;
-                            shopQR = data.shop_info.shopQR || sysSettings.menuQR || shopQR;
+                    const cachedTs = localStorage.getItem(`skm_disp_cfg_ts_${BRANCH}`) || '';
+                    const hasLocalCfg = Boolean(sysSettings && sysSettings.proFeatures);
+                    let needFullFetch = window.__SKM_DISP_FORCE_SYNC__ || !hasLocalCfg || !cachedTs;
+                    let matchedBranchId = BRANCH;
+
+                    if (!needFullFetch) {
+                        // Ultra-lightweight ~50-byte timestamp check (Saves 99% Egress on Reload!)
+                        let { data: meta } = await sb.from('branch_store').select('branch_id, updated_at').eq('branch_id', BRANCH).maybeSingle();
+                        if (!meta) {
+                            const m2 = await sb.from('branch_store').select('branch_id, updated_at').ilike('branch_id', BRANCH).limit(1);
+                            if (m2.data && m2.data.length) meta = m2.data[0];
+                        }
+                        if (meta) {
+                            matchedBranchId = meta.branch_id || BRANCH;
+                            if (meta.updated_at && String(meta.updated_at) !== cachedTs) needFullFetch = true;
                         }
                     }
+
+                    if (needFullFetch) {
+                        let { data } = await sb.from('branch_store').select('shop_info, sys_settings, updated_at').eq('branch_id', matchedBranchId).maybeSingle();
+                        if (!data) {
+                            const resI = await sb.from('branch_store').select('shop_info, sys_settings, updated_at').ilike('branch_id', BRANCH).limit(1);
+                            if (resI.data && resI.data.length) data = resI.data[0];
+                        }
+                        if (data) {
+                            if (data.sys_settings) sysSettings = Object.assign({}, sysSettings, data.sys_settings);
+                            if (data.shop_info) {
+                                shopName = data.shop_info.shopName || shopName;
+                                shopLogo = data.shop_info.shopLogo || shopLogo;
+                                shopQR = data.shop_info.shopQR || sysSettings.menuQR || shopQR;
+                            }
+                            try {
+                                localStorage.setItem(`ks2_${BRANCH}_sys_settings`, JSON.stringify(sysSettings));
+                                if (shopName) localStorage.setItem(`ks2_${BRANCH}_shop_name`, shopName);
+                                if (shopLogo) localStorage.setItem(`ks2_${BRANCH}_shop_logo`, shopLogo);
+                                if (shopQR) localStorage.setItem(`ks2_${BRANCH}_shop_qr`, shopQR);
+                                if (data.updated_at) localStorage.setItem(`skm_disp_cfg_ts_${BRANCH}`, String(data.updated_at));
+                            } catch (_) {}
+                        }
+                    }
+                    window.__SKM_DISP_FORCE_SYNC__ = false;
                 } catch(e) {}
             }
 
@@ -1902,22 +1934,44 @@
         }
 
         // 5 & 6. Load POS Products for Live Showcase (pf.cdLiveShowcase) & Impulse Add-Ons (pf.cdImpulseAddons)
-        async function loadDispProductsPool() {
+        async function loadDispProductsPool(forceCloud = false) {
             if (!pfOn('cdLiveShowcase') && !pfOn('cdImpulseAddons')) return;
+            const cacheKey = `skm_disp_prods_cache_${BRANCH}`;
             let list = [];
-            try {
-                const raw = localStorage.getItem(`ks2_${BRANCH}_inv_pro`);
-                if (raw) list = JSON.parse(raw) || [];
-            } catch (_) {}
-            if (!list.length && sb && navigator.onLine) {
+            if (!forceCloud) {
+                try {
+                    const rawPos = localStorage.getItem(`ks2_${BRANCH}_inv_pro`);
+                    if (rawPos) list = JSON.parse(rawPos) || [];
+                } catch (_) {}
+                if (!list.length) {
+                    try {
+                        const c = JSON.parse(localStorage.getItem(cacheKey) || 'null');
+                        if (c && Array.isArray(c.items) && c.items.length && (Date.now() - (c.ts || 0) < 6 * 3600000)) {
+                            list = c.items;
+                        }
+                    } catch (_) {}
+                }
+            }
+            if ((!list.length || forceCloud) && sb && navigator.onLine) {
                 try {
                     const { data } = await sb.from('pos_products').select('id,name,category,price,riel,qty,image').eq('branch_id', BRANCH).limit(40);
-                    if (Array.isArray(data) && data.length) list = data;
+                    if (Array.isArray(data) && data.length) {
+                        list = data;
+                        try { localStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), items: data })); } catch (_) {}
+                    }
                 } catch (_) {}
             }
             dispProductsPool = list.filter(p => p && (parseFloat(p.price) > 0 || parseFloat(p.riel) > 0));
             renderImpulseAddons();
             startLiveShowcaseLoop();
+        }
+
+        async function forceSyncDisplayConfig() {
+            showDispToast('🔄 កំពុងទាញការកំណត់ និងទំនិញថ្មី...');
+            window.__SKM_DISP_FORCE_SYNC__ = true;
+            await loadConfig();
+            await loadDispProductsPool(true);
+            showDispToast('✅ បានអាប់ដេតទិន្នន័យថ្មីជោគជ័យ!');
         }
 
         function renderImpulseAddons() {
