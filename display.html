@@ -474,11 +474,17 @@
             box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
             transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
         }
-        #adVideoPlayer { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
+        #adVideoPlayer { width: 100%; height: 100%; object-fit: contain; display: block; background: #020617; }
         .video-hud {
             position: absolute; bottom: 12px; left: 12px; right: 12px;
             display: flex; justify-content: space-between; align-items: center; gap: 8px;
             pointer-events: none; z-index: 5;
+            opacity: 0; transform: translateY(8px);
+            transition: opacity 0.28s ease, transform 0.28s ease;
+        }
+        #adVideoStage:hover .video-hud,
+        #adVideoStage.hud-visible .video-hud {
+            opacity: 1; transform: translateY(0);
         }
         .video-pill {
             background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(8px);
@@ -1308,6 +1314,18 @@
         function openAdsManagerModal() { renderAdPlaylistUI(); document.getElementById('adsManagerModal').style.display = 'flex'; }
         function closeAdsManagerModal() { document.getElementById('adsManagerModal').style.display = 'none'; }
         document.getElementById('adVideoPlayer').addEventListener('ended', () => { if (adVideos.length > 1) playNextAdVideo(); });
+        (function setupVideoHudAutoHide() {
+            const st = document.getElementById('adVideoStage');
+            if (!st) return;
+            let hudTimer = null;
+            const revealHud = () => {
+                st.classList.add('hud-visible');
+                clearTimeout(hudTimer);
+                hudTimer = setTimeout(() => st.classList.remove('hud-visible'), 3500);
+            };
+            st.addEventListener('pointerdown', revealHud, { passive: true });
+            st.addEventListener('touchstart', revealHud, { passive: true });
+        })();
 
         // =========================================================
         // 💳 BAKONG KHQR + LIVE POS CART DISPLAY PRO v3
