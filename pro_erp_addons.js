@@ -25,14 +25,145 @@
     };
 
     // =========================================================
-    // 1. CUSTOMER DISPLAY BROADCASTER (0 Supabase Egress)
+    // 1. CUSTOMER DISPLAY BROADCASTER (Local + Cross-Device PC -> iPad/Tablet Realtime)
     // =========================================================
     let displayChannel = null;
+    let rtDisplayChannel = null;
+    let rtDisplayReady = false;
+    let rtDisplayTopic = '';
+    let lastDisplayState = null;
+    let rtCoalesceTimer = null;
+    let lastHandledRatingTs = 0;
+
+    function handleIncomingDisplayRating(msg) {
+        if (!msg || msg.type !== 'customer_rating') return;
+        const ts = Number(msg.ts || 0);
+        if (ts && ts === lastHandledRatingTs) return;
+        if (ts) lastHandledRatingTs = ts;
+        const br = getBranch();
+        try {
+            const key = `ks2_${br}_cust_ratings_v1`;
+            const arr = JSON.parse(localStorage.getItem(key) || '[]');
+            arr.unshift(msg);
+            localStorage.setItem(key, JSON.stringify(arr.slice(0, 200)));
+        } catch (_) {}
+        toast(`⭐ ភ្ញៀវ "${msg.customerName || 'ទូទៅ'}" បានវាយតម្លៃ ${'★'.repeat(msg.stars || 5)}!`);
+    }
+
+    function buildLightweightRealtimeState(data) {
+        const rawItems = Array.isArray(data.items) ? data.items : [];
+        const slimItems = rawItems.slice(0, 80).map(it => {
+            if (!it) return null;
+            const rawImg = typeof it.image === 'string' ? it.image.trim() : '';
+            const safeImg = (rawImg && /^https?:\/\//i.test(rawImg) && rawImg.length <= 500) ? rawImg : '';
+            const row = {
+                name: String(it.name || '').slice(0, 120),
+                price: Number(it.price || 0),
+                cartQty: Number(it.cartQty !== undefined ? it.cartQty : (it.qty || 1))
+            };
+            if (safeImg) row.image = safeImg;
+            if (it.stylistName) row.stylistName = String(it.stylistName).slice(0, 60);
+            if (it.packageRemainText) row.packageRemainText = String(it.packageRemainText).slice(0, 60);
+            if (it.kitchenNote) row.kitchenNote = String(it.kitchenNote).slice(0, 80);
+            if (it.isTakeaway) row.isTakeaway = true;
+            return row;
+        }).filter(Boolean);
+
+        return {
+            type: data.type || 'cart_update',
+            ts: data.ts || Date.now(),
+            items: slimItems,
+            totalUsd: Number(data.totalUsd || 0),
+            totalRiel: Number(data.totalRiel || 0),
+            rate: Number(data.rate || 4000),
+            discountUsd: Number(data.discountUsd || 0),
+            taxUsd: Number(data.taxUsd || 0),
+            receivedUsd: Number(data.receivedUsd || 0),
+            receivedRiel: Number(data.receivedRiel || 0),
+            changeUsd: Number(data.changeUsd || 0),
+            changeRiel: Number(data.changeRiel || 0),
+            paymentMethod: data.paymentMethod || 'cash',
+            showQr: Boolean(data.showQr),
+            qrAmountUsd: data.qrAmountUsd !== undefined ? Number(data.qrAmountUsd) : Number(data.totalUsd || 0),
+            qrHint: data.qrHint || '',
+            customerName: data.customerName || '',
+            customerPoints: Number(data.customerPoints || 0),
+            customerVip: Boolean(data.customerVip),
+            upsell: data.upsell || null,
+            invoiceId: data.invoiceId || '',
+            earnedPoints: Number(data.earnedPoints || 0)
+        };
+    }
+
+    function sendRealtimeDisplayPacket(data) {
+        if (!rtDisplayChannel || !rtDisplayReady || !navigator.onLine) return;
+        try {
+            const slim = buildLightweightRealtimeState(data);
+            rtDisplayChannel.send({
+                type: 'broadcast',
+                event: 'display_state',
+                payload: slim
+            });
+        } catch (_) {}
+    }
+
+    function ensureRealtimeDisplayChannel() {
+        const pf = getPF();
+        if (!pf.customerDisplay) return;
+        if (!window.supabaseClient || typeof window.supabaseClient.channel !== 'function' || !navigator.onLine) return;
+        const br = String(getBranch() || 'branch_1').trim();
+        const topic = `skm_cd_${br.toLowerCase()}`;
+        if (rtDisplayChannel && rtDisplayTopic === topic) return;
+
+        if (rtDisplayChannel) {
+            try { window.supabaseClient.removeChannel(rtDisplayChannel); } catch (_) {}
+            rtDisplayChannel = null;
+            rtDisplayReady = false;
+        }
+
+        rtDisplayTopic = topic;
+        try {
+            rtDisplayChannel = window.supabaseClient.channel(topic, {
+                config: { broadcast: { self: false, ack: false } }
+            });
+            rtDisplayChannel
+                .on('broadcast', { event: 'display_hello' }, () => {
+                    // iPad / Tablet just opened or woke up -> push current cart immediately!
+                    if (lastDisplayState) {
+                        sendRealtimeDisplayPacket(Object.assign({}, lastDisplayState, { ts: Date.now() }));
+                    } else if (Array.isArray(window.cart) && window.cart.length > 0) {
+                        sendRealtimeDisplayPacket({
+                            type: 'cart_update',
+                            ts: Date.now(),
+                            items: window.cart,
+                            totalUsd: window.cartFinalUsd || 0,
+                            totalRiel: window.cartFinalRiel || 0,
+                            rate: window.cartRate || 4000
+                        });
+                    }
+                })
+                .on('broadcast', { event: 'customer_rating' }, (ev) => {
+                    if (ev && ev.payload) handleIncomingDisplayRating(ev.payload);
+                })
+                .subscribe((status) => {
+                    rtDisplayReady = (status === 'SUBSCRIBED');
+                    if (rtDisplayReady && lastDisplayState) {
+                        sendRealtimeDisplayPacket(lastDisplayState);
+                    }
+                });
+        } catch (err) {
+            console.warn('SKM Realtime Customer Display init skipped:', err);
+        }
+    }
+
     window.broadcastToCustomerDisplay = function(type, payload) {
         const pf = getPF();
         if (!pf.customerDisplay) return;
         const br = getBranch();
         const data = Object.assign({ type: type || 'cart_update', ts: Date.now() }, payload || {});
+        lastDisplayState = data;
+
+        // 1. Instant Local Transport (Same-PC Dual Monitor, < 10ms, works offline)
         try {
             localStorage.setItem(`skm_pos_display_state_${br}`, JSON.stringify(data));
             if (typeof BroadcastChannel !== 'undefined') {
@@ -40,30 +171,33 @@
                 displayChannel.postMessage(data);
             }
         } catch(e) {}
+
+        // 2. Cross-Device Realtime Broadcast (PC -> iPad / Tablet / Phone, 0 DB tables)
+        ensureRealtimeDisplayChannel();
+        if (type === 'checkout_live') {
+            clearTimeout(rtCoalesceTimer);
+            rtCoalesceTimer = setTimeout(() => sendRealtimeDisplayPacket(lastDisplayState), 60);
+        } else {
+            clearTimeout(rtCoalesceTimer);
+            sendRealtimeDisplayPacket(data);
+        }
     };
 
-    // Listen for 1-5 Star Customer Ratings sent back from display.html
+    // Listen for 1-5 Star Customer Ratings sent back from display.html (Local + Cross-Device)
     (function listenCustomerDisplayFeedback() {
-        const handleRating = (msg) => {
-            if (!msg || msg.type !== 'customer_rating') return;
-            const br = getBranch();
-            try {
-                const key = `ks2_${br}_cust_ratings_v1`;
-                const arr = JSON.parse(localStorage.getItem(key) || '[]');
-                arr.unshift(msg);
-                localStorage.setItem(key, JSON.stringify(arr.slice(0, 200)));
-            } catch (_) {}
-            toast(`⭐ ភ្ញៀវ "${msg.customerName || 'ទូទៅ'}" បានវាយតម្លៃ ${'★'.repeat(msg.stars || 5)}!`);
-        };
         try {
             if (typeof BroadcastChannel !== 'undefined') {
                 const fb = new BroadcastChannel(`skm_pos_display_feedback_${getBranch()}`);
-                fb.onmessage = (ev) => handleRating(ev.data);
+                fb.onmessage = (ev) => handleIncomingDisplayRating(ev.data);
             }
             window.addEventListener('storage', (ev) => {
                 if (ev.key === `skm_pos_display_rating_${getBranch()}` && ev.newValue) {
-                    try { handleRating(JSON.parse(ev.newValue)); } catch (_) {}
+                    try { handleIncomingDisplayRating(JSON.parse(ev.newValue)); } catch (_) {}
                 }
+            });
+            window.addEventListener('online', () => {
+                rtDisplayTopic = '';
+                ensureRealtimeDisplayChannel();
             });
         } catch (_) {}
     })();
@@ -835,6 +969,7 @@
         }
 
         syncProductTagsUIInModal();
+        ensureRealtimeDisplayChannel();
     };
 
     function bootProAddons() {

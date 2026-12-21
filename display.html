@@ -790,6 +790,9 @@
                     ch.postMessage(payload);
                     ch.close();
                 }
+                if (rtChannel && rtConnected && navigator.onLine) {
+                    rtChannel.send({ type: 'broadcast', event: 'customer_rating', payload });
+                }
             } catch (_) {}
             const wrap = document.getElementById('tyRatingWrap');
             if (wrap) wrap.innerHTML = `<div style="font-size:22px; color:#fde047; font-weight:900;">🙏 អរគុណសម្រាប់ការវាយតម្លៃ ${'★'.repeat(stars)}!</div>`;
@@ -811,7 +814,11 @@
 
             if (sb && navigator.onLine) {
                 try {
-                    const { data } = await sb.from('branch_store').select('shop_info, sys_settings').eq('branch_id', BRANCH).maybeSingle();
+                    let { data } = await sb.from('branch_store').select('shop_info, sys_settings').eq('branch_id', BRANCH).maybeSingle();
+                    if (!data) {
+                        const resI = await sb.from('branch_store').select('shop_info, sys_settings').ilike('branch_id', BRANCH).limit(1);
+                        if (resI.data && resI.data.length) data = resI.data[0];
+                    }
                     if (data) {
                         if (data.sys_settings) sysSettings = Object.assign({}, sysSettings, data.sys_settings);
                         if (data.shop_info) {
@@ -863,8 +870,12 @@
         }
 
         let tyTimer = null;
+        let lastRenderedSig = '';
         function renderDisplayState(state) {
             if (!state) return;
+            const sig = `${state.type || ''}|${state.ts || ''}`;
+            if (state.ts && sig === lastRenderedSig) return;
+            if (state.ts) lastRenderedSig = sig;
             const rate = Number(state.rate || 4000);
             const rateEl = document.getElementById('dispRateBadge');
             if (rateEl) rateEl.innerText = `អត្រាប្តូរប្រាក់៖ 1$ = ${rate.toLocaleString()} ៛`;
@@ -1044,10 +1055,86 @@
                     try { renderDisplayState(JSON.parse(ev.newValue)); } catch(e) {}
                 }
             });
+            // Cross-Device Live Sync via Supabase Realtime Broadcast (PC -> iPad / Tablet, 0 DB tables)
+            connectRealtimeDisplay();
+            window.addEventListener('online', () => connectRealtimeDisplay(true));
+            window.addEventListener('offline', () => setLiveBadgeState(false, 'LOCAL ONLY'));
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) {
+                    if (!rtConnected) connectRealtimeDisplay(true);
+                    else if (rtChannel) {
+                        try { rtChannel.send({ type: 'broadcast', event: 'display_hello', payload: { ts: Date.now(), branch: BRANCH } }); } catch (_) {}
+                    }
+                }
+            });
+
             // Heartbeat ping so POS knows Display is alive
             setInterval(() => {
                 try { localStorage.setItem(`skm_disp_heartbeat_${BRANCH}`, String(Date.now())); } catch (_) {}
             }, 5000);
+        }
+
+        let rtChannel = null;
+        let rtConnected = false;
+        let rtRetryTimer = null;
+
+        function setLiveBadgeState(isCloudOk, label) {
+            const b = document.getElementById('liveConnBadge');
+            if (!b) return;
+            b.textContent = label || (isCloudOk ? 'LIVE • CLOUD' : 'LOCAL ONLY');
+            if (isCloudOk) {
+                b.style.background = 'rgba(16,185,129,0.18)';
+                b.style.color = '#10b981';
+                b.style.borderColor = 'rgba(16,185,129,0.45)';
+            } else {
+                b.style.background = 'rgba(245,158,11,0.18)';
+                b.style.color = '#f59e0b';
+                b.style.borderColor = 'rgba(245,158,11,0.45)';
+            }
+        }
+
+        function connectRealtimeDisplay(forceReconnect = false) {
+            if (!sb || typeof sb.channel !== 'function' || !navigator.onLine) {
+                rtConnected = false;
+                setLiveBadgeState(false, 'LOCAL ONLY');
+                return;
+            }
+            if (rtChannel && !forceReconnect && rtConnected) return;
+            if (rtChannel) {
+                try { sb.removeChannel(rtChannel); } catch (_) {}
+                rtChannel = null;
+                rtConnected = false;
+            }
+            clearTimeout(rtRetryTimer);
+            setLiveBadgeState(false, 'កំពុងភ្ជាប់...');
+            const topic = `skm_cd_${String(BRANCH || 'branch_1').trim().toLowerCase()}`;
+            try {
+                rtChannel = sb.channel(topic, {
+                    config: { broadcast: { self: false, ack: false } }
+                });
+                rtChannel
+                    .on('broadcast', { event: 'display_state' }, (ev) => {
+                        if (ev && ev.payload) renderDisplayState(ev.payload);
+                    })
+                    .subscribe((status) => {
+                        if (status === 'SUBSCRIBED') {
+                            rtConnected = true;
+                            setLiveBadgeState(true, 'LIVE • CLOUD');
+                            // Request latest cart from PC immediately in case iPad opened after scanning started
+                            try {
+                                rtChannel.send({ type: 'broadcast', event: 'display_hello', payload: { ts: Date.now(), branch: BRANCH } });
+                            } catch (_) {}
+                        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+                            rtConnected = false;
+                            setLiveBadgeState(false, 'LOCAL ONLY');
+                            clearTimeout(rtRetryTimer);
+                            rtRetryTimer = setTimeout(() => { if (navigator.onLine) connectRealtimeDisplay(true); }, 4000);
+                        }
+                    });
+            } catch (err) {
+                rtConnected = false;
+                setLiveBadgeState(false, 'LOCAL ONLY');
+            }
         }
         window.onload = boot;
     </script>
