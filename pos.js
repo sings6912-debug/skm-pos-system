@@ -1367,13 +1367,23 @@ window.renderCart = function() {
     const mobileInfo = document.getElementById('mobileCartTotalInfo');
     if(mobileInfo) mobileInfo.innerText = `${arrow} ${actionText} - ${tQty} ${d.itemsCountSuffix || 'មុខ'} (${window.fMoney(window.cartFinalUsd)}) ${arrow}`;
     if (typeof window.broadcastToCustomerDisplay === 'function') {
+        const cMeta = typeof window.skmGetCurrentCartCustomerMeta === 'function'
+            ? window.skmGetCurrentCartCustomerMeta()
+            : { name: (document.getElementById('posCustomerName')?.value || '').trim() || 'អតិថិជនទូទៅ', points: 0, isVip: false };
+        const upsell = typeof window.skmComputeSmartUpsell === 'function'
+            ? window.skmComputeSmartUpsell(window.cartFinalUsd || 0)
+            : null;
         window.broadcastToCustomerDisplay('cart_update', {
             items: window.cart || [],
             totalUsd: window.cartFinalUsd || 0,
             totalRiel: window.cartFinalRiel || 0,
             rate: window.cartRate || 4000,
             discountUsd: discountAmountUsd || 0,
-            taxUsd: taxAmountUsd || 0
+            taxUsd: taxAmountUsd || 0,
+            customerName: cMeta.name,
+            customerPoints: cMeta.points,
+            customerVip: cMeta.isVip,
+            upsell: upsell
         });
     }
 };
@@ -1944,13 +1954,18 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     receiptHTML += `<p style="text-align:center; font-size:10px; margin-top: 10px;">(Rate: 1$ = ${window.cartRate}៛)</p><p style="text-align:center; font-size:12px; margin-top: 5px; font-weight:bold;">${footerText}</p>`; 
     
     if (typeof window.broadcastToCustomerDisplay === 'function') {
+        const ptsPerUsd = parseInt((window.sysSettings && window.sysSettings.appMenuPointsPerUsd) || '10', 10) || 10;
+        const earnedPts = status === 'paid' ? Math.floor((window.cartFinalUsd || 0) * ptsPerUsd) : 0;
         window.broadcastToCustomerDisplay('checkout_done', {
             items: [],
+            invoiceId: newInvId,
+            customerName: finalCustomerName,
             totalUsd: window.cartFinalUsd || 0,
             totalRiel: window.cartFinalRiel || 0,
             rate: window.cartRate || 4000,
             changeUsd: cUsd || 0,
-            changeRiel: cRiel || 0
+            changeRiel: cRiel || 0,
+            earnedPoints: earnedPts
         });
     }
     // Clear Input

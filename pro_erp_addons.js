@@ -42,6 +42,32 @@
         } catch(e) {}
     };
 
+    // Listen for 1-5 Star Customer Ratings sent back from display.html
+    (function listenCustomerDisplayFeedback() {
+        const handleRating = (msg) => {
+            if (!msg || msg.type !== 'customer_rating') return;
+            const br = getBranch();
+            try {
+                const key = `ks2_${br}_cust_ratings_v1`;
+                const arr = JSON.parse(localStorage.getItem(key) || '[]');
+                arr.unshift(msg);
+                localStorage.setItem(key, JSON.stringify(arr.slice(0, 200)));
+            } catch (_) {}
+            toast(`⭐ ភ្ញៀវ "${msg.customerName || 'ទូទៅ'}" បានវាយតម្លៃ ${'★'.repeat(msg.stars || 5)}!`);
+        };
+        try {
+            if (typeof BroadcastChannel !== 'undefined') {
+                const fb = new BroadcastChannel(`skm_pos_display_feedback_${getBranch()}`);
+                fb.onmessage = (ev) => handleRating(ev.data);
+            }
+            window.addEventListener('storage', (ev) => {
+                if (ev.key === `skm_pos_display_rating_${getBranch()}` && ev.newValue) {
+                    try { handleRating(JSON.parse(ev.newValue)); } catch (_) {}
+                }
+            });
+        } catch (_) {}
+    })();
+
     // =========================================================
     // 2. AUTO TELEGRAM Z-REPORT
     // =========================================================

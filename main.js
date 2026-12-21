@@ -245,6 +245,7 @@ window.SKM.loadActiveProPlugins = function() {
         { id: 'skm-spicy-noodle-pro',  src: 'pos_spicy_noodle_pro.js?v=12.8',  on: Boolean(pf.spicyNoodlePro) },
         { id: 'skm-noodle-hotpot-dual', src: 'pos_noodle_hotpot_dual.js?v=12.46', on: Boolean(pf.noodleHotpotDual) },
         { id: 'skm-pharmacy-pro',      src: 'pos_pharmacy_pro.js',             on: Boolean(pf.pharmacyPro) },
+        { id: 'skm-salon-pro',         src: 'pos_salon_pro.js?v=12.60',        on: Boolean(pf.salonPro) },
         { id: 'skm-pharmacy-price-audit', src: 'pos_pharmacy_price_audit.js?v=12.52', on: priceAuditOn },
         { id: 'skm-erp-suite-core',    src: 'erp_suite_core.js?v=12.32',       on: erpAnyOn },
         { id: 'skm-erp-control-guard', src: 'erp_control_guard.js?v=12.32',    on: erpPackA },
@@ -4865,76 +4866,152 @@ window.onload = async () => {
 // ==========================================
 // 19. Z-REPORT PRINT (End of Day)
 // ==========================================
-window.printZReport = function() {
-    let totalSalesRevenue = 0, totalUnpaid = 0, totalExpenses = 0, totalDiscount = 0;
-    let invoiceCount = 0;
-    
+// 📊 UNIFIED X / Y / Z REPORT ENGINE (Cash $ / Cash ៛ / Bank-KHQR / Split / Unpaid + Staff Breakdown)
+window._skmBuildXYZReportData = function(fromTime, toTime) {
+    let totalSalesRevenue = 0, totalUnpaid = 0, totalExpenses = 0, totalDiscount = 0, invoiceCount = 0;
+    let cashUsdTotal = 0, cashRielTotal = 0, bankTotalUsd = 0, splitCount = 0;
+    const bySeller = {};
+    const rate = parseFloat(window.cartRate || window.sysSettings?.exchangeRate || 4000) || 4000;
+
+    (window.invoices || []).forEach(inv => {
+        if (!inv) return;
+        const st = String(inv.status || 'unpaid').toLowerCase();
+        if (st === 'void' || st === 'cancelled' || st === 'refunded') return;
+        const ts = Number(inv.timestamp) || parseInt(String(inv.id || '').split('_')[1]) || Date.parse(inv.date || '') || 0;
+        if (ts < fromTime || ts > toTime) return;
+
+        invoiceCount++;
+        const totAmt = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0;
+        const paid = st === 'paid' ? totAmt : (parseFloat(inv.paidUsd || inv.paidAmount || 0) || 0);
+        const rem = Math.max(0, totAmt - paid);
+        totalSalesRevenue += paid;
+        totalUnpaid += rem;
+        totalDiscount += parseFloat(inv.discount || 0) || 0;
+
+        // Payment channel breakdown
+        const pm = String(inv.paymentMethod || 'cash').toLowerCase();
+        const bd = inv.paymentBreakdown || null;
+        if (pm === 'bank') {
+            bankTotalUsd += paid;
+        } else if (pm === 'split' && bd) {
+            splitCount++;
+            const bPart = parseFloat(bd.bankUsd) || 0;
+            bankTotalUsd += bPart;
+            const cPart = Math.max(0, paid - bPart);
+            cashUsdTotal += cPart;
+        } else {
+            const rRiel = parseFloat(inv.receivedRiel) || 0;
+            if (rRiel > 0 && !(parseFloat(inv.receivedUsd) > 0)) {
+                cashRielTotal += Math.round(paid * rate);
+            } else {
+                cashUsdTotal += paid;
+            }
+        }
+
+        const seller = (inv.seller || 'Admin').trim() || 'Admin';
+        if (!bySeller[seller]) bySeller[seller] = { count: 0, rev: 0, unpaid: 0 };
+        bySeller[seller].count++;
+        bySeller[seller].rev += paid;
+        bySeller[seller].unpaid += rem;
+    });
+
+    (window.expenses || []).forEach(exp => {
+        if (!exp) return;
+        const ts = Number(exp.timestamp) || Date.parse(exp.date || '') || 0;
+        if (ts >= fromTime && ts <= toTime) totalExpenses += (parseFloat(exp.amount) || 0);
+    });
+
+    // If Daily Summary has archived days in range, merge totals
+    if (window.SKM && window.SKM.dailySummary && typeof window.SKM.dailySummary.getMergedRangeStats === 'function') {
+        const merged = window.SKM.dailySummary.getMergedRangeStats(fromTime, toTime);
+        if (merged && merged.invoiceCount > invoiceCount) {
+            totalSalesRevenue = merged.totalSalesRevenue;
+            totalUnpaid = merged.totalUnpaid;
+            totalExpenses = merged.totalExpenses;
+            totalDiscount = merged.totalDiscount;
+            invoiceCount = merged.invoiceCount;
+        }
+    }
+
+    return {
+        invoiceCount, totalSalesRevenue, totalUnpaid, totalExpenses, totalDiscount,
+        netCash: totalSalesRevenue - totalExpenses,
+        cashUsdTotal, cashRielTotal, bankTotalUsd, splitCount, bySeller, rate
+    };
+};
+
+window._skmPrintReportType = function(reportType) {
     const dateFrom = document.getElementById('dashDateFrom');
-    const dateTo = document.getElementById('dashDateTo'); 
-    
+    const dateTo = document.getElementById('dashDateTo');
     const now = new Date();
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-    const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
-
-    const parseZBound = (val, fallback, isEnd) => {
-        if (!val) return fallback;
+    const endOfDay = startOfDay + 86400000 - 1;
+    const parseB = (val, fb, isEnd) => {
+        if (!val) return fb;
         const s = String(val).trim();
-        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
-            return new Date(s + (isEnd ? 'T23:59:59.999' : 'T00:00:00.000')).getTime();
-        }
-        return new Date(s).getTime();
+        return /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + (isEnd ? 'T23:59:59.999' : 'T00:00:00.000')).getTime() : new Date(s).getTime();
     };
-    const fromTime = parseZBound(dateFrom && dateFrom.value, startOfDay, false);
-    const toTime = parseZBound(dateTo && dateTo.value, endOfDay, true);
-    
-    let reportDateStr = (dateFrom && dateFrom.value) ? `${window.formatDateDMY(new Date(fromTime))} - ${window.formatDateDMY(new Date(toTime))}` : window.formatDateDMY(new Date());
+    const fromTime = (reportType === 'X') ? startOfDay : parseB(dateFrom && dateFrom.value, startOfDay, false);
+    const toTime = (reportType === 'X') ? endOfDay : parseB(dateTo && dateTo.value, endOfDay, true);
+    const fmtD = (d) => (typeof window.formatDateDMY === 'function' ? window.formatDateDMY(d) : d.toLocaleDateString('km-KH'));
+    const reportDateStr = (reportType === 'X' || !(dateFrom && dateFrom.value)) ? fmtD(new Date()) : `${fmtD(new Date(fromTime))} - ${fmtD(new Date(toTime))}`;
 
-    if (window.SKM && window.SKM.dailySummary) {
-        const zMerged = window.SKM.dailySummary.getMergedRangeStats(fromTime, toTime);
-        totalSalesRevenue = zMerged.totalSalesRevenue;
-        totalUnpaid = zMerged.totalUnpaid;
-        totalExpenses = zMerged.totalExpenses;
-        totalDiscount = zMerged.totalDiscount;
-        invoiceCount = zMerged.invoiceCount;
+    const d = window._skmBuildXYZReportData(fromTime, toTime);
+    const titles = {
+        X: 'របាយការណ៍ឆែកកណ្តាលវេន (X-Report)',
+        Y: 'របាយការណ៍សង្ខេបតាមបុគ្គលិក (Y-Report)',
+        Z: 'របាយការណ៍បិទបញ្ជីប្រចាំថ្ងៃ (Z-Report)'
+    };
+    const titleKm = titles[reportType] || titles.Z;
+    const staffRows = Object.keys(d.bySeller).map(nm => {
+        const s = d.bySeller[nm];
+        return `<tr><td style="padding:3px 0;">👤 ${nm} (${s.count} បុង)</td><td style="text-align:right; font-weight:bold;">${window.fMoney(s.rev)}</td></tr>`;
+    }).join('');
+
+    let html = `<div style="text-align:center; margin-bottom:8px;">`;
+    if (window.shopLogo) html += `<img src="${window.shopLogo}" style="width:54px; height:54px; object-fit:cover; border-radius:50%; margin-bottom:4px; filter:grayscale(100%);">`;
+    html += `<h2 style="margin:0; font-size:16px;">${window.shopName || 'SKM INTEGRATE'}</h2>
+        <p style="margin:2px 0; font-size:12.5px; font-weight:bold;">${titleKm}</p>
+        <p style="margin:2px 0; font-size:11px;">កាលបរិច្ឆេទ: ${reportDateStr}</p>
+        <p style="margin:2px 0; font-size:11px;">អ្នកព្រីន: ${window.activeUser ? (window.activeUser.fullName || window.activeUser.username) : 'Admin'} • ${new Date().toLocaleTimeString('km-KH')}</p>
+        <div style="border-bottom:1px dashed #000; margin:7px 0;"></div></div>
+        <table style="width:100%; font-size:12.5px;">
+            <tr><td style="padding:3px 0;">ចំនួនវិក្កយបត្រលក់:</td><td style="text-align:right; font-weight:bold;">${d.invoiceCount}</td></tr>
+            <tr><td style="padding:3px 0;">💵 សាច់ប្រាក់ដុល្លារ ($):</td><td style="text-align:right; font-weight:bold;">${window.fMoney(d.cashUsdTotal)}</td></tr>
+            ${d.cashRielTotal > 0 ? `<tr><td style="padding:3px 0;">💵 សាច់ប្រាក់រៀល (៛):</td><td style="text-align:right; font-weight:bold;">${d.cashRielTotal.toLocaleString()} ៛</td></tr>` : ''}
+            <tr><td style="padding:3px 0;">📱 ធនាគារ / ABA-KHQR:</td><td style="text-align:right; font-weight:bold;">${window.fMoney(d.bankTotalUsd)}</td></tr>
+            ${d.splitCount > 0 ? `<tr><td style="padding:3px 0;">🔀 វិក្កយបត្របំបែក (Split):</td><td style="text-align:right;">${d.splitCount} បុង</td></tr>` : ''}
+            <tr><td style="padding:3px 0;">🏷️ បញ្ចុះតម្លៃសរុប:</td><td style="text-align:right;">${window.fMoney(d.totalDiscount)}</td></tr>
+            <tr><td style="padding:3px 0;">⏳ ប្រាក់ជំពាក់ (Unpaid):</td><td style="text-align:right;">${window.fMoney(d.totalUnpaid)}</td></tr>
+            <tr><td style="padding:3px 0;">📉 ចំណាយសរុប (Expense):</td><td style="text-align:right;">-${window.fMoney(d.totalExpenses)}</td></tr>
+            <tr><td colspan="2"><div style="border-bottom:1px dashed #000; margin:5px 0;"></div></td></tr>
+            <tr><td style="padding:4px 0; font-weight:bold; font-size:14px;">ចំណូលលក់បានសរុប:</td><td style="text-align:right; font-weight:bold; font-size:14px;">${window.fMoney(d.totalSalesRevenue)}</td></tr>
+            <tr><td style="padding:4px 0; font-weight:900; font-size:15px;">សាច់ប្រាក់សុទ្ធ (Net):</td><td style="text-align:right; font-weight:900; font-size:15px;">${window.fMoney(d.netCash)}</td></tr>
+        </table>`;
+
+    if ((reportType === 'Y' || reportType === 'Z') && staffRows) {
+        html += `<div style="border-top:1px dashed #000; margin-top:7px; padding-top:6px;">
+            <div style="font-size:12px; font-weight:bold; margin-bottom:4px;">👥 សង្ខេបតាមបុគ្គលិកលក់៖</div>
+            <table style="width:100%; font-size:12px;">${staffRows}</table>
+        </div>`;
     }
-
-    let netProfit = totalSalesRevenue - totalExpenses;
-
-    let html = `<div style="text-align:center; margin-bottom:10px;">`;
-    if(window.shopLogo) html += `<img src="${window.shopLogo}" style="width:60px; height:60px; object-fit:cover; border-radius:50%; margin-bottom:5px; filter:grayscale(100%);">`;
-    html += `<h2 style="margin:0; font-size:16px;">${window.shopName || 'ហាងរបស់យើង'}</h2>
-            <p style="margin:2px 0; font-size:12px;">របាយការណ៍បិទបញ្ជី (Z-Report)</p>
-            <p style="margin:2px 0; font-size:11px;">កាលបរិច្ឆេទ: ${reportDateStr}</p>
-            <p style="margin:2px 0; font-size:11px;">អ្នកព្រីន: ${window.activeUser ? window.activeUser.fullName || window.activeUser.username : 'Admin'}</p>
-            <p style="margin:2px 0; font-size:11px;">ម៉ោងព្រីន: ${new Date().toLocaleTimeString('km-KH')}</p>
-            <div style="border-bottom: 1px dashed #000; margin: 8px 0;"></div></div>
-            
-            <table style="width:100%; font-size: 13px;">
-                <tr><td style="padding:4px 0;">ចំនួនវិក្កយបត្រលក់:</td><td style="text-align:right; font-weight:bold;">${invoiceCount}</td></tr>
-                <tr><td style="padding:4px 0;">សរុបប្រាក់បញ្ចុះតម្លៃ:</td><td style="text-align:right;">${window.fMoney(totalDiscount)}</td></tr>
-                <tr><td style="padding:4px 0;">ប្រាក់ជំពាក់ (Pending):</td><td style="text-align:right; color:#d97706;">${window.fMoney(totalUnpaid)}</td></tr>
-                <tr><td style="padding:4px 0;">ចំណាយសរុប (Expense):</td><td style="text-align:right; color:#dc2626;">-${window.fMoney(totalExpenses)}</td></tr>
-                <tr><td colspan="2"><div style="border-bottom: 1px dashed #000; margin: 4px 0;"></div></td></tr>
-                <tr><td style="padding:4px 0; font-weight:bold; font-size:14px;">ចំណូលលក់បាន:</td><td style="text-align:right; font-weight:bold; font-size:14px;">${window.fMoney(totalSalesRevenue)}</td></tr>
-                <tr><td style="padding:4px 0; font-weight:900; font-size:16px;">សាច់ប្រាក់សុទ្ធ:</td><td style="text-align:right; font-weight:900; font-size:16px;">${window.fMoney(netProfit)}</td></tr>
-            </table>
-            
-            <div style="border-bottom: 1px dashed #000; margin: 10px 0;"></div>
-            <p style="text-align:center; font-size:11px; margin-top: 10px; font-weight:bold;">*** ចុងបញ្ចប់របាយការណ៍ ***</p>`;
+    html += `<div style="text-align:center; margin-top:12px; font-size:10.5px; border-top:1px dashed #000; padding-top:6px;">SKM INTEGRATE POS — ${reportType}-Report</div>`;
 
     if (typeof window.executePrint === 'function') {
-        window.executePrint(html);
+        window.executePrint(html, `${reportType}-Report`, { skipPngRaster: false });
     } else {
-        const printWindow = window.open('', '', 'width=300,height=600');
-        if(!printWindow) return;
-        printWindow.document.write('<html><head><title>Print Z-Report</title><style>@media print { body { width: 80mm; font-family: sans-serif; } table { width: 100%; border-collapse: collapse; } }</style></head><body><div id="receipt-container">');
-        printWindow.document.write(html);
-        printWindow.document.write('</div></body></html>');
-        printWindow.document.close();
-        printWindow.focus();
-        setTimeout(() => { printWindow.print(); printWindow.close(); }, 500);
+        const w = window.open('', '', 'width=340,height=620');
+        if (w) {
+            w.document.write(`<html><head><title>${reportType}-Report</title><style>@media print{body{width:80mm;font-family:'Battambang',sans-serif;}}</style></head><body>${html}</body></html>`);
+            w.document.close();
+            setTimeout(() => { w.print(); w.close(); }, 400);
+        }
     }
 };
+
+window.printXReport = function() { window._skmPrintReportType('X'); };
+window.printYReport = function() { window._skmPrintReportType('Y'); };
+window.printZReport = function() { window._skmPrintReportType('Z'); };
 
 // ==========================================
 // 20. UI/UX PATCHES & BUG FIXES (Import/Export UI & PIN Pad)
