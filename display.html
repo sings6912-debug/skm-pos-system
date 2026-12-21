@@ -2,221 +2,488 @@
 <html lang="km">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Customer Display Pro v2 & Local Video Ads - SKM POS</title>
-    <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;600;700;800&family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SKM Luxury Customer Display — Pro v3</title>
+    <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@400;500;600;700;800&family=Nunito:wght@600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <style>
-        :root {
-            --bg-grad: radial-gradient(circle at top right, #1e1b4b 0%, #0f172a 55%, #020617 100%);
-            --panel-bg: rgba(30, 41, 59, 0.68);
-            --row-bg: rgba(15, 23, 42, 0.78);
+        /* =========================================================
+           🎨 4 LUXURY DISPLAY SKINS (1-Click Switch • Saved Local)
+           ========================================================= */
+        :root, body[data-skin="obsidian"] {
+            --bg-page: radial-gradient(circle at 15% 0%, #1e293b 0%, #0b1120 48%, #020617 100%);
+            --ambient-1: rgba(56, 189, 248, 0.14);
+            --ambient-2: rgba(16, 185, 129, 0.12);
+            --surface-top: rgba(15, 23, 42, 0.72);
+            --surface-panel: rgba(17, 24, 39, 0.74);
+            --surface-elev: rgba(30, 41, 59, 0.72);
+            --surface-row: rgba(15, 23, 42, 0.68);
+            --surface-row-hover: rgba(30, 41, 59, 0.85);
             --text-main: #f8fafc;
+            --text-soft: #cbd5e1;
             --text-muted: #94a3b8;
-            --border-c: rgba(255, 255, 255, 0.11);
-            --topbar-bg: rgba(15, 23, 42, 0.86);
+            --border: rgba(255, 255, 255, 0.09);
+            --border-strong: rgba(255, 255, 255, 0.16);
             --accent: #38bdf8;
+            --accent-2: #10b981;
+            --gold: #facc15;
+            --gold-bg: rgba(250, 204, 21, 0.14);
+            --hero-grad: linear-gradient(135deg, #0ea5e9 0%, #0284c7 48%, #0f766e 100%);
+            --head-grad: linear-gradient(90deg, rgba(14,165,233,0.22), rgba(16,185,129,0.22));
+            --ticker-bg: rgba(15, 23, 42, 0.88);
+            --ticker-text: #fde047;
+            --shadow-panel: 0 20px 50px rgba(0, 0, 0, 0.42);
         }
-        body.light-display {
-            --bg-grad: linear-gradient(135deg, #f0f9ff 0%, #f8fafc 55%, #ecfdf5 100%);
-            --panel-bg: rgba(255, 255, 255, 0.92);
-            --row-bg: #f8fafc;
+
+        body[data-skin="anime"] {
+            --bg-page: radial-gradient(circle at 18% 0%, #3b1366 0%, #160c2e 48%, #070514 100%);
+            --ambient-1: rgba(236, 72, 153, 0.22);
+            --ambient-2: rgba(139, 92, 246, 0.22);
+            --surface-top: rgba(24, 12, 48, 0.78);
+            --surface-panel: rgba(28, 16, 56, 0.72);
+            --surface-elev: rgba(46, 24, 84, 0.66);
+            --surface-row: rgba(18, 10, 38, 0.74);
+            --surface-row-hover: rgba(46, 24, 84, 0.82);
+            --text-main: #fdf4ff;
+            --text-soft: #f5d0fe;
+            --text-muted: #c084fc;
+            --border: rgba(244, 114, 182, 0.18);
+            --border-strong: rgba(244, 114, 182, 0.34);
+            --accent: #f472b6;
+            --accent-2: #34d399;
+            --gold: #fde047;
+            --gold-bg: rgba(253, 224, 71, 0.15);
+            --hero-grad: linear-gradient(135deg, #ec4899 0%, #8b5cf6 55%, #3b82f6 100%);
+            --head-grad: linear-gradient(90deg, rgba(236,72,153,0.26), rgba(139,92,246,0.26));
+            --ticker-bg: rgba(20, 10, 42, 0.92);
+            --ticker-text: #fde047;
+            --shadow-panel: 0 22px 54px rgba(10, 4, 28, 0.55);
+        }
+
+        body[data-skin="pearl"] {
+            --bg-page: linear-gradient(135deg, #f8fafc 0%, #eef6ff 52%, #ecfdf5 100%);
+            --ambient-1: rgba(14, 165, 233, 0.12);
+            --ambient-2: rgba(16, 185, 129, 0.12);
+            --surface-top: rgba(255, 255, 255, 0.88);
+            --surface-panel: rgba(255, 255, 255, 0.90);
+            --surface-elev: #f1f5f9;
+            --surface-row: #f8fafc;
+            --surface-row-hover: #f1f5f9;
             --text-main: #0f172a;
-            --text-muted: #475569;
-            --border-c: rgba(15, 23, 42, 0.12);
-            --topbar-bg: rgba(255, 255, 255, 0.94);
+            --text-soft: #334155;
+            --text-muted: #64748b;
+            --border: rgba(15, 23, 42, 0.08);
+            --border-strong: rgba(15, 23, 42, 0.14);
             --accent: #0284c7;
+            --accent-2: #059669;
+            --gold: #b45309;
+            --gold-bg: #fef3c7;
+            --hero-grad: linear-gradient(135deg, #0f172a 0%, #0f766e 58%, #059669 100%);
+            --head-grad: linear-gradient(90deg, rgba(2,132,199,0.12), rgba(5,150,105,0.12));
+            --ticker-bg: #0f172a;
+            --ticker-text: #fde047;
+            --shadow-panel: 0 14px 36px rgba(15, 23, 42, 0.09);
         }
+
+        body[data-skin="emerald"] {
+            --bg-page: radial-gradient(circle at 20% 0%, #064e3b 0%, #052e23 48%, #021410 100%);
+            --ambient-1: rgba(16, 185, 129, 0.22);
+            --ambient-2: rgba(212, 163, 115, 0.18);
+            --surface-top: rgba(4, 34, 27, 0.82);
+            --surface-panel: rgba(6, 42, 33, 0.76);
+            --surface-elev: rgba(12, 62, 48, 0.70);
+            --surface-row: rgba(4, 28, 22, 0.72);
+            --surface-row-hover: rgba(12, 62, 48, 0.84);
+            --text-main: #ecfdf5;
+            --text-soft: #d1fae5;
+            --text-muted: #6ee7b7;
+            --border: rgba(110, 231, 183, 0.15);
+            --border-strong: rgba(212, 163, 115, 0.34);
+            --accent: #d4a373;
+            --accent-2: #34d399;
+            --gold: #fde68a;
+            --gold-bg: rgba(212, 163, 115, 0.20);
+            --hero-grad: linear-gradient(135deg, #059669 0%, #047857 52%, #b45309 100%);
+            --head-grad: linear-gradient(90deg, rgba(16,185,129,0.22), rgba(212,163,115,0.22));
+            --ticker-bg: rgba(2, 24, 18, 0.94);
+            --ticker-text: #fde68a;
+            --shadow-panel: 0 20px 50px rgba(0, 0, 0, 0.45);
+        }
+
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Kantumruy Pro', 'Nunito', sans-serif; }
+        html, body { height: 100%; height: 100dvh; overflow: hidden; }
         body {
-            background: var(--bg-grad);
-            color: var(--text-main); height: 100vh; overflow: hidden; display: flex; flex-direction: column;
-            transition: background 0.3s ease, color 0.3s ease;
+            background: var(--bg-page);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            transition: background 0.35s ease, color 0.3s ease;
         }
+        /* Soft Ambient Glow Blobs (Pure CSS, Zero GPU Drag on iPad) */
+        body::before, body::after {
+            content: '';
+            position: fixed;
+            border-radius: 50%;
+            pointer-events: none;
+            z-index: 0;
+            filter: blur(60px);
+        }
+        body::before { width: 38vw; height: 38vw; top: -12vw; left: -8vw; background: var(--ambient-1); }
+        body::after  { width: 42vw; height: 42vw; bottom: -14vw; right: -10vw; background: var(--ambient-2); }
+
         #lockedScreen {
-            position: fixed; inset: 0; background: #0f172a; color: #f8fafc; z-index: 9999;
+            position: fixed; inset: 0; background: #0b1120; color: #f8fafc; z-index: 9999;
             display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px;
         }
+
+        /* =========================================================
+           💎 SLEEK MINIMAL TOPBAR (Clean Storefront Look)
+           ========================================================= */
         .topbar {
-            display: flex; justify-content: space-between; align-items: center; gap: 10px;
-            padding: 10px 22px; background: var(--topbar-bg);
-            border-bottom: 1px solid var(--border-c); backdrop-filter: blur(12px);
-            position: relative; z-index: 200;
+            display: flex; justify-content: space-between; align-items: center; gap: 12px;
+            padding: 10px 22px;
+            background: var(--surface-top);
+            border-bottom: 1px solid var(--border);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            position: relative; z-index: 200; flex-shrink: 0;
         }
         .brand-wrap { display: flex; align-items: center; gap: 12px; min-width: 0; }
-        .brand-wrap img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent); display: none; background: #fff; flex-shrink: 0; }
-        .brand-name { font-size: 19px; font-weight: 900; letter-spacing: 0.3px; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .clock-box { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: flex-end; font-weight: 800; font-size: 14px; color: var(--text-muted); }
+        .logo-ring {
+            width: 46px; height: 46px; border-radius: 50%; padding: 2px; flex-shrink: 0;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            display: none; align-items: center; justify-content: center;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+        }
+        .logo-ring img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #fff; display: block; }
+        .brand-text { min-width: 0; }
+        .brand-name {
+            font-size: 19px; font-weight: 900; letter-spacing: 0.2px; color: var(--text-main);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2;
+        }
+        .brand-sub {
+            font-size: 11.5px; color: var(--text-muted); font-weight: 700;
+            display: flex; align-items: center; gap: 8px; margin-top: 2px;
+        }
+        .clock-box { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; justify-content: flex-end; }
         .live-dot {
-            display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 800;
-            padding: 4px 9px; border-radius: 999px; background: rgba(16,185,129,0.16); color: #10b981;
-            border: 1px solid rgba(16,185,129,0.4);
+            display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 900;
+            padding: 5px 11px; border-radius: 999px; letter-spacing: 0.4px;
+            background: rgba(16, 185, 129, 0.14); color: #10b981;
+            border: 1px solid rgba(16, 185, 129, 0.36);
         }
-        .live-dot::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: #10b981; animation: pulseDot 1.6s infinite; }
-        @keyframes pulseDot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.45; transform: scale(0.8); } }
-        .top-btn {
-            background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.38); color: var(--accent);
-            padding: 6px 11px; border-radius: 10px; cursor: pointer; font-weight: 800; font-size: 12px;
-            display: inline-flex; align-items: center; gap: 5px; transition: all 0.2s ease;
+        .live-dot::before {
+            content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor;
+            animation: pulseDot 1.8s infinite;
         }
-        .top-btn:hover { background: rgba(56,189,248,0.28); transform: translateY(-1px); }
-        .top-btn.ads-btn { background: rgba(168,85,247,0.16); border-color: rgba(168,85,247,0.45); color: #a855f7; }
-        .top-btn.sound-on { background: rgba(16,185,129,0.2); border-color: rgba(16,185,129,0.5); color: #10b981; }
+        @keyframes pulseDot { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.4; transform: scale(0.75); } }
+        .clock-pill {
+            font-size: 14px; font-weight: 800; color: var(--text-soft);
+            padding: 5px 12px; border-radius: 999px; background: var(--surface-elev);
+            border: 1px solid var(--border); font-variant-numeric: tabular-nums;
+        }
+        .tool-group {
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 3px; border-radius: 12px; background: var(--surface-elev);
+            border: 1px solid var(--border);
+        }
+        .icon-btn {
+            background: transparent; border: none; color: var(--text-soft);
+            padding: 6px 10px; border-radius: 9px; cursor: pointer; font-weight: 800; font-size: 12px;
+            display: inline-flex; align-items: center; gap: 5px; transition: all 0.18s ease;
+        }
+        .icon-btn:hover { background: var(--surface-panel); color: var(--accent); transform: translateY(-1px); }
+        .icon-btn.ads-btn { color: var(--accent); }
+        .icon-btn.sound-on { color: #10b981; background: rgba(16,185,129,0.14); }
+        .ads-badge-count {
+            background: var(--accent); color: #020617; font-size: 10.5px; font-weight: 900;
+            padding: 1px 6px; border-radius: 999px; min-width: 18px; text-align: center;
+        }
 
-        /* Main Dual-Column Layout (HangPopok + SKM Pro Upgrade) */
+        /* =========================================================
+           📐 MAIN DUAL-PANE LAYOUT (Balanced for iPad & 16:9 Monitor)
+           ========================================================= */
         .main-grid {
-            flex: 1; display: grid; grid-template-columns: 1.38fr 1fr; gap: 16px; padding: 14px 20px; min-height: 0;
-            position: relative;
+            flex: 1; display: grid; grid-template-columns: 1.28fr 1fr; gap: 16px;
+            padding: 14px 20px; min-height: 0; position: relative; z-index: 10;
         }
-        @media (max-width: 860px) { .main-grid { grid-template-columns: 1fr; overflow-y: auto; } }
+        @media (max-width: 820px) {
+            .main-grid { grid-template-columns: 1fr; grid-template-rows: 1.15fr 0.85fr; gap: 12px; padding: 10px 12px; }
+        }
         .panel {
-            background: var(--panel-bg); border: 1px solid var(--border-c);
-            border-radius: 20px; padding: 16px; display: flex; flex-direction: column; min-height: 0;
-            box-shadow: 0 18px 42px rgba(0,0,0,0.22); backdrop-filter: blur(14px);
+            background: var(--surface-panel);
+            border: 1px solid var(--border);
+            border-radius: 24px;
+            padding: 16px;
+            display: flex; flex-direction: column; min-height: 0;
+            box-shadow: var(--shadow-panel);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
             position: relative; overflow: hidden;
         }
 
-        /* Customer Identity & Loyalty Header Bar (Top of Left Panel) */
+        /* Customer Identity Bar */
         .cust-banner {
             display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-            padding: 10px 14px; border-radius: 13px; margin-bottom: 10px;
-            background: linear-gradient(135deg, rgba(16,185,129,0.15), rgba(56,189,248,0.12));
-            border: 1px solid rgba(16,185,129,0.32); flex-shrink: 0;
+            padding: 10px 14px; border-radius: 16px; margin-bottom: 10px; flex-shrink: 0;
+            background: var(--surface-elev); border: 1px solid var(--border);
         }
-        .cust-id-left { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 900; }
-        .cust-pts-pill {
-            display: inline-flex; align-items: center; gap: 5px; padding: 4px 11px; border-radius: 999px;
-            background: rgba(245,158,11,0.18); color: #f59e0b; border: 1px solid rgba(245,158,11,0.45);
-            font-size: 13px; font-weight: 900;
+        .cust-id-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+        .cust-avatar {
+            width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px;
         }
+        .cust-label { font-size: 10.5px; color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+        .cust-name { font-size: 15.5px; font-weight: 900; color: var(--text-main); line-height: 1.2; }
         .cust-vip-pill {
             display: none; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
             background: linear-gradient(135deg, #f59e0b, #d97706); color: #fff; font-size: 11px; font-weight: 900;
+            box-shadow: 0 3px 10px rgba(245,158,11,0.35);
+        }
+        .cust-pills-right { display: flex; align-items: center; gap: 7px; }
+        .cust-pts-pill {
+            display: inline-flex; align-items: center; gap: 5px; padding: 5px 12px; border-radius: 999px;
+            background: var(--gold-bg); color: var(--gold); border: 1px solid rgba(250,204,21,0.35);
+            font-size: 12.5px; font-weight: 900;
+        }
+        .item-count-pill {
+            padding: 5px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 900;
+            background: var(--head-grad); color: var(--accent); border: 1px solid var(--border);
         }
 
         /* Smart Upsell Motivation Bar */
         .upsell-bar {
-            display: none; align-items: center; justify-content: space-between; gap: 10px;
-            padding: 9px 14px; border-radius: 12px; margin-bottom: 10px; flex-shrink: 0;
-            background: linear-gradient(90deg, rgba(245,158,11,0.22), rgba(236,72,153,0.18));
-            border: 1px solid rgba(245,158,11,0.55); font-size: 13.5px; font-weight: 800;
-            animation: upsellPop 0.35s ease;
+            display: none; align-items: center; justify-content: space-between; gap: 12px;
+            padding: 9px 14px; border-radius: 14px; margin-bottom: 10px; flex-shrink: 0;
+            background: linear-gradient(90deg, rgba(245,158,11,0.18), rgba(236,72,153,0.16));
+            border: 1px solid rgba(245,158,11,0.45); font-size: 13px; font-weight: 800; color: var(--text-main);
+            animation: upsellPop 0.3s ease;
         }
-        @keyframes upsellPop { from { opacity:0; transform: translateY(-6px); } to { opacity:1; transform: translateY(0); } }
-        .upsell-prog-track { width: 110px; height: 8px; border-radius: 999px; background: rgba(255,255,255,0.2); overflow: hidden; flex-shrink: 0; }
+        @keyframes upsellPop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+        .upsell-prog-track { width: 105px; height: 8px; border-radius: 999px; background: rgba(148,163,184,0.25); overflow: hidden; flex-shrink: 0; }
         .upsell-prog-fill { height: 100%; background: linear-gradient(90deg, #f59e0b, #10b981); border-radius: 999px; transition: width 0.35s ease; }
 
-        /* Crisp Table Header + Scrollable Cart Rows */
+        /* Cart Table Header + Scrollable Cards */
         .cart-table-head {
-            display: grid; grid-template-columns: 1fr 64px 92px 98px; gap: 8px;
-            padding: 8px 12px; border-radius: 10px; margin-bottom: 8px; flex-shrink: 0;
-            background: linear-gradient(90deg, #0d9488, #10b981); color: #ffffff;
-            font-size: 13px; font-weight: 900;
+            display: grid; grid-template-columns: 1fr 66px 86px 96px; gap: 8px;
+            padding: 9px 14px; border-radius: 12px; margin-bottom: 8px; flex-shrink: 0;
+            background: var(--head-grad); border: 1px solid var(--border);
+            color: var(--text-soft); font-size: 12px; font-weight: 900; letter-spacing: 0.3px;
         }
-        .cart-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding-right: 4px; min-height: 0; }
+        .cart-list {
+            flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px;
+            padding-right: 4px; min-height: 0; scroll-behavior: smooth;
+        }
+        .cart-list::-webkit-scrollbar { width: 5px; }
+        .cart-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+
         .cart-row {
-            display: grid; grid-template-columns: 1fr 64px 92px 98px; gap: 8px; align-items: center;
-            background: var(--row-bg); padding: 9px 12px; border-radius: 12px;
-            border: 1px solid var(--border-c); transition: all 0.25s ease;
-            animation: slideIn 0.22s ease;
+            display: grid; grid-template-columns: 1fr 66px 86px 96px; gap: 8px; align-items: center;
+            background: var(--surface-row); padding: 10px 14px; border-radius: 15px;
+            border: 1px solid var(--border); position: relative; overflow: hidden;
+            transition: all 0.22s ease; animation: rowEnter 0.24s cubic-bezier(0.16, 1, 0.3, 1);
         }
         .cart-row.last-added {
-            border-color: #10b981;
-            box-shadow: 0 0 0 2px rgba(16,185,129,0.28), 0 6px 18px rgba(16,185,129,0.16);
+            background: var(--surface-row-hover);
+            border-color: var(--accent-2);
+            box-shadow: 0 6px 20px rgba(16, 185, 129, 0.16);
         }
-        @keyframes slideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-        .cart-item-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
-        .cart-item-cell img { width: 42px; height: 42px; border-radius: 9px; object-fit: cover; background: #fff; border: 1px solid var(--border-c); flex-shrink: 0; }
-        .cart-row-name { font-size: 15px; font-weight: 800; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .cart-row-sub { font-size: 11.5px; color: var(--text-muted); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .cart-qty-cell { text-align: center; font-size: 15.5px; font-weight: 900; color: var(--accent); }
-        .cart-unit-cell { text-align: right; font-size: 13.5px; font-weight: 700; color: var(--text-muted); }
-        .cart-tot-cell { text-align: right; font-size: 16.5px; font-weight: 900; color: #10b981; white-space: nowrap; }
+        .cart-row.last-added::before {
+            content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 4px;
+            border-radius: 0 4px 4px 0; background: linear-gradient(180deg, var(--accent), var(--accent-2));
+        }
+        @keyframes rowEnter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        .cart-item-cell { display: flex; align-items: center; gap: 11px; min-width: 0; }
+        .cart-item-cell img {
+            width: 46px; height: 46px; border-radius: 12px; object-fit: cover;
+            background: #fff; border: 1px solid var(--border); flex-shrink: 0;
+        }
+        .cart-row-name {
+            font-size: 15px; font-weight: 800; color: var(--text-main);
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .cart-row-sub {
+            font-size: 11.5px; color: var(--text-muted); margin-top: 2px;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .cart-qty-cell { text-align: center; }
+        .qty-pill {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-width: 34px; padding: 3px 9px; border-radius: 999px;
+            background: var(--surface-elev); border: 1px solid var(--border-strong);
+            font-size: 14px; font-weight: 900; color: var(--accent);
+        }
+        .cart-unit-cell { text-align: right; font-size: 13.5px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+        .cart-tot-cell { text-align: right; font-size: 16.5px; font-weight: 900; color: var(--accent-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-        /* Color-Coded Dual-Currency Bottom Totals Grid (Readable from 1.5m!) */
+        /* Luxury Idle Welcome View inside Left Panel */
+        .idle-welcome-card {
+            flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; gap: 14px; padding: 24px 18px;
+        }
+        .idle-emblem {
+            width: 82px; height: 82px; border-radius: 26px;
+            background: var(--head-grad); border: 1.5px solid var(--border-strong);
+            display: flex; align-items: center; justify-content: center; font-size: 36px;
+            color: var(--accent); box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+        }
+        .idle-title { font-size: 22px; font-weight: 900; color: var(--text-main); }
+        .idle-desc { font-size: 13.5px; color: var(--text-muted); max-width: 360px; line-height: 1.6; }
+        .pay-trust-badges { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 4px; }
+        .pay-badge {
+            padding: 5px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+            background: var(--surface-elev); border: 1px solid var(--border); color: var(--text-soft);
+        }
+
+        /* =========================================================
+           💳 LUXURY TOTALS SUMMARY CARD (Modern Hero Display)
+           ========================================================= */
         .totals-board {
-            margin-top: 10px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;
-            border-top: 1px dashed var(--border-c); padding-top: 10px;
+            margin-top: 10px; display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+            padding-top: 10px; border-top: 1px dashed var(--border-strong);
         }
-        .tot-strip {
-            display: grid; grid-template-columns: 118px 1fr 1fr; gap: 8px; align-items: center;
+        .meta-totals-grid {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
         }
-        .tot-lbl { font-size: 13.5px; font-weight: 900; color: var(--text-muted); text-align: right; padding-right: 4px; }
-        .tot-box {
-            padding: 7px 12px; border-radius: 10px; font-weight: 900; text-align: right;
-            font-variant-numeric: tabular-nums; line-height: 1.15;
+        .meta-tile {
+            background: var(--surface-elev); border: 1px solid var(--border);
+            border-radius: 13px; padding: 8px 11px; display: flex; flex-direction: column; gap: 2px;
         }
-        .tot-box.disc { background: rgba(239,68,68,0.12); color: #ef4444; font-size: 14px; border: 1px solid rgba(239,68,68,0.28); }
-        .tot-box.grand-usd { background: linear-gradient(135deg, #06b6d4, #0891b2); color: #ffffff; font-size: 24px; box-shadow: 0 4px 14px rgba(6,182,212,0.28); }
-        .tot-box.grand-khr { background: linear-gradient(135deg, #facc15, #eab308); color: #1e293b; font-size: 23px; box-shadow: 0 4px 14px rgba(234,179,8,0.25); }
-        .tot-box.recv-usd { background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; font-size: 18px; }
-        .tot-box.recv-khr { background: rgba(250,204,21,0.22); color: #eab308; border: 1px solid rgba(234,179,8,0.45); font-size: 17px; }
-        body.light-display .tot-box.recv-khr { background: #fef08a; color: #854d0e; }
-        .tot-box.chg-usd { background: rgba(16,185,129,0.16); color: #10b981; border: 1px solid rgba(16,185,129,0.4); font-size: 18px; }
-        .tot-box.chg-khr { background: rgba(245,158,11,0.18); color: #f59e0b; border: 1px solid rgba(245,158,11,0.42); font-size: 17px; }
-        body.light-display .tot-box.chg-khr { background: #fef3c7; color: #b45309; }
+        .meta-tile.has-change {
+            background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.45);
+        }
+        .meta-tile.has-disc {
+            background: rgba(239, 68, 68, 0.10); border-color: rgba(239, 68, 68, 0.35);
+        }
+        .meta-tile-lbl { font-size: 11px; font-weight: 800; color: var(--text-muted); }
+        .meta-tile-usd { font-size: 16px; font-weight: 900; color: var(--text-main); font-variant-numeric: tabular-nums; line-height: 1.2; }
+        .meta-tile-khr { font-size: 11.5px; font-weight: 700; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+        .meta-tile.has-change .meta-tile-usd { color: #10b981; }
+        .meta-tile.has-disc .meta-tile-usd { color: #f87171; }
 
-        /* Right Panel: Promo Slideshow / Local Video OR Auto-Morph Dynamic KHQR */
+        .grand-hero-bar {
+            background: var(--hero-grad);
+            border-radius: 18px;
+            padding: 13px 18px;
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            color: #ffffff;
+            box-shadow: 0 10px 28px rgba(14, 165, 233, 0.28);
+            position: relative; overflow: hidden;
+        }
+        .grand-hero-bar::after {
+            content: ''; position: absolute; inset: 0;
+            background: linear-gradient(120deg, rgba(255,255,255,0.16) 0%, transparent 45%, rgba(255,255,255,0.06) 100%);
+            pointer-events: none;
+        }
+        .grand-lbl-col { display: flex; flex-direction: column; gap: 2px; z-index: 1; }
+        .grand-lbl-km { font-size: 14px; font-weight: 900; letter-spacing: 0.2px; opacity: 0.96; }
+        .grand-lbl-en { font-size: 10.5px; font-weight: 800; letter-spacing: 1.1px; opacity: 0.78; text-transform: uppercase; }
+        .grand-vals-col { text-align: right; z-index: 1; }
+        .grand-val-usd { font-size: 34px; font-weight: 900; line-height: 1.05; font-variant-numeric: tabular-nums; text-shadow: 0 2px 12px rgba(0,0,0,0.2); }
+        .grand-val-khr {
+            display: inline-block; margin-top: 4px; padding: 2px 11px; border-radius: 999px;
+            background: rgba(0, 0, 0, 0.24); color: #fde047;
+            font-size: 16px; font-weight: 900; font-variant-numeric: tabular-nums;
+        }
+
+        /* =========================================================
+           🎬 RIGHT PANEL: PROMO / LOCAL VIDEO / OFFICIAL BAKONG KHQR
+           ========================================================= */
         .right-panel { padding: 0; position: relative; display: flex; flex-direction: column; }
         .promo-hero-wrap {
-            flex: 1; width: 100%; height: 100%; position: relative; display: flex; flex-direction: column;
-            align-items: center; justify-content: center; overflow: hidden;
+            flex: 1; width: 100%; height: 100%; position: relative;
+            display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
         }
-        .promo-slide-img {
-            width: 100%; height: 100%; object-fit: cover; display: none; transition: opacity 0.5s ease;
-        }
+        .promo-slide-img { width: 100%; height: 100%; object-fit: cover; display: none; transition: opacity 0.55s ease; }
         .promo-fallback-card {
-            text-align: center; padding: 26px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+            text-align: center; padding: 28px; display: flex; flex-direction: column; align-items: center; gap: 14px;
         }
+        .fallback-logo-wrap {
+            width: 126px; height: 126px; border-radius: 50%; padding: 4px;
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.3); display: none;
+        }
+        .fallback-logo-wrap img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; background: #fff; }
+        .rate-chip {
+            padding: 7px 18px; border-radius: 999px; background: var(--surface-elev);
+            border: 1px solid var(--border-strong); color: var(--accent); font-weight: 900; font-size: 14px;
+        }
+
+        /* Official-Style Bakong KHQR Standee Overlay */
         .right-qr-overlay {
-            position: absolute; inset: 0; background: var(--panel-bg); backdrop-filter: blur(16px);
+            position: absolute; inset: 0;
+            background: var(--surface-panel);
+            backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
             display: none; flex-direction: column; align-items: center; justify-content: center;
-            padding: 20px; text-align: center; z-index: 30; animation: fadeInQr 0.25s ease;
+            padding: 18px; text-align: center; z-index: 30;
+            animation: qrPop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
         }
-        @keyframes fadeInQr { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
-        .qr-stage {
-            background: #ffffff; padding: 16px; border-radius: 22px;
-            display: inline-flex; flex-direction: column; align-items: center; gap: 8px;
-            box-shadow: 0 18px 44px rgba(0,0,0,0.35); border: 3px solid #10b981;
+        @keyframes qrPop { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .khqr-standee {
+            background: #ffffff; width: 100%; max-width: 310px;
+            border-radius: 26px; overflow: hidden;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+            border: 1px solid rgba(255, 255, 255, 0.3);
         }
-        .qr-stage img { width: 250px; height: 250px; object-fit: contain; }
-        .qr-caption { color: #0f172a; font-weight: 900; font-size: 15px; }
+        .khqr-standee-head {
+            background: linear-gradient(135deg, #e11d48, #be123c);
+            color: #ffffff; padding: 13px 16px; font-weight: 900; font-size: 17px; letter-spacing: 1.4px;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+        }
+        .khqr-standee-body {
+            padding: 16px 18px 18px; display: flex; flex-direction: column; align-items: center; gap: 10px;
+        }
+        .khqr-img-frame {
+            position: relative; padding: 8px; border-radius: 18px; background: #fff;
+            border: 2px dashed rgba(16, 185, 129, 0.45); overflow: hidden;
+        }
+        .khqr-img-frame img { width: 215px; height: 215px; object-fit: contain; display: block; }
+        /* Subtle Industrial Laser Scan Bar on QR (Zero-Text Motion) */
+        .khqr-scan-beam {
+            position: absolute; left: 6px; right: 6px; height: 3px; border-radius: 999px;
+            background: linear-gradient(90deg, transparent, #10b981, transparent);
+            box-shadow: 0 0 12px #10b981;
+            animation: scanSweep 2.6s ease-in-out infinite;
+            pointer-events: none;
+        }
+        @keyframes scanSweep { 0%,100% { top: 10px; opacity: 0.7; } 50% { top: calc(100% - 13px); opacity: 1; } }
+        .qr-caption { color: #0f172a; font-weight: 900; font-size: 14.5px; }
         .qr-amount-badge {
-            margin-top: 12px; padding: 8px 20px; border-radius: 999px;
-            background: linear-gradient(135deg, #10b981, #059669); color: #fff;
-            font-size: 22px; font-weight: 900; box-shadow: 0 6px 20px rgba(16,185,129,0.35);
+            margin-top: 12px; padding: 9px 22px; border-radius: 999px;
+            background: var(--hero-grad); color: #fff;
+            font-size: 20px; font-weight: 900; font-variant-numeric: tabular-nums;
+            box-shadow: 0 8px 24px rgba(16, 185, 129, 0.35);
         }
         .powered-badge {
             position: absolute; bottom: 10px; right: 14px; z-index: 25;
-            font-size: 11px; font-weight: 800; color: rgba(255,255,255,0.85);
-            background: rgba(2,6,23,0.58); padding: 4px 10px; border-radius: 999px;
-            backdrop-filter: blur(6px);
+            font-size: 10.5px; font-weight: 800; color: rgba(255, 255, 255, 0.82);
+            background: rgba(2, 6, 23, 0.56); padding: 4px 10px; border-radius: 999px;
+            backdrop-filter: blur(8px);
         }
 
         /* =========================================================
            🎬 PERSISTENT LOCAL VIDEO PLAYER STAGE (Zero Flicker!)
            ========================================================= */
         #adVideoStage {
-            display: none;
-            position: relative;
-            background: #020617;
-            border-radius: 16px;
-            overflow: hidden;
-            border: 1px solid rgba(168,85,247,0.35);
-            box-shadow: 0 14px 36px rgba(0,0,0,0.45);
+            display: none; position: relative; background: #020617;
+            border-radius: 16px; overflow: hidden;
+            border: 1px solid rgba(168, 85, 247, 0.35);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
             transition: all 0.35s cubic-bezier(0.22, 1, 0.36, 1);
         }
         #adVideoPlayer { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
         .video-hud {
-            position: absolute; bottom: 10px; left: 10px; right: 10px;
+            position: absolute; bottom: 12px; left: 12px; right: 12px;
             display: flex; justify-content: space-between; align-items: center; gap: 8px;
             pointer-events: none; z-index: 5;
         }
         .video-pill {
             background: rgba(2, 6, 23, 0.72); backdrop-filter: blur(8px);
             border: 1px solid rgba(255,255,255,0.16); color: #f8fafc;
-            padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
+            padding: 5px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800;
             display: inline-flex; align-items: center; gap: 6px; max-width: 68%;
             white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
@@ -232,118 +499,266 @@
         #adVideoStage.mode-fullscreen-idle { display: block; position: fixed; top: 68px; left: 0; right: 0; bottom: 36px; border-radius: 0; border: none; z-index: 150; }
         #adVideoStage.mode-fullscreen-idle #adVideoPlayer { object-fit: contain; background: #000; }
         #adVideoStage.mode-docked-mini { display: block; position: absolute; inset: 0; border-radius: 0; border: none; z-index: 15; }
-        #adVideoStage.mode-pip-mini { display: block; position: fixed; bottom: 48px; right: 24px; width: 300px; height: 170px; z-index: 300; border: 2px solid #38bdf8; box-shadow: 0 18px 45px rgba(0,0,0,0.65); }
+        #adVideoStage.mode-pip-mini { display: block; position: fixed; bottom: 48px; right: 24px; width: 300px; height: 170px; z-index: 300; border: 2px solid var(--accent); box-shadow: 0 18px 45px rgba(0,0,0,0.65); }
 
+        /* =========================================================
+           📢 REFINED TICKER BAR
+           ========================================================= */
         .ticker {
-            background: rgba(16, 185, 129, 0.14); border-top: 1px solid rgba(16,185,129,0.3);
-            color: #fde047; padding: 7px 20px; font-weight: 700; font-size: 13.5px; white-space: nowrap; overflow: hidden;
-            position: relative; z-index: 200;
+            background: var(--ticker-bg); border-top: 1px solid var(--border);
+            color: var(--ticker-text); padding: 7px 20px; font-weight: 700; font-size: 13px;
+            white-space: nowrap; overflow: hidden; position: relative; z-index: 200; flex-shrink: 0;
         }
-        body.light-display .ticker { background: #0f766e; color: #fef08a; }
-        .ticker span { display: inline-block; padding-left: 100%; animation: marq 26s linear infinite; }
+        .ticker span { display: inline-block; padding-left: 100%; animation: marq 28s linear infinite; }
         @keyframes marq { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
 
-        /* Stage 4: Thank-You + Big Change + 1-5 Star Service Rating */
+        /* =========================================================
+           ✨ STAGE 4: LUXURY THANK-YOU & 1-5 STAR RATING OVERLAY
+           ========================================================= */
         #thankYouOverlay {
-            position: fixed; inset: 0; background: radial-gradient(circle at center, rgba(6,95,70,0.97), rgba(2,44,34,0.98));
-            color: #ffffff; z-index: 5000; display: none; flex-direction: column; align-items: center; justify-content: center;
-            text-align: center; padding: 28px; backdrop-filter: blur(12px);
+            position: fixed; inset: 0; background: rgba(2, 6, 23, 0.84);
+            z-index: 5000; display: none; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; padding: 24px; backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
         }
-        .rating-stars { display: flex; gap: 12px; margin-top: 18px; justify-content: center; }
+        .ty-glass-card {
+            background: linear-gradient(160deg, rgba(6, 78, 59, 0.94), rgba(15, 23, 42, 0.96));
+            border: 1.5px solid rgba(52, 211, 153, 0.45);
+            border-radius: 30px; padding: 34px 40px; max-width: 600px; width: 100%;
+            box-shadow: 0 30px 70px rgba(0, 0, 0, 0.6); color: #fff;
+            animation: qrPop 0.32s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .ty-check-ring {
+            width: 78px; height: 78px; border-radius: 50%; margin: 0 auto 14px;
+            background: linear-gradient(135deg, #10b981, #059669);
+            display: flex; align-items: center; justify-content: center; font-size: 38px;
+            box-shadow: 0 0 0 10px rgba(16, 185, 129, 0.18), 0 12px 28px rgba(16, 185, 129, 0.4);
+        }
+        .rating-stars { display: flex; gap: 10px; margin-top: 14px; justify-content: center; }
         .rate-star-btn {
-            font-size: 42px; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.25);
-            color: #fde047; width: 68px; height: 68px; border-radius: 18px; cursor: pointer;
-            transition: transform 0.15s, background 0.15s;
+            font-size: 36px; background: rgba(255, 255, 255, 0.10); border: 1.5px solid rgba(255, 255, 255, 0.22);
+            color: #fde047; width: 62px; height: 62px; border-radius: 18px; cursor: pointer;
+            transition: transform 0.16s, background 0.16s, border-color 0.16s;
         }
-        .rate-star-btn:hover { transform: scale(1.12); background: rgba(253,224,71,0.24); }
+        .rate-star-btn:hover { transform: scale(1.12); background: rgba(253, 224, 71, 0.22); border-color: #fde047; }
 
-        /* Local Video Ads Manager Modal */
-        .modal-bg { position: fixed; inset: 0; background: rgba(2,6,23,0.8); backdrop-filter: blur(8px); z-index: 6000; display: none; justify-content: center; align-items: center; padding: 18px; }
-        .modal-box { background: #1e293b; border: 1px solid #334155; border-radius: 22px; max-width: 660px; width: 100%; max-height: 88vh; overflow-y: auto; padding: 22px; box-shadow: 0 28px 65px rgba(0,0,0,0.65); color: #f8fafc; }
-        .modal-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 12px; margin-bottom: 16px; }
+        /* =========================================================
+           🎬 LOCAL VIDEO ADS MANAGER & SKIN PICKER MODALS
+           ========================================================= */
+        .modal-bg { position: fixed; inset: 0; background: rgba(2,6,23,0.78); backdrop-filter: blur(10px); z-index: 6000; display: none; justify-content: center; align-items: center; padding: 18px; }
+        .modal-box { background: #111827; border: 1px solid #334155; border-radius: 22px; max-width: 660px; width: 100%; max-height: 88vh; overflow-y: auto; padding: 22px; box-shadow: 0 28px 65px rgba(0,0,0,0.65); color: #f8fafc; }
+        .modal-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1f2937; padding-bottom: 12px; margin-bottom: 16px; }
         .pref-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; }
         @media (max-width: 560px) { .pref-grid { grid-template-columns: 1fr; } }
-        .pref-card { background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 11px; }
+        .pref-card { background: #0b1120; border: 1px solid #1f2937; border-radius: 12px; padding: 11px; }
         .pref-card label { display: block; font-size: 12px; color: #94a3b8; font-weight: 800; margin-bottom: 6px; }
-        .pref-sel { width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #475569; padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; outline: none; }
+        .pref-sel { width: 100%; background: #1e293b; color: #f8fafc; border: 1px solid #334155; padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; outline: none; }
         .upload-drop { border: 2px dashed #a855f7; background: rgba(168,85,247,0.08); border-radius: 16px; padding: 18px; text-align: center; cursor: pointer; transition: 0.2s; margin-bottom: 14px; }
         .upload-drop:hover { background: rgba(168,85,247,0.16); }
-        .playlist-box { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
-        .pl-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #0f172a; border: 1px solid #334155; border-radius: 12px; padding: 10px 12px; }
+        .playlist-box { display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow-y: auto; }
+        .pl-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; background: #0b1120; border: 1px solid #1f2937; border-radius: 12px; padding: 10px 12px; }
         .pl-item.playing { border-color: #38bdf8; background: rgba(56,189,248,0.1); }
         .pl-name { font-size: 13.5px; font-weight: 800; color: #f8fafc; word-break: break-word; }
         .pl-meta { font-size: 11.5px; color: #94a3b8; }
         .pl-acts { display: flex; gap: 5px; flex-shrink: 0; }
-        .pl-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid #475569; background: #1e293b; color: #cbd5e1; cursor: pointer; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+        .pl-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid #334155; background: #1e293b; color: #cbd5e1; cursor: pointer; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
         .pl-btn:hover { border-color: #38bdf8; color: #fff; }
         .pl-btn.del { border-color: rgba(239,68,68,0.5); color: #f87171; }
         .pl-btn.del:hover { background: #ef4444; color: #fff; }
-        #dispToast { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -100px); background: #10b981; color: #fff; padding: 10px 22px; border-radius: 999px; font-weight: 800; font-size: 13.5px; z-index: 99999; transition: transform 0.3s ease; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
+
+        .skin-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+        .skin-card {
+            padding: 13px; border-radius: 14px; border: 2px solid #334155; background: #0b1120;
+            cursor: pointer; text-align: left; color: #f8fafc; transition: all 0.18s;
+        }
+        .skin-card:hover { border-color: #38bdf8; transform: translateY(-2px); }
+        .skin-card.active { border-color: #10b981; background: rgba(16,185,129,0.12); }
+        .skin-swatch { height: 28px; border-radius: 8px; margin-bottom: 8px; }
+
+
+        /* Custom Local Shop Background Layer (Gated by pf.cdCustomBg) */
+        #customBgLayer {
+            position: fixed; inset: 0; z-index: 0; display: none; pointer-events: none;
+            background-size: cover; background-position: center;
+        }
+        #customBgScrim {
+            position: fixed; inset: 0; z-index: 0; display: none; pointer-events: none;
+            background: rgba(2, 6, 23, 0.55);
+        }
+
+        /* VIP Self-Service Numpad Button & Modal */
+        .vip-numpad-btn {
+            display: none; align-items: center; gap: 5px; padding: 5px 11px; border-radius: 999px;
+            background: linear-gradient(135deg, #10b981, #059669); color: #fff; border: none;
+            font-size: 12px; font-weight: 900; cursor: pointer; box-shadow: 0 4px 12px rgba(16,185,129,0.3);
+        }
+        .numpad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+        .np-key {
+            height: 54px; border-radius: 14px; border: 1px solid #334155; background: #1e293b;
+            color: #fff; font-size: 22px; font-weight: 900; cursor: pointer; transition: 0.14s;
+        }
+        .np-key:active { transform: scale(0.94); background: #38bdf8; color: #020617; }
+        .np-disp {
+            background: #020617; border: 1.5px solid #38bdf8; border-radius: 14px; padding: 12px 16px;
+            font-size: 26px; font-weight: 900; text-align: center; letter-spacing: 2px; color: #38bdf8;
+            min-height: 58px;
+        }
+
+        /* Interactive Impulse Add-Ons Bar (Right Panel Bottom) */
+        #impulseAddonsBar {
+            display: none; position: absolute; left: 12px; right: 12px; bottom: 38px; z-index: 22;
+            background: rgba(15, 23, 42, 0.90); backdrop-filter: blur(14px);
+            border: 1.5px solid rgba(245, 158, 11, 0.5); border-radius: 16px; padding: 9px 11px;
+            box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+        }
+        .imp-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 6px; }
+        .imp-card {
+            background: rgba(30,41,59,0.85); border: 1px solid rgba(255,255,255,0.12);
+            border-radius: 11px; padding: 6px; display: flex; flex-direction: column; gap: 4px;
+            cursor: pointer; transition: 0.15s; text-align: left; color: #f8fafc;
+        }
+        .imp-card:hover { border-color: #f59e0b; transform: translateY(-2px); }
+        .imp-card img { width: 100%; height: 48px; object-fit: cover; border-radius: 7px; background: #020617; }
+        .imp-name { font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .imp-foot { display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 900; color: #34d399; }
+
+        /* Zero-Render Live Product Auto-Showcase (Right Panel) */
+        #liveShowcaseStage {
+            display: none; position: absolute; inset: 0; z-index: 12;
+            flex-direction: column; align-items: center; justify-content: center;
+            padding: 24px 20px 56px; text-align: center;
+            background: radial-gradient(circle at 50% 25%, rgba(56,189,248,0.14), transparent 70%);
+        }
+        .ls-card {
+            background: var(--surface-elev); border: 1.5px solid var(--border-strong);
+            border-radius: 26px; padding: 18px; width: 100%; max-width: 340px;
+            box-shadow: 0 20px 50px rgba(0,0,0,0.35);
+            animation: qrPop 0.4s ease;
+        }
+        .ls-img { width: 100%; height: 220px; object-fit: cover; border-radius: 18px; background: #0f172a; margin-bottom: 12px; }
+        .ls-cat {
+            display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 11.5px; font-weight: 900;
+            background: var(--gold-bg); color: var(--gold); margin-bottom: 6px;
+        }
+        .ls-name { font-size: 20px; font-weight: 900; color: var(--text-main); line-height: 1.3; margin-bottom: 10px; }
+        .ls-price {
+            display: inline-block; padding: 7px 20px; border-radius: 999px; background: var(--hero-grad);
+            color: #fff; font-size: 20px; font-weight: 900;
+        }
+
+        /* Thank-You Social QR + Lucky Spin Row */
+        .ty-extras-row {
+            display: flex; align-items: center; justify-content: center; gap: 16px; flex-wrap: wrap;
+            margin-top: 16px;
+        }
+        .ty-social-qr {
+            display: none; align-items: center; gap: 10px; background: rgba(255,255,255,0.12);
+            border: 1px solid rgba(255,255,255,0.22); border-radius: 16px; padding: 8px 14px 8px 8px;
+            text-align: left;
+        }
+        .ty-social-qr img { width: 64px; height: 64px; border-radius: 10px; background: #fff; padding: 4px; }
+        .spin-launch-btn {
+            display: none; align-items: center; gap: 8px; padding: 12px 22px; border-radius: 999px;
+            background: linear-gradient(135deg, #ec4899, #f59e0b); color: #fff; border: none;
+            font-size: 16px; font-weight: 900; cursor: pointer;
+            box-shadow: 0 8px 24px rgba(236,72,153,0.45); animation: pulseDot 1.6s infinite;
+        }
+
+        #dispToast {
+            position: fixed; top: 18px; left: 50%; transform: translate(-50%, -100px);
+            background: #10b981; color: #fff; padding: 10px 22px; border-radius: 999px;
+            font-weight: 800; font-size: 13.5px; z-index: 99999; transition: transform 0.3s ease;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+        }
         #dispToast.show { transform: translate(-50%, 0); }
     </style>
 </head>
-<body>
+<body data-skin="obsidian">
+    <div id="customBgLayer"></div><div id="customBgScrim"></div>
     <div id="lockedScreen">
         <div style="font-size:64px; margin-bottom:14px;">🔒</div>
         <h1 style="font-size:26px; color:#f87171; margin-bottom:10px;">មុខងារអេក្រង់ទី ២ ត្រូវបានបិទ (Disabled)</h1>
         <p style="color:#94a3b8; max-width:460px; line-height:1.6;">មុខងារ <b>អេក្រង់ទី ២ សម្រាប់ភ្ញៀវមើល (Customer Display)</b> មិនទាន់ត្រូវបានបើកដោយ Admin ទេ។ សូមចូលទៅកាន់ <b>Admin Settings ➔ Tab 9 (មុខងារ Pro)</b> ដើម្បីបើកដំណើរការ។</p>
     </div>
 
+    <!-- ✨ Stage 4: Luxury Thank-You & Rating Overlay -->
     <div id="thankYouOverlay">
-        <div style="font-size:74px; margin-bottom:8px;">✅</div>
-        <h1 style="font-size:38px; font-weight:900; color:#fff; margin-bottom:8px;">ទូទាត់ជោគជ័យ — សូមអរគុណ!</h1>
-        <div id="tyDetails" style="font-size:24px; color:#fde047; font-weight:800; line-height:1.65;"></div>
-        <div id="tyChangeBox" style="display:none; margin-top:14px; padding:12px 28px; border-radius:16px; background:rgba(255,255,255,0.14); border:2px solid #fde047; font-size:30px; font-weight:900; color:#fff;"></div>
-        <div id="tyPointsBox" style="display:none; margin-top:10px; font-size:18px; color:#6ee7b7; font-weight:800;"></div>
-        <div id="tyRatingWrap" style="margin-top:18px;">
-            <div style="font-size:15px; color:#d1fae5; font-weight:700;">⭐ តើសេវាកម្មថ្ងៃនេះយ៉ាងម៉េចដែរ? (ចុចវាយតម្លៃ)</div>
-            <div class="rating-stars">
-                <button type="button" class="rate-star-btn" onclick="submitCustomerRating(1)">★</button>
-                <button type="button" class="rate-star-btn" onclick="submitCustomerRating(2)">★</button>
-                <button type="button" class="rate-star-btn" onclick="submitCustomerRating(3)">★</button>
-                <button type="button" class="rate-star-btn" onclick="submitCustomerRating(4)">★</button>
-                <button type="button" class="rate-star-btn" onclick="submitCustomerRating(5)">★</button>
+        <div class="ty-glass-card">
+            <div class="ty-check-ring"><i class="fa-solid fa-check"></i></div>
+            <h1 style="font-size:32px; font-weight:900; margin-bottom:8px;">ទូទាត់ជោគជ័យ — សូមអរគុណ!</h1>
+            <div id="tyDetails" style="font-size:20px; color:#fde047; font-weight:800; line-height:1.6;"></div>
+            <div id="tyChangeBox" style="display:none; margin-top:14px; padding:11px 24px; border-radius:16px; background:rgba(255,255,255,0.12); border:1.5px solid rgba(253,224,71,0.65); font-size:26px; font-weight:900; color:#fff;"></div>
+            <div id="tyPointsBox" style="display:none; margin-top:10px; font-size:16px; color:#6ee7b7; font-weight:800;"></div>
+            <div id="tyRatingWrap" style="margin-top:20px; padding-top:16px; border-top:1px dashed rgba(255,255,255,0.18);">
+                <div style="font-size:14.5px; color:#d1fae5; font-weight:700;">⭐ តើសេវាកម្មថ្ងៃនេះយ៉ាងម៉េចដែរ? (ចុចវាយតម្លៃ)</div>
+                <div class="rating-stars">
+                    <button type="button" class="rate-star-btn" onclick="submitCustomerRating(1)">★</button>
+                    <button type="button" class="rate-star-btn" onclick="submitCustomerRating(2)">★</button>
+                    <button type="button" class="rate-star-btn" onclick="submitCustomerRating(3)">★</button>
+                    <button type="button" class="rate-star-btn" onclick="submitCustomerRating(4)">★</button>
+                    <button type="button" class="rate-star-btn" onclick="submitCustomerRating(5)">★</button>
+                </div>
+            </div>
+            <div class="ty-extras-row">
+                <button type="button" id="btnLaunchLuckySpin" class="spin-launch-btn" onclick="openLuckySpinModal()">🎡 បង្វិលកង់សំណាង!</button>
+                <div id="tySocialQrBox" class="ty-social-qr">
+                    <img id="tySocialQrImg" src="" alt="Social QR">
+                    <div>
+                        <div id="tySocialQrLbl" style="font-size:12.5px; font-weight:900; color:#fde047;">ស្កេនតាមដានហាងយើងខ្ញុំ</div>
+                        <div style="font-size:11px; color:#d1fae5; margin-top:2px;">Telegram / Facebook</div>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
     <div id="dispToast"></div>
 
+    <!-- 💎 Minimal Luxury Topbar -->
     <div class="topbar">
         <div class="brand-wrap">
-            <img id="dispShopLogo" src="" alt="Logo">
-            <div style="min-width:0;">
+            <div class="logo-ring" id="dispLogoRing"><img id="dispShopLogo" src="" alt="Logo"></div>
+            <div class="brand-text">
                 <div class="brand-name" id="dispShopName">SKM INTEGRATE POS</div>
-                <div style="font-size:11.5px; color:var(--text-muted);" id="dispBranchLbl">អេក្រង់បង្ហាញជូនអតិថិជន (Customer Display Pro)</div>
+                <div class="brand-sub">
+                    <span id="dispBranchLbl">Customer Display Pro</span>
+                </div>
             </div>
         </div>
         <div class="clock-box">
             <span class="live-dot" id="liveConnBadge">LIVE</span>
-            <span id="liveClock">--:--:--</span>
-            <button type="button" class="top-btn" onclick="toggleDisplayTheme()" id="btnDispTheme" title="ប្តូរពន្លឺ ភ្លឺ/ងងឹត">☀️ ភ្លឺ</button>
-            <button type="button" class="top-btn" id="btnSoundToggle" onclick="toggleVideoMute()" title="បើក/បិទសំឡេងវីដេអូ" style="display:none;"><i class="fa-solid fa-volume-xmark"></i> បិទសំឡេង</button>
-            <button type="button" class="top-btn ads-btn" onclick="openAdsManagerModal()"><i class="fa-solid fa-film"></i> វីដេអូ (<span id="adsCountBadge">0</span>)</button>
-            <button type="button" class="top-btn" onclick="toggleFS()"><i class="fa-solid fa-expand"></i> ពេញអេក្រង់</button>
+            <span class="clock-pill" id="liveClock">--:--:--</span>
+            <div class="tool-group">
+                <button type="button" class="icon-btn" onclick="openSkinModal()" title="ប្តូរស្បែកពណ៌អេក្រង់ភ្ញៀវ"><i class="fa-solid fa-palette"></i> ស្បែក</button>
+                <button type="button" class="icon-btn" id="btnSoundToggle" onclick="toggleVideoMute()" title="បើក/បិទសំឡេងវីដេអូ" style="display:none;"><i class="fa-solid fa-volume-xmark"></i></button>
+                <button type="button" class="icon-btn ads-btn" onclick="openAdsManagerModal()" title="គ្រប់គ្រងវីដេអូផ្សាយពាណិជ្ជកម្ម"><i class="fa-solid fa-film"></i> <span class="ads-badge-count" id="adsCountBadge">0</span></button>
+                <button type="button" class="icon-btn" onclick="toggleFS()" title="ពេញអេក្រង់"><i class="fa-solid fa-expand"></i></button>
+            </div>
         </div>
     </div>
 
+    <!-- 📐 Main Dual-Screen Stage -->
     <div class="main-grid">
-        <!-- LEFT PANEL: Customer Info + Upsell Bar + Live Cart Table + Dual-Currency Color Totals -->
+        <!-- LEFT PANEL: Customer Info + Upsell + Live Cart + Luxury Totals -->
         <div class="panel" id="leftPanel">
-            <!-- Customer Identity + Loyalty Points + VIP -->
             <div class="cust-banner">
                 <div class="cust-id-left">
-                    <span>👤 អតិថិជន៖</span>
-                    <span id="dispCustomerName" style="color:var(--accent);">អតិថិជនទូទៅ</span>
-                    <span class="cust-vip-pill" id="dispCustomerVip">👑 VIP</span>
+                    <div class="cust-avatar"><i class="fa-solid fa-user"></i></div>
+                    <div>
+                        <div class="cust-label">អតិថិជន • CUSTOMER</div>
+                        <div style="display:flex; align-items:center; gap:7px;">
+                            <span class="cust-name" id="dispCustomerName">អតិថិជនទូទៅ</span>
+                            <span class="cust-vip-pill" id="dispCustomerVip">👑 VIP</span>
+                        </div>
+                    </div>
                 </div>
-                <div style="display:flex; align-items:center; gap:8px;">
-                    <span class="cust-pts-pill">★ ពិន្ទុ៖ <span id="dispCustomerPoints">0</span></span>
-                    <span id="dispItemCount" style="background:rgba(56,189,248,0.16); color:var(--accent); padding:4px 11px; border-radius:999px; font-size:12.5px; font-weight:900;">0 មុខ</span>
+                <div class="cust-pills-right">
+                    <button type="button" id="btnOpenVipNumpad" class="vip-numpad-btn" onclick="openVipNumpadModal()">📱 លេខ VIP</button>
+                    <span class="cust-pts-pill">★ <span id="dispCustomerPoints">0</span> ពិន្ទុ</span>
+                    <span class="item-count-pill" id="dispItemCount">0 មុខ</span>
                 </div>
             </div>
 
-            <!-- Smart Upsell Motivation Bar (Auto-Promo) -->
+            <!-- Smart Upsell Motivation Bar -->
             <div id="dispUpsellBar" class="upsell-bar">
                 <div id="dispUpsellText">✨ ទិញថែម $2.30 ទៀត ដើម្បីទទួលបានការបញ្ចុះតម្លៃ 10%!</div>
                 <div class="upsell-prog-track"><div id="dispUpsellFill" class="upsell-prog-fill" style="width:0%;"></div></div>
@@ -351,56 +766,69 @@
 
             <!-- Table Header -->
             <div class="cart-table-head">
-                <div>បរិយាយ (Items)</div>
+                <div>មុខទំនិញ • ITEMS</div>
                 <div style="text-align:center;">ចំនួន</div>
                 <div style="text-align:right;">តម្លៃរាយ</div>
                 <div style="text-align:right;">សរុប</div>
             </div>
 
-            <!-- Idle Message inside Left List when Cart is Empty -->
-            <div id="leftIdleNote" style="flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:10px; color:var(--text-muted); padding:20px;">
-                <div style="font-size:56px;">🛒✨</div>
-                <div style="font-size:20px; font-weight:900; color:var(--text-main);">សូមស្វាគមន៍មកកាន់ <span id="idleShopName">ហាងរបស់យើង</span></div>
-                <div style="font-size:14px;">មុខទំនិញ និងតម្លៃនឹងបង្ហាញភ្លាមៗនៅពេលបុគ្គលិកស្កេន។</div>
+            <!-- Luxury Idle Welcome View -->
+            <div id="leftIdleNote" class="idle-welcome-card">
+                <div class="idle-emblem"><i class="fa-solid fa-bag-shopping"></i></div>
+                <div class="idle-title">សូមស្វាគមន៍មកកាន់ <span id="idleShopName" style="color:var(--accent);">ហាងរបស់យើង</span></div>
+                <div class="idle-desc">មុខទំនិញ តម្លៃសរុប និងលេខកូដ KHQR នឹងបង្ហាញជូនផ្ទៀងផ្ទាត់ភ្លាមៗនៅពេលបុគ្គលិកស្កេន។</div>
+                <div class="pay-trust-badges">
+                    <span class="pay-badge">📱 Bakong KHQR</span>
+                    <span class="pay-badge">💵 USD &amp; KHR</span>
+                    <span class="pay-badge">★ សន្សំពិន្ទុ VIP</span>
+                </div>
             </div>
 
             <!-- Active Live Cart Rows -->
             <div id="activeCartList" class="cart-list" style="display:none;"></div>
 
-            <!-- Color-Coded Dual-Currency Totals Board (HangPopok-inspired + Live Received & Change!) -->
+            <!-- Luxury Dual-Currency Totals Summary -->
             <div class="totals-board">
-                <div class="tot-strip">
-                    <div class="tot-lbl">បញ្ចុះតម្លៃ៖</div>
-                    <div class="tot-box disc" id="dispDiscountUsd">-$0.00</div>
-                    <div class="tot-box disc" id="dispDiscountKhr">-0 ៛</div>
+                <div class="meta-totals-grid">
+                    <div class="meta-tile" id="tileDiscount">
+                        <span class="meta-tile-lbl">🏷️ បញ្ចុះតម្លៃ</span>
+                        <span class="meta-tile-usd" id="dispDiscountUsd">-$0.00</span>
+                        <span class="meta-tile-khr" id="dispDiscountKhr">-0 ៛</span>
+                    </div>
+                    <div class="meta-tile" id="tileReceived">
+                        <span class="meta-tile-lbl">💵 ប្រាក់ទទួល</span>
+                        <span class="meta-tile-usd" id="dispRecvUsd">$0.00</span>
+                        <span class="meta-tile-khr" id="dispRecvKhr">0 ៛</span>
+                    </div>
+                    <div class="meta-tile" id="tileChange">
+                        <span class="meta-tile-lbl">🪙 លុយអាប់</span>
+                        <span class="meta-tile-usd" id="dispChgUsd">$0.00</span>
+                        <span class="meta-tile-khr" id="dispChgKhr">0 ៛</span>
+                    </div>
                 </div>
-                <div class="tot-strip">
-                    <div class="tot-lbl" style="font-size:16px; color:var(--text-main);">សរុប៖</div>
-                    <div class="tot-box grand-usd" id="dispTotalUsd">$0.00</div>
-                    <div class="tot-box grand-khr" id="dispTotalKhr">0 ៛</div>
-                </div>
-                <div class="tot-strip">
-                    <div class="tot-lbl">ប្រាក់ទទួល៖</div>
-                    <div class="tot-box recv-usd" id="dispRecvUsd">$0.00</div>
-                    <div class="tot-box recv-khr" id="dispRecvKhr">0 ៛</div>
-                </div>
-                <div class="tot-strip">
-                    <div class="tot-lbl">លុយអាប់៖</div>
-                    <div class="tot-box chg-usd" id="dispChgUsd">$0.00</div>
-                    <div class="tot-box chg-khr" id="dispChgKhr">0 ៛</div>
+
+                <div class="grand-hero-bar">
+                    <div class="grand-lbl-col">
+                        <span class="grand-lbl-km">សរុបប្រាក់ត្រូវបង់</span>
+                        <span class="grand-lbl-en">GRAND TOTAL</span>
+                    </div>
+                    <div class="grand-vals-col">
+                        <div class="grand-val-usd" id="dispTotalUsd">$0.00</div>
+                        <div class="grand-val-khr" id="dispTotalKhr">0 ៛</div>
+                    </div>
                 </div>
             </div>
         </div>
 
-        <!-- RIGHT PANEL: Full-Bleed Promo Slideshow / Local Video Ads + Auto-Morph Dynamic KHQR Overlay -->
+        <!-- RIGHT PANEL: Full-Bleed Promo Slideshow / Local Video Ads + Official KHQR Standee -->
         <div class="panel right-panel" id="rightPanel">
             <div class="promo-hero-wrap" id="promoHeroWrap">
                 <img id="idleBannerImg" class="promo-slide-img" src="" alt="Promo Banner">
                 <div id="promoFallbackCard" class="promo-fallback-card">
-                    <img id="fallbackBigLogo" src="" style="width:120px; height:120px; border-radius:50%; object-fit:cover; border:3px solid var(--accent); display:none; background:#fff;">
-                    <div id="fallbackEmoji" style="font-size:74px;">🏪</div>
-                    <h2 id="fallbackShopTitle" style="font-size:28px; font-weight:900;">SKM INTEGRATE POS</h2>
-                    <div id="dispRateBadge" style="padding:6px 16px; border-radius:999px; background:rgba(56,189,248,0.16); color:var(--accent); font-weight:900; font-size:15px;">អត្រាប្តូរប្រាក់៖ 1$ = 4,000 ៛</div>
+                    <div class="fallback-logo-wrap" id="fallbackLogoWrap"><img id="fallbackBigLogo" src="" alt="Shop Logo"></div>
+                    <div id="fallbackEmoji" style="font-size:68px; color:var(--accent);"><i class="fa-solid fa-store"></i></div>
+                    <h2 id="fallbackShopTitle" style="font-size:26px; font-weight:900; color:var(--text-main);">SKM INTEGRATE POS</h2>
+                    <div class="rate-chip" id="dispRateBadge">អត្រាប្តូរប្រាក់៖ 1$ = 4,000 ៛</div>
                 </div>
 
                 <!-- 🎬 Persistent Local Video Stage (100% IndexedDB Local Ads) -->
@@ -417,22 +845,132 @@
                 </div>
             </div>
 
-            <!-- Auto-Morph Dynamic Bakong KHQR Overlay (Appears automatically on Checkout / Split Bank!) -->
+            <!-- Official-Style Auto-Morph Dynamic Bakong KHQR Standee -->
             <div id="rightQrOverlay" class="right-qr-overlay">
-                <div style="font-size:14px; font-weight:900; color:#10b981; letter-spacing:1px; text-transform:uppercase; margin-bottom:10px;" id="qrOverlayHeader">📱 ស្កេនដើម្បីទូទាត់ប្រាក់ (SCAN TO PAY)</div>
-                <div class="qr-stage">
-                    <img id="dispQrImg" src="" alt="Payment QR">
-                    <div class="qr-caption" id="dispQrCaption">ស្កេន Bakong KHQR</div>
+                <div class="khqr-standee">
+                    <div class="khqr-standee-head"><span>KHQR</span><span style="opacity:0.65;">•</span><span style="font-size:13px; letter-spacing:0.6px;">SCAN TO PAY</span></div>
+                    <div class="khqr-standee-body">
+                        <div class="khqr-img-frame">
+                            <img id="dispQrImg" src="" alt="Payment QR">
+                            <div class="khqr-scan-beam"></div>
+                        </div>
+                        <div class="qr-caption" id="dispQrCaption">ស្កេន Bakong KHQR</div>
+                    </div>
                 </div>
                 <div class="qr-amount-badge" id="dispQrAmountBadge">$0.00</div>
-                <div id="dispQrSubInfo" style="margin-top:8px; font-size:13.5px; color:var(--text-muted); font-weight:700;"></div>
+                <div id="dispQrSubInfo" style="margin-top:8px; font-size:13px; color:var(--text-muted); font-weight:700;"></div>
             </div>
 
-            <div class="powered-badge">Powered by SKM INTEGRATE POS</div>
+            <!-- ⚡ Zero-Render Live Product Auto-Showcase (Gated by pf.cdLiveShowcase) -->
+            <div id="liveShowcaseStage"></div>
+
+            <!-- 🛍️ Interactive Impulse Add-Ons Bar (Gated by pf.cdImpulseAddons) -->
+            <div id="impulseAddonsBar">
+                <div style="font-size:11.5px; font-weight:900; color:#fde047;">🛍️ ចង់បន្ថែមទំនិញទាំងនេះទេ? (ចុចស្នើថែម)</div>
+                <div id="impulseAddonsRow" class="imp-row"></div>
+            </div>
+
+            <div class="powered-badge">SKM INTEGRATE POS</div>
         </div>
     </div>
 
     <div class="ticker"><span id="dispTicker">📢 សូមស្វាគមន៍! សូមអរគុណសម្រាប់ការគាំទ្រហាងរបស់យើងខ្ញុំ។</span></div>
+
+    <!-- 🎨 Display Luxury Skin Picker Modal -->
+    <div id="skinPickerModal" class="modal-bg" onclick="if(event.target===this) closeSkinModal()">
+        <div class="modal-box" style="max-width:480px;">
+            <div class="modal-head">
+                <div>
+                    <h2 style="font-size:17px; color:#38bdf8;"><i class="fa-solid fa-palette"></i> ជ្រើសរើសស្បែកពណ៌អេក្រង់ភ្ញៀវ</h2>
+                    <div style="font-size:11.5px; color:#94a3b8; margin-top:2px;">រក្សាទុកស្វ័យប្រវត្តិលើឧបករណ៍នេះ (iPad / Monitor)</div>
+                </div>
+                <button type="button" class="pl-btn" onclick="closeSkinModal()" style="width:32px; height:32px; border-radius:50%;">✕</button>
+            </div>
+            <div class="skin-grid">
+                <button type="button" class="skin-card" data-pick-skin="obsidian" onclick="applyDisplaySkin('obsidian')">
+                    <div class="skin-swatch" style="background:linear-gradient(135deg,#0f172a,#0284c7,#10b981);"></div>
+                    <div style="font-weight:900; font-size:14px;">🌌 Obsidian Luxury</div>
+                    <div style="font-size:11px; color:#94a3b8; margin-top:2px;">ខៀវងងឹតប្រណីត • ស៊ីគ្រប់ហាង</div>
+                </button>
+                <button type="button" class="skin-card" data-pick-skin="anime" onclick="applyDisplaySkin('anime')">
+                    <div class="skin-swatch" style="background:linear-gradient(135deg,#2e1065,#ec4899,#8b5cf6);"></div>
+                    <div style="font-weight:900; font-size:14px;">🌸 Anime Neon Glass</div>
+                    <div style="font-size:11px; color:#94a3b8; margin-top:2px;">ផ្កាឈូក-ស្វាយ • ហាង Figure/សាឡន</div>
+                </button>
+                <button type="button" class="skin-card" data-pick-skin="pearl" onclick="applyDisplaySkin('pearl')">
+                    <div class="skin-swatch" style="background:linear-gradient(135deg,#ffffff,#e0f2fe,#d1fae5); border:1px solid #cbd5e1;"></div>
+                    <div style="font-weight:900; font-size:14px;">☀️ Pearl Clean Light</div>
+                    <div style="font-size:11px; color:#94a3b8; margin-top:2px;">សភ្លឺស្អាត • ឱសថស្ថាន / ម៉ាត / ហាងភ្លឺ</div>
+                </button>
+                <button type="button" class="skin-card" data-pick-skin="emerald" onclick="applyDisplaySkin('emerald')">
+                    <div class="skin-swatch" style="background:linear-gradient(135deg,#064e3b,#059669,#d4a373);"></div>
+                    <div style="font-weight:900; font-size:14px;">🌿 Emerald Cafe Gold</div>
+                    <div style="font-size:11px; color:#94a3b8; margin-top:2px;">បៃតងមាសកក់ក្តៅ • កាហ្វេ &amp; ស្ប៉ា</div>
+                </button>
+            </div>
+            <!-- 🖼️ Custom Local Shop Background Controls (Visible ONLY when pf.cdCustomBg is ON) -->
+            <div id="skinCustomBgSection" style="display:none; margin-top:14px; padding-top:12px; border-top:1px dashed #334155;">
+                <div style="font-size:12.5px; font-weight:900; color:#a78bfa; margin-bottom:8px;">🖼️ រូបផ្ទៃខាងក្រោយហាងផ្ទាល់ (Local Only)</div>
+                <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                    <input type="file" id="inpDispCustomBg" accept="image/*" style="display:none;" onchange="handleUploadDispBg(event)">
+                    <button type="button" style="flex:1; padding:8px 12px; border-radius:10px; border:1px solid #8b5cf6; background:rgba(139,92,246,0.18); color:#e9d5ff; font-weight:800; font-size:12px; cursor:pointer;" onclick="document.getElementById('inpDispCustomBg').click()">🖼️ ជ្រើសរើសរូបហាង</button>
+                    <button type="button" id="btnClearDispBg" style="display:none; padding:8px 12px; border-radius:10px; border:1px solid rgba(239,68,68,0.5); background:rgba(239,68,68,0.15); color:#f87171; font-weight:800; font-size:12px; cursor:pointer;" onclick="clearDispBg()">🗑️ លុបរូប</button>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+                    <div>
+                        <label style="font-size:11px; color:#94a3b8; display:block; margin-bottom:4px;">🌑 ភាពងងឹត (<span id="lblDispBgDim">55%</span>)</label>
+                        <input type="range" id="rngDispBgDim" min="15" max="85" value="55" style="width:100%;" oninput="updateDispBgStyle()">
+                    </div>
+                    <div>
+                        <label style="font-size:11px; color:#94a3b8; display:block; margin-bottom:4px;">🌫️ ភាពព្រាល (<span id="lblDispBgBlur">3px</span>)</label>
+                        <input type="range" id="rngDispBgBlur" min="0" max="14" value="3" style="width:100%;" oninput="updateDispBgStyle()">
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 📱 Self-Service VIP Phone Numpad Modal -->
+    <div id="vipNumpadModal" class="modal-bg" onclick="if(event.target===this) closeVipNumpadModal()">
+        <div class="modal-box" style="max-width:360px;">
+            <div class="modal-head">
+                <h2 style="font-size:16.5px; color:#34d399;">📱 បញ្ចូលលេខទូរស័ព្ទសន្សំពិន្ទុ VIP</h2>
+                <button type="button" class="pl-btn" onclick="closeVipNumpadModal()" style="width:32px; height:32px; border-radius:50%;">✕</button>
+            </div>
+            <div class="np-disp" id="vipPhoneDisplay">0__ ___ ___</div>
+            <div class="numpad-grid">
+                <button type="button" class="np-key" onclick="vipNumTap('1')">1</button>
+                <button type="button" class="np-key" onclick="vipNumTap('2')">2</button>
+                <button type="button" class="np-key" onclick="vipNumTap('3')">3</button>
+                <button type="button" class="np-key" onclick="vipNumTap('4')">4</button>
+                <button type="button" class="np-key" onclick="vipNumTap('5')">5</button>
+                <button type="button" class="np-key" onclick="vipNumTap('6')">6</button>
+                <button type="button" class="np-key" onclick="vipNumTap('7')">7</button>
+                <button type="button" class="np-key" onclick="vipNumTap('8')">8</button>
+                <button type="button" class="np-key" onclick="vipNumTap('9')">9</button>
+                <button type="button" class="np-key" style="font-size:16px; color:#f87171;" onclick="vipNumClear()">C</button>
+                <button type="button" class="np-key" onclick="vipNumTap('0')">0</button>
+                <button type="button" class="np-key" style="font-size:18px;" onclick="vipNumBack()">⌫</button>
+            </div>
+            <button type="button" style="width:100%; margin-top:14px; padding:13px; border-radius:14px; border:none; background:linear-gradient(135deg,#10b981,#059669); color:#fff; font-size:16px; font-weight:900; cursor:pointer;" onclick="submitVipPhone()">✅ យល់ព្រម &amp; សន្សំពិន្ទុ</button>
+        </div>
+    </div>
+
+    <!-- 🎡 Counter Lucky Spin Wheel Modal -->
+    <div id="luckySpinModal" class="modal-bg">
+        <div class="modal-box" style="max-width:440px; text-align:center;">
+            <div class="modal-head">
+                <h2 style="font-size:17px; color:#fde047;">🎡 កង់សំណាងអតិថិជន (Lucky Spin)</h2>
+                <button type="button" class="pl-btn" onclick="closeLuckySpinModal()" style="width:32px; height:32px; border-radius:50%;">✕</button>
+            </div>
+            <div style="position:relative; display:inline-block; margin:6px auto 12px;">
+                <div style="position:absolute; top:-8px; left:50%; transform:translateX(-50%); width:0; height:0; border-left:14px solid transparent; border-right:14px solid transparent; border-top:24px solid #fde047; z-index:5; filter:drop-shadow(0 3px 6px rgba(0,0,0,0.6));"></div>
+                <canvas id="luckyWheelCanvas" width="300" height="300" style="display:block; border-radius:50%; box-shadow:0 12px 32px rgba(0,0,0,0.5);"></canvas>
+            </div>
+            <div id="luckySpinResult" style="min-height:30px; font-size:18px; font-weight:900; color:#34d399; margin-bottom:10px;"></div>
+            <button type="button" id="btnDoLuckySpin" style="width:100%; padding:13px; border-radius:14px; border:none; background:linear-gradient(135deg,#ec4899,#f59e0b); color:#fff; font-size:17px; font-weight:900; cursor:pointer;" onclick="spinLuckyWheelNow()">🎯 ចុចបង្វិលឥឡូវនេះ!</button>
+        </div>
+    </div>
 
     <!-- 🎬 Local Video Ads Manager Modal (100% Local IndexedDB — 0 Cloud Sync) -->
     <div id="adsManagerModal" class="modal-bg" onclick="if(event.target===this) closeAdsManagerModal()">
@@ -471,12 +1009,12 @@
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-                <button type="button" class="top-btn ads-btn" style="flex:1; justify-content:center; padding:9px 14px; font-size:13px;" onclick="window.open('skm_video_ad_studio.html?branch=' + encodeURIComponent(BRANCH), '_blank')"><i class="fa-solid fa-wand-magic-sparkles"></i> ✨ បើកផ្ទាំងបង្កើត &amp; កែអក្សរវីដេអូ Ads ថ្មី (Local Only)</button>
+                <button type="button" style="flex:1; padding:10px 14px; border-radius:12px; border:1px solid rgba(168,85,247,0.5); background:rgba(168,85,247,0.16); color:#e9d5ff; font-weight:800; font-size:13px; cursor:pointer;" onclick="window.open('skm_video_ad_studio.html?branch=' + encodeURIComponent(BRANCH), '_blank')"><i class="fa-solid fa-wand-magic-sparkles"></i> ✨ បើកផ្ទាំងបង្កើត &amp; កែអក្សរវីដេអូ Ads ថ្មី (Local Only)</button>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
                 <span style="font-size:13px; font-weight:800; color:#cbd5e1;">បញ្ជីវីដេអូក្នុងម៉ាស៊ីន៖ <span id="plTotalSize" style="color:#38bdf8;">0 MB</span></span>
-                <button type="button" class="top-btn" style="padding:5px 10px; font-size:11.5px; background:rgba(239,68,68,0.16); border-color:rgba(239,68,68,0.45); color:#f87171;" onclick="clearAllAdVideos()"><i class="fa-solid fa-trash"></i> លុបទាំងអស់</button>
+                <button type="button" style="padding:5px 10px; border-radius:8px; font-size:11.5px; font-weight:800; background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.45); color:#f87171; cursor:pointer;" onclick="clearAllAdVideos()"><i class="fa-solid fa-trash"></i> លុបទាំងអស់</button>
             </div>
             <div id="adPlaylistContainer" class="playlist-box"></div>
         </div>
@@ -498,7 +1036,31 @@
         let lastInvoiceId = '';
         let lastCustName = '';
 
-        // Web Audio subtle ding for checkout completion on Customer Display
+        // =========================================================
+        // 🎨 SKIN MANAGER (4 Luxury Skins saved locally per device)
+        // =========================================================
+        const VALID_SKINS = new Set(['obsidian', 'anime', 'pearl', 'emerald']);
+        function applyDisplaySkin(skinName, silent = false) {
+            const safe = VALID_SKINS.has(skinName) ? skinName : 'obsidian';
+            document.body.setAttribute('data-skin', safe);
+            try { localStorage.setItem(`skm_disp_skin_${BRANCH}`, safe); } catch (_) {}
+            document.querySelectorAll('[data-pick-skin]').forEach(el => {
+                el.classList.toggle('active', el.getAttribute('data-pick-skin') === safe);
+            });
+            if (!silent) {
+                closeSkinModal();
+                showDispToast('🎨 បានប្តូរស្បែកពណ៌អេក្រង់ភ្ញៀវ!');
+            }
+        }
+        function openSkinModal() {
+            const cur = document.body.getAttribute('data-skin') || 'obsidian';
+            document.querySelectorAll('[data-pick-skin]').forEach(el => {
+                el.classList.toggle('active', el.getAttribute('data-pick-skin') === cur);
+            });
+            document.getElementById('skinPickerModal').style.display = 'flex';
+        }
+        function closeSkinModal() { document.getElementById('skinPickerModal').style.display = 'none'; }
+
         function playChime() {
             try {
                 const AC = window.AudioContext || window.webkitAudioContext;
@@ -516,14 +1078,6 @@
                     osc.stop(ctx.currentTime + i * 0.09 + 0.36);
                 });
             } catch (_) {}
-        }
-
-        function toggleDisplayTheme(forceMode) {
-            const nextLight = forceMode !== undefined ? (forceMode === 'light') : !document.body.classList.contains('light-display');
-            document.body.classList.toggle('light-display', nextLight);
-            localStorage.setItem(`skm_disp_theme_${BRANCH}`, nextLight ? 'light' : 'dark');
-            const btn = document.getElementById('btnDispTheme');
-            if (btn) btn.innerHTML = nextLight ? '🌙 ងងឹត' : '☀️ ភ្លឺ';
         }
 
         // =========================================================
@@ -702,7 +1256,7 @@
             const miniBtn = document.getElementById('miniMuteBtn');
             if (topBtn) {
                 topBtn.classList.toggle('sound-on', !isMuted);
-                topBtn.innerHTML = isMuted ? '<i class="fa-solid fa-volume-xmark"></i> បិទសំឡេង' : '<i class="fa-solid fa-volume-high"></i> បើកសំឡេង';
+                topBtn.innerHTML = isMuted ? '<i class="fa-solid fa-volume-xmark"></i>' : '<i class="fa-solid fa-volume-high"></i>';
             }
             if (miniBtn) miniBtn.innerHTML = isMuted ? '<i class="fa-solid fa-volume-xmark"></i>' : '<i class="fa-solid fa-volume-high"></i>';
         }
@@ -756,7 +1310,7 @@
         document.getElementById('adVideoPlayer').addEventListener('ended', () => { if (adVideos.length > 1) playNextAdVideo(); });
 
         // =========================================================
-        // 💳 BAKONG KHQR + LIVE POS CART DISPLAY PRO v2
+        // 💳 BAKONG KHQR + LIVE POS CART DISPLAY PRO v3
         // =========================================================
         function generateBakongKHQR(bakongId, merchantName, amount) {
             const cleanId = String(bakongId || '').trim();
@@ -795,12 +1349,12 @@
                 }
             } catch (_) {}
             const wrap = document.getElementById('tyRatingWrap');
-            if (wrap) wrap.innerHTML = `<div style="font-size:22px; color:#fde047; font-weight:900;">🙏 អរគុណសម្រាប់ការវាយតម្លៃ ${'★'.repeat(stars)}!</div>`;
+            if (wrap) wrap.innerHTML = `<div style="font-size:21px; color:#fde047; font-weight:900;">🙏 អរគុណសម្រាប់ការវាយតម្លៃ ${'★'.repeat(stars)}!</div>`;
             setTimeout(() => { document.getElementById('thankYouOverlay').style.display = 'none'; }, 1800);
         }
 
         setInterval(() => {
-            document.getElementById('liveClock').innerText = new Date().toLocaleTimeString('km-KH');
+            document.getElementById('liveClock').innerText = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
         }, 1000);
 
         async function loadConfig() {
@@ -836,20 +1390,25 @@
             }
             document.getElementById('lockedScreen').style.display = 'none';
 
-            const savedDispTheme = localStorage.getItem(`skm_disp_theme_${BRANCH}`) || localStorage.getItem(`ks2_${BRANCH}_theme`) || 'dark';
-            toggleDisplayTheme(savedDispTheme);
+            // Apply saved luxury skin (or auto-map legacy light theme to Pearl Clean)
+            const savedSkin = localStorage.getItem(`skm_disp_skin_${BRANCH}`);
+            if (savedSkin && VALID_SKINS.has(savedSkin)) {
+                applyDisplaySkin(savedSkin, true);
+            } else {
+                const legacyTheme = localStorage.getItem(`skm_disp_theme_${BRANCH}`) || localStorage.getItem(`ks2_${BRANCH}_theme`) || 'dark';
+                applyDisplaySkin(legacyTheme === 'light' ? 'pearl' : 'obsidian', true);
+            }
 
             document.getElementById('dispShopName').innerText = shopName;
             document.getElementById('idleShopName').innerText = shopName;
             document.getElementById('fallbackShopTitle').innerText = shopName;
-            document.getElementById('dispBranchLbl').innerText = `សាខា៖ ${BRANCH} • អេក្រង់បង្ហាញជូនអតិថិជន Pro`;
+            document.getElementById('dispBranchLbl').innerText = `សាខា៖ ${BRANCH} • Customer Display`;
             if (shopLogo) {
-                const lg = document.getElementById('dispShopLogo');
-                lg.src = shopLogo; lg.style.display = 'block';
-                const fLg = document.getElementById('fallbackBigLogo');
-                if (fLg) { fLg.src = shopLogo; fLg.style.display = 'block'; }
-                const fEm = document.getElementById('fallbackEmoji');
-                if (fEm) fEm.style.display = 'none';
+                document.getElementById('dispShopLogo').src = shopLogo;
+                document.getElementById('dispLogoRing').style.display = 'flex';
+                document.getElementById('fallbackBigLogo').src = shopLogo;
+                document.getElementById('fallbackLogoWrap').style.display = 'block';
+                document.getElementById('fallbackEmoji').style.display = 'none';
             }
             if (sysSettings.tickerText || sysSettings.tickerNews) {
                 document.getElementById('dispTicker').innerText = '📢 ' + (sysSettings.tickerText || sysSettings.tickerNews);
@@ -876,11 +1435,11 @@
             const sig = `${state.type || ''}|${state.ts || ''}`;
             if (state.ts && sig === lastRenderedSig) return;
             if (state.ts) lastRenderedSig = sig;
+
             const rate = Number(state.rate || 4000);
             const rateEl = document.getElementById('dispRateBadge');
             if (rateEl) rateEl.innerText = `អត្រាប្តូរប្រាក់៖ 1$ = ${rate.toLocaleString()} ៛`;
 
-            // Stage 4: Thank You + Big Change + 1-5 Star Rating
             if (state.type === 'checkout_done') {
                 lastInvoiceId = state.invoiceId || '';
                 lastCustName = state.customerName || '';
@@ -891,9 +1450,9 @@
                 const ptsBox = document.getElementById('tyPointsBox');
                 const rateWrap = document.getElementById('tyRatingWrap');
 
-                det.innerHTML = `សរុបទឹកប្រាក់៖ $${Number(state.totalUsd || 0).toFixed(2)} (${Math.round(state.totalRiel || 0).toLocaleString()} ៛)`;
+                det.innerHTML = `សរុប៖ $${Number(state.totalUsd || 0).toFixed(2)} (${Math.round(state.totalRiel || 0).toLocaleString()} ៛)`;
                 if (Number(state.changeUsd || 0) > 0.004 || Number(state.changeRiel || 0) >= 50) {
-                    chgBox.innerHTML = `💵 លុយអាប់៖ $${Number(state.changeUsd || 0).toFixed(2)} | ${Math.round(state.changeRiel || 0).toLocaleString()} ៛`;
+                    chgBox.innerHTML = `🪙 លុយអាប់៖ $${Number(state.changeUsd || 0).toFixed(2)} | ${Math.round(state.changeRiel || 0).toLocaleString()} ៛`;
                     chgBox.style.display = 'inline-block';
                 } else {
                     chgBox.style.display = 'none';
@@ -905,7 +1464,7 @@
                     ptsBox.style.display = 'none';
                 }
                 if (rateWrap) {
-                    rateWrap.innerHTML = `<div style="font-size:15px; color:#d1fae5; font-weight:700;">⭐ តើសេវាកម្មថ្ងៃនេះយ៉ាងម៉េចដែរ? (ចុចវាយតម្លៃ)</div>
+                    rateWrap.innerHTML = `<div style="font-size:14.5px; color:#d1fae5; font-weight:700;">⭐ តើសេវាកម្មថ្ងៃនេះយ៉ាងម៉េចដែរ? (ចុចវាយតម្លៃ)</div>
                         <div class="rating-stars">${[1,2,3,4,5].map(n => `<button type="button" class="rate-star-btn" onclick="submitCustomerRating(${n})">★</button>`).join('')}</div>`;
                 }
                 ov.style.display = 'flex';
@@ -913,7 +1472,6 @@
                 tyTimer = setTimeout(() => { ov.style.display = 'none'; }, 5500);
             }
 
-            // Customer Identity, Points & VIP
             const cName = (state.customerName || '').trim() || 'អតិថិជនទូទៅ';
             const cPts = Math.round(Number(state.customerPoints || 0));
             const cVip = Boolean(state.customerVip);
@@ -921,7 +1479,6 @@
             document.getElementById('dispCustomerPoints').innerText = cPts.toLocaleString();
             document.getElementById('dispCustomerVip').style.display = cVip ? 'inline-flex' : 'none';
 
-            // Smart Upsell Motivation Bar
             const upsellBar = document.getElementById('dispUpsellBar');
             if (state.upsell && state.upsell.text) {
                 document.getElementById('dispUpsellText').innerText = state.upsell.text;
@@ -954,6 +1511,9 @@
             document.getElementById('dispChgUsd').innerText = `$${chgUsd.toFixed(2)}`;
             document.getElementById('dispChgKhr').innerText = `${Math.round(chgRiel).toLocaleString()} ៛`;
 
+            document.getElementById('tileDiscount').classList.toggle('has-disc', discUsd > 0.004);
+            document.getElementById('tileChange').classList.toggle('has-change', chgUsd > 0.004 || chgRiel >= 50);
+
             const listEl = document.getElementById('activeCartList');
             const idleNote = document.getElementById('leftIdleNote');
             const qrOverlay = document.getElementById('rightQrOverlay');
@@ -983,7 +1543,7 @@
                 if (it.packageRemainText) subBits.push(`🎟️ ${it.packageRemainText}`);
                 if (it.kitchenNote) subBits.push(`📝 ${it.kitchenNote}`);
                 if (it.isTakeaway) subBits.push('🛍️ ខ្ចប់');
-                const imgSrc = it.image || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Crect fill='%231e293b' width='60' height='60' rx='8'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%2394a3b8' font-size='22'%3E📦%3C/text%3E%3C/svg%3E";
+                const imgSrc = it.image || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Crect fill='%231e293b' width='60' height='60' rx='10'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%2394a3b8' font-size='22'%3E%F0%9F%93%A6%3C/text%3E%3C/svg%3E";
                 return `<div class="cart-row ${isLast ? 'last-added' : ''}">
                     <div class="cart-item-cell">
                         <img src="${imgSrc}" onerror="this.style.display='none'">
@@ -992,15 +1552,13 @@
                             ${subBits.length ? `<div class="cart-row-sub">${esc(subBits.join(' • '))}</div>` : ''}
                         </div>
                     </div>
-                    <div class="cart-qty-cell">${q}</div>
+                    <div class="cart-qty-cell"><span class="qty-pill">×${q}</span></div>
                     <div class="cart-unit-cell">$${p.toFixed(2)}</div>
                     <div class="cart-tot-cell">$${lineTot.toFixed(2)}</div>
                 </div>`;
             }).join('');
-            // Auto-scroll to latest scanned item
             listEl.scrollTop = listEl.scrollHeight;
 
-            // Stage 3: Auto-Morph Right Panel into Large Dynamic Bakong KHQR when Checkout Modal is open or Bank/Split active
             const qrAmountUsd = Number(state.qrAmountUsd !== undefined ? state.qrAmountUsd : totalUsd);
             const showQrNow = Boolean(state.showQr || state.type === 'checkout_live') && qrAmountUsd > 0;
             const bakongId = sysSettings.bakongId ? String(sysSettings.bakongId).trim() : '';
@@ -1010,13 +1568,13 @@
                 if (bakongId && navigator.onLine) {
                     const khqr = generateBakongKHQR(bakongId, bakongName, qrAmountUsd);
                     qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=10&data=${encodeURIComponent(khqr)}`;
-                    qrCap.innerText = `Bakong KHQR • ${bakongName}`;
+                    qrCap.innerText = bakongName;
                 } else {
                     qrImg.src = shopQR;
-                    qrCap.innerText = `ស្កេនទូទាត់ប្រាក់ • ${shopName}`;
+                    qrCap.innerText = shopName;
                 }
-                qrAmtBadge.innerText = `$${qrAmountUsd.toFixed(2)} (${Math.round(qrAmountUsd * rate).toLocaleString()} ៛)`;
-                qrSubInfo.innerText = state.qrHint || (state.paymentMethod === 'split' ? '🔀 ទូទាត់បំបែក — សូមស្កេនចំនួនទឹកប្រាក់នៅសល់' : 'សូមស្កេនតាម ABA / ACLEDA / Bakong App');
+                qrAmtBadge.innerText = `$${qrAmountUsd.toFixed(2)}  •  ${Math.round(qrAmountUsd * rate).toLocaleString()} ៛`;
+                qrSubInfo.innerText = state.qrHint || (state.paymentMethod === 'split' ? '🔀 ទូទាត់បំបែក — សូមស្កេនចំនួនទឹកប្រាក់នៅសល់' : 'សូមស្កេនតាម ABA • ACLEDA • Bakong');
                 qrOverlay.style.display = 'flex';
             } else {
                 qrOverlay.style.display = 'none';
@@ -1055,6 +1613,7 @@
                     try { renderDisplayState(JSON.parse(ev.newValue)); } catch(e) {}
                 }
             });
+
             // Cross-Device Live Sync via Supabase Realtime Broadcast (PC -> iPad / Tablet, 0 DB tables)
             connectRealtimeDisplay();
             window.addEventListener('online', () => connectRealtimeDisplay(true));
@@ -1068,7 +1627,6 @@
                 }
             });
 
-            // Heartbeat ping so POS knows Display is alive
             setInterval(() => {
                 try { localStorage.setItem(`skm_disp_heartbeat_${BRANCH}`, String(Date.now())); } catch (_) {}
             }, 5000);
@@ -1083,13 +1641,13 @@
             if (!b) return;
             b.textContent = label || (isCloudOk ? 'LIVE • CLOUD' : 'LOCAL ONLY');
             if (isCloudOk) {
-                b.style.background = 'rgba(16,185,129,0.18)';
+                b.style.background = 'rgba(16,185,129,0.16)';
                 b.style.color = '#10b981';
-                b.style.borderColor = 'rgba(16,185,129,0.45)';
+                b.style.borderColor = 'rgba(16,185,129,0.42)';
             } else {
-                b.style.background = 'rgba(245,158,11,0.18)';
+                b.style.background = 'rgba(245,158,11,0.16)';
                 b.style.color = '#f59e0b';
-                b.style.borderColor = 'rgba(245,158,11,0.45)';
+                b.style.borderColor = 'rgba(245,158,11,0.42)';
             }
         }
 
@@ -1120,7 +1678,6 @@
                         if (status === 'SUBSCRIBED') {
                             rtConnected = true;
                             setLiveBadgeState(true, 'LIVE • CLOUD');
-                            // Request latest cart from PC immediately in case iPad opened after scanning started
                             try {
                                 rtChannel.send({ type: 'broadcast', event: 'display_hello', payload: { ts: Date.now(), branch: BRANCH } });
                             } catch (_) {}
@@ -1136,6 +1693,322 @@
                 setLiveBadgeState(false, 'LOCAL ONLY');
             }
         }
+
+        // =========================================================
+        // ✨ 7 ADMIN-GATED ENGAGEMENT MODULES (0 Clutter when OFF)
+        // =========================================================
+        const pfOn = (key) => Boolean(sysSettings && sysSettings.proFeatures && sysSettings.proFeatures[key]);
+        let dispProductsPool = [];
+        let liveShowcaseIdx = 0;
+        let liveShowcaseTimer = null;
+        let lastSpokenQrAmt = '';
+
+        function sendFeedbackToPOS(eventName, payload) {
+            try {
+                if (typeof BroadcastChannel !== 'undefined') {
+                    const ch = new BroadcastChannel(`skm_pos_display_feedback_${BRANCH}`);
+                    ch.postMessage(payload);
+                    ch.close();
+                }
+                if (rtChannel && rtConnected && navigator.onLine) {
+                    rtChannel.send({ type: 'broadcast', event: eventName, payload });
+                }
+            } catch (_) {}
+        }
+
+        // 1. Voice Announce (pf.cdVoiceAnnounce)
+        function speakDisplayMsg(text) {
+            if (!pfOn('cdVoiceAnnounce') || !('speechSynthesis' in window)) return;
+            try {
+                window.speechSynthesis.cancel();
+                const u = new SpeechSynthesisUtterance(text);
+                u.lang = 'en-US';
+                u.rate = 0.98;
+                u.volume = 0.85;
+                window.speechSynthesis.speak(u);
+            } catch (_) {}
+        }
+
+        // 2. Self-Service VIP Numpad (pf.cdVipNumpad)
+        let vipPhoneVal = '';
+        function openVipNumpadModal() {
+            vipPhoneVal = '';
+            document.getElementById('vipPhoneDisplay').textContent = '0__ ___ ___';
+            document.getElementById('vipNumpadModal').style.display = 'flex';
+        }
+        function closeVipNumpadModal() { document.getElementById('vipNumpadModal').style.display = 'none'; }
+        function vipNumTap(d) {
+            if (vipPhoneVal.length >= 12) return;
+            vipPhoneVal += d;
+            document.getElementById('vipPhoneDisplay').textContent = vipPhoneVal;
+        }
+        function vipNumBack() {
+            vipPhoneVal = vipPhoneVal.slice(0, -1);
+            document.getElementById('vipPhoneDisplay').textContent = vipPhoneVal || '0__ ___ ___';
+        }
+        function vipNumClear() {
+            vipPhoneVal = '';
+            document.getElementById('vipPhoneDisplay').textContent = '0__ ___ ___';
+        }
+        function submitVipPhone() {
+            if (vipPhoneVal.length < 7) return showDispToast('⚠️ សូមបញ្ចូលលេខទូរស័ព្ទឱ្យគ្រប់!', true);
+            const payload = { type: 'customer_phone_entry', phone: vipPhoneVal, ts: Date.now() };
+            sendFeedbackToPOS('customer_phone_entry', payload);
+            closeVipNumpadModal();
+            showDispToast(`✅ បានផ្ញើលេខ VIP ${vipPhoneVal} ទៅកាន់អ្នកគិតលុយ!`);
+        }
+
+        // 3. Counter Lucky Spin (pf.cdLuckySpin)
+        let wheelAngle = 0;
+        let wheelSpinning = false;
+        let wheelSpunThisInv = false;
+        function getLuckyPrizes() {
+            const raw = (sysSettings.cdConfig && sysSettings.cdConfig.luckySpinPrizes) || 'បញ្ចុះ 5%, បញ្ចុះ 10%, កាដូពិសេស, ពិន្ទុ +50, ភេសជ្ជៈ ១ កែវ, សាកម្តងទៀត';
+            const arr = raw.split(',').map(s => s.trim()).filter(Boolean);
+            return arr.length >= 2 ? arr : ['បញ្ចុះ 5%', 'កាដូពិសេស', 'ពិន្ទុ +50', 'សាកម្តងទៀត'];
+        }
+        function drawLuckyWheel(angleRad) {
+            const cv = document.getElementById('luckyWheelCanvas');
+            if (!cv) return;
+            const c = cv.getContext('2d');
+            const prizes = getLuckyPrizes();
+            const n = prizes.length, arc = (Math.PI * 2) / n;
+            const cx = cv.width / 2, cy = cv.height / 2, r = cx - 6;
+            const cols = ['#ec4899', '#8b5cf6', '#0ea5e9', '#10b981', '#f59e0b', '#ef4444', '#14b8a6', '#6366f1'];
+            c.clearRect(0, 0, cv.width, cv.height);
+            prizes.forEach((lbl, i) => {
+                const a0 = angleRad + i * arc, a1 = a0 + arc;
+                c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, r, a0, a1); c.closePath();
+                c.fillStyle = cols[i % cols.length]; c.fill();
+                c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 2; c.stroke();
+                c.save(); c.translate(cx, cy); c.rotate(a0 + arc / 2);
+                c.textAlign = 'right'; c.fillStyle = '#fff'; c.font = '800 13px "Kantumruy Pro", sans-serif';
+                c.fillText(lbl.slice(0, 14), r - 14, 5);
+                c.restore();
+            });
+            c.beginPath(); c.arc(cx, cy, 24, 0, Math.PI * 2); c.fillStyle = '#0f172a'; c.fill();
+            c.strokeStyle = '#fde047'; c.lineWidth = 3; c.stroke();
+        }
+        function openLuckySpinModal() {
+            clearTimeout(tyTimer);
+            document.getElementById('luckySpinResult').textContent = '';
+            document.getElementById('btnDoLuckySpin').disabled = wheelSpunThisInv;
+            drawLuckyWheel(wheelAngle);
+            document.getElementById('luckySpinModal').style.display = 'flex';
+        }
+        function closeLuckySpinModal() { document.getElementById('luckySpinModal').style.display = 'none'; }
+        function spinLuckyWheelNow() {
+            if (wheelSpinning || wheelSpunThisInv) return;
+            wheelSpinning = true;
+            wheelSpunThisInv = true;
+            document.getElementById('btnDoLuckySpin').disabled = true;
+            const prizes = getLuckyPrizes();
+            const spinTotal = (Math.PI * 2) * (5 + Math.random() * 3);
+            const startA = wheelAngle;
+            const dur = 3600;
+            const t0 = performance.now();
+            function anim(now) {
+                const p = Math.min(1, (now - t0) / dur);
+                const ease = 1 - Math.pow(1 - p, 3);
+                wheelAngle = startA + spinTotal * ease;
+                drawLuckyWheel(wheelAngle);
+                if (p < 1) requestAnimationFrame(anim);
+                else {
+                    wheelSpinning = false;
+                    const norm = ((Math.PI * 1.5 - wheelAngle) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+                    const winIdx = Math.floor(norm / ((Math.PI * 2) / prizes.length)) % prizes.length;
+                    const prize = prizes[winIdx];
+                    document.getElementById('luckySpinResult').textContent = `🎉 អបអរសាទរ! ឈ្នះ៖ ${prize}`;
+                    playChime();
+                    sendFeedbackToPOS('lucky_spin_win', { type: 'lucky_spin_win', prize, customerName: lastCustName, invoiceId: lastInvoiceId, ts: Date.now() });
+                }
+            }
+            requestAnimationFrame(anim);
+        }
+
+        // 4. Custom Local Background on Display (pf.cdCustomBg)
+        function updateDispBgStyle() {
+            const dim = document.getElementById('rngDispBgDim')?.value || 55;
+            const blur = document.getElementById('rngDispBgBlur')?.value || 3;
+            document.getElementById('lblDispBgDim').textContent = dim + '%';
+            document.getElementById('lblDispBgBlur').textContent = blur + 'px';
+            const layer = document.getElementById('customBgLayer');
+            const scrim = document.getElementById('customBgScrim');
+            if (layer) layer.style.filter = `blur(${blur}px)`;
+            if (scrim) scrim.style.background = `rgba(2, 6, 23, ${(dim / 100).toFixed(2)})`;
+            try { localStorage.setItem(`skm_disp_bg_cfg_${BRANCH}`, JSON.stringify({ dim, blur })); } catch (_) {}
+        }
+        function handleUploadDispBg(e) {
+            const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                const img = new Image();
+                img.onload = () => {
+                    const cv = document.createElement('canvas');
+                    const maxW = 1280;
+                    const sc = Math.min(1, maxW / img.width);
+                    cv.width = Math.round(img.width * sc); cv.height = Math.round(img.height * sc);
+                    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+                    const dataUrl = cv.toDataURL('image/jpeg', 0.78);
+                    try { localStorage.setItem(`skm_disp_bg_img_${BRANCH}`, dataUrl); } catch (_) {}
+                    applySavedDispBg();
+                    showDispToast('✅ បានដាក់រូបផ្ទៃខាងក្រោយហាង!');
+                };
+                img.src = reader.result;
+            };
+            reader.readAsDataURL(f);
+        }
+        function clearDispBg() {
+            try { localStorage.removeItem(`skm_disp_bg_img_${BRANCH}`); } catch (_) {}
+            document.getElementById('customBgLayer').style.display = 'none';
+            document.getElementById('customBgScrim').style.display = 'none';
+            document.getElementById('btnClearDispBg').style.display = 'none';
+            showDispToast('🗑️ បានលុបរូបផ្ទៃខាងក្រោយ!');
+        }
+        function applySavedDispBg() {
+            if (!pfOn('cdCustomBg')) return;
+            const img = localStorage.getItem(`skm_disp_bg_img_${BRANCH}`);
+            const cfg = JSON.parse(localStorage.getItem(`skm_disp_bg_cfg_${BRANCH}`) || '{"dim":55,"blur":3}');
+            if (document.getElementById('rngDispBgDim')) document.getElementById('rngDispBgDim').value = cfg.dim ?? 55;
+            if (document.getElementById('rngDispBgBlur')) document.getElementById('rngDispBgBlur').value = cfg.blur ?? 3;
+            updateDispBgStyle();
+            if (img) {
+                const l = document.getElementById('customBgLayer');
+                l.style.backgroundImage = `url("${img}")`;
+                l.style.display = 'block';
+                document.getElementById('customBgScrim').style.display = 'block';
+                document.getElementById('btnClearDispBg').style.display = 'inline-block';
+            }
+        }
+
+        // 5 & 6. Load POS Products for Live Showcase (pf.cdLiveShowcase) & Impulse Add-Ons (pf.cdImpulseAddons)
+        async function loadDispProductsPool() {
+            if (!pfOn('cdLiveShowcase') && !pfOn('cdImpulseAddons')) return;
+            let list = [];
+            try {
+                const raw = localStorage.getItem(`ks2_${BRANCH}_inv_pro`);
+                if (raw) list = JSON.parse(raw) || [];
+            } catch (_) {}
+            if (!list.length && sb && navigator.onLine) {
+                try {
+                    const { data } = await sb.from('pos_products').select('id,name,category,price,riel,qty,image').eq('branch_id', BRANCH).limit(40);
+                    if (Array.isArray(data) && data.length) list = data;
+                } catch (_) {}
+            }
+            dispProductsPool = list.filter(p => p && (parseFloat(p.price) > 0 || parseFloat(p.riel) > 0));
+            renderImpulseAddons();
+            startLiveShowcaseLoop();
+        }
+
+        function renderImpulseAddons() {
+            const bar = document.getElementById('impulseAddonsBar');
+            const row = document.getElementById('impulseAddonsRow');
+            if (!bar || !row) return;
+            if (!pfOn('cdImpulseAddons') || !dispProductsPool.length) { bar.style.display = 'none'; return; }
+            const picks = dispProductsPool.slice(0, 3);
+            row.innerHTML = picks.map(p => {
+                const pr = Number(p.price || 0);
+                const img = p.image || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Crect fill='%231e293b' width='60' height='60'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%2394a3b8' font-size='22'%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E";
+                const nm = String(p.name || '').replace(/</g, '&lt;');
+                const safeId = String(p.id).replace(/'/g, "\'");
+                const safeNm = String(p.name || '').replace(/'/g, "\'");
+                return `<button type="button" class="imp-card" onclick="requestAddonFromDisplay('${safeId}','${safeNm}',${pr})">
+                    <img src="${img}" onerror="this.style.display='none'">
+                    <div class="imp-name">${nm}</div>
+                    <div class="imp-foot"><span>$${pr.toFixed(2)}</span><span style="color:#fde047;">+ ថែម</span></div>
+                </button>`;
+            }).join('');
+        }
+        function requestAddonFromDisplay(pid, name, price) {
+            sendFeedbackToPOS('addon_request', { type: 'addon_request', productId: pid, productName: name, price, ts: Date.now() });
+            showDispToast(`🛍️ បានស្នើបន្ថែម "${name}" ទៅកាន់អ្នកគិតលុយ!`);
+        }
+
+        function renderLiveShowcaseCard() {
+            const stage = document.getElementById('liveShowcaseStage');
+            if (!stage) return;
+            const qrVisible = document.getElementById('rightQrOverlay')?.style.display === 'flex';
+            if (!pfOn('cdLiveShowcase') || adVideos.length > 0 || qrVisible || !dispProductsPool.length) {
+                stage.style.display = 'none';
+                return;
+            }
+            const p = dispProductsPool[liveShowcaseIdx % dispProductsPool.length];
+            liveShowcaseIdx++;
+            const pr = Number(p.price || 0);
+            const riel = Number(p.riel || Math.round(pr * 4000));
+            const img = p.image || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 120'%3E%3Crect fill='%231e293b' width='120' height='120'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' fill='%2394a3b8' font-size='34'%3E%F0%9F%9B%8D%EF%B8%8F%3C/text%3E%3C/svg%3E";
+            stage.innerHTML = `<div class="ls-card">
+                <img class="ls-img" src="${img}" onerror="this.style.display='none'">
+                ${p.category ? `<div class="ls-cat">${String(p.category).replace(/</g,'&lt;')}</div>` : ''}
+                <div class="ls-name">${String(p.name || '').replace(/</g,'&lt;')}</div>
+                <div class="ls-price">$${pr.toFixed(2)} • ${Math.round(riel).toLocaleString()} ៛</div>
+            </div>`;
+            stage.style.display = 'flex';
+        }
+        function startLiveShowcaseLoop() {
+            clearInterval(liveShowcaseTimer);
+            if (!pfOn('cdLiveShowcase') || !dispProductsPool.length) return;
+            renderLiveShowcaseCard();
+            liveShowcaseTimer = setInterval(renderLiveShowcaseCard, 5000);
+        }
+
+        // Hook engagement visibility into boot & renderDisplayState
+        const _origLoadConfig = loadConfig;
+        loadConfig = async function() {
+            const ok = await _origLoadConfig();
+            if (!ok) return false;
+            if (pfOn('cdVipNumpad')) document.getElementById('btnOpenVipNumpad').style.display = 'inline-flex';
+            if (pfOn('cdCustomBg')) {
+                document.getElementById('skinCustomBgSection').style.display = 'block';
+                applySavedDispBg();
+            }
+            loadDispProductsPool();
+            return true;
+        };
+
+        const _origRenderState = renderDisplayState;
+        renderDisplayState = function(state) {
+            _origRenderState(state);
+            if (!state) return;
+            const qrVisible = document.getElementById('rightQrOverlay')?.style.display === 'flex';
+            // Impulse Add-Ons bar visible during active cart when KHQR isn't covering
+            const impBar = document.getElementById('impulseAddonsBar');
+            if (impBar) impBar.style.display = (pfOn('cdImpulseAddons') && isCartActive && !qrVisible && dispProductsPool.length > 0) ? 'block' : 'none';
+            // Update Live Showcase visibility
+            renderLiveShowcaseCard();
+
+            // Voice Announce on KHQR
+            if (qrVisible && state.totalUsd > 0) {
+                const keyAmt = Number(state.qrAmountUsd ?? state.totalUsd).toFixed(2);
+                if (keyAmt !== lastSpokenQrAmt) {
+                    lastSpokenQrAmt = keyAmt;
+                    speakDisplayMsg(`Total ${keyAmt} dollars. Please scan QR to pay.`);
+                }
+            } else if (!isCartActive) {
+                lastSpokenQrAmt = '';
+            }
+
+            // Thank-You extras: Lucky Spin + Social QR + Voice
+            if (state.type === 'checkout_done') {
+                wheelSpunThisInv = false;
+                const spinBtn = document.getElementById('btnLaunchLuckySpin');
+                const minUsd = Number((sysSettings.cdConfig && sysSettings.cdConfig.luckySpinMinUsd) || 20);
+                if (spinBtn) spinBtn.style.display = (pfOn('cdLuckySpin') && Number(state.totalUsd || 0) >= minUsd) ? 'inline-flex' : 'none';
+
+                const socBox = document.getElementById('tySocialQrBox');
+                const socUrl = (sysSettings.cdConfig && sysSettings.cdConfig.socialQrUrl) || '';
+                const socLbl = (sysSettings.cdConfig && sysSettings.cdConfig.socialQrLabel) || 'ស្កេនតាមដានហាងយើងខ្ញុំ';
+                if (socBox && pfOn('cdSocialQr') && socUrl && navigator.onLine) {
+                    document.getElementById('tySocialQrImg').src = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=6&data=${encodeURIComponent(socUrl)}`;
+                    document.getElementById('tySocialQrLbl').textContent = socLbl;
+                    socBox.style.display = 'flex';
+                } else if (socBox) {
+                    socBox.style.display = 'none';
+                }
+                speakDisplayMsg('Payment received. Thank you!');
+            }
+        };
+
         window.onload = boot;
     </script>
 </body>

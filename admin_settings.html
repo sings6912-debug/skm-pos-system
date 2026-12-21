@@ -1384,10 +1384,6 @@
                         <span>🚢 ដេប៉ូនាំចូល / ផ្ញើលក់</span>
                         <small>Landed Cost, Consignment, ឃ្លាំង</small>
                     </button>
-                    <button type="button" class="t9-preset-btn" style="border-left:4px solid #ec4899;" onclick="applyUnifiedProPreset('salon_spa')">
-                        <span>💇‍♀️ សាឡន &amp; ស្ប៉ា Pro</span>
-                        <small>ជាង &amp; កម្រៃ, កញ្ចប់ដង, រូបមន្ត, កៅអី Timer</small>
-                    </button>
                     <button type="button" class="t9-preset-btn" style="border-left:4px solid #06b6d4;" onclick="applyUnifiedProPreset('gym_spa')">
                         <span>🏋️ Gym / Spa / តារាងកីឡា</span>
                         <small>កាតសមាជិក QR, កក់ម៉ោង, វត្តមាន</small>
@@ -1591,40 +1587,6 @@
                     <div class="t9-sub-box" data-t9-sub-for="pfMultiBranch">
                         <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🏢 បញ្ជីលេខកូដសាខាសម្រាប់ផ្ទាំង Multi-Branch (ខណ្ឌដោយសញ្ញាក្បៀស ","):</label>
                         <input type="text" id="setMasterBranchesList" class="input-st" style="padding:8px 12px; font-size:13px; margin-bottom:0;" placeholder="ឧ. branch_1, branch_2, branch_3" onchange="saveAdminSettings()">
-                    </div>
-
-                    <div class="toggle-row" data-t9-item>
-                        <div>
-                            <div>💳 ផ្ទាំងគិតលុយ Pro (Split Payment, Quick Cash $ &amp; ៛, បង្គត់លុយរៀល, Coupon) <span class="t9-badge-new">v12.60</span></div>
-                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">ទូទាត់បំបែកសាច់ប្រាក់ + ABA/KHQR, ប៊ូតុងលុយរហ័ស, បង្គត់ប្រាក់អាប់រៀល (100៛/500៛) &amp; ការពារវាយលេខច្រឡំ</div>
-                        </div>
-                        <input type="checkbox" id="pfCheckoutStudioPro" style="width:20px; height:20px; accent-color:#10b981; cursor:pointer;" onchange="onTab9ToggleChange(this)">
-                    </div>
-                    <div class="t9-sub-box" data-t9-sub-for="pfCheckoutStudioPro">
-                        <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🇰🇭 របៀបបង្គត់លុយអាប់រៀលខ្មែរ (Smart KHR Rounding):</label>
-                        <select id="setSmartKhrRounding" class="input-st" style="padding:7px 10px; font-size:12.5px; margin-bottom:0; max-width:260px;" onchange="saveAdminSettings()">
-                            <option value="0">មិនបង្គត់ (តាមលេខពិត)</option>
-                            <option value="100">បង្គត់ត្រឹម 100 ៛ (ណែនាំ)</option>
-                            <option value="500">បង្គត់ត្រឹម 500 ៛</option>
-                        </select>
-                    </div>
-
-                    <div class="toggle-row" data-t9-item>
-                        <div>
-                            <div>🎯 របារលើកទឹកចិត្តទិញថែមលើអេក្រង់ភ្ញៀវ (Smart Upsell &amp; Auto Promo Bar) <span class="t9-badge-new">v12.60</span><span class="t9-badge-off">Default OFF</span></div>
-                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">បង្ហាញលើអេក្រង់ភ្ញៀវ <code>display.html</code>៖ «✨ ទិញថែម $X ទៀត ដើម្បីទទួលបានការបញ្ចុះតម្លៃ Y%!»</div>
-                        </div>
-                        <input type="checkbox" id="pfSmartUpsellDisplay" style="width:20px; height:20px; accent-color:#f59e0b; cursor:pointer;" onchange="onTab9ToggleChange(this)">
-                    </div>
-                    <div class="t9-sub-box amber" data-t9-sub-for="pfSmartUpsellDisplay" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-                        <div>
-                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">💵 ទិញគ្រប់ទឹកប្រាក់ ($):</label>
-                            <input type="number" id="setAutoPromoMinSpend" class="input-st" value="20" min="1" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
-                        </div>
-                        <div>
-                            <label style="font-size:12px; font-weight:800; display:block; margin-bottom:4px;">🏷️ បញ្ចុះតម្លៃ (%):</label>
-                            <input type="number" id="setAutoPromoDiscountPct" class="input-st" value="10" min="1" max="90" style="padding:7px 10px; font-size:12.5px; margin-bottom:0;" onchange="saveAdminSettings()">
-                        </div>
                     </div>
 
                     <div class="toggle-row" data-t9-item>
@@ -2050,14 +2012,6 @@
                     </div>
                 </div>
                 <div class="t9-group-body">
-                    <div class="toggle-row" data-t9-item style="background:rgba(236,72,153,0.06); border:1px dashed rgba(236,72,153,0.45); border-radius:10px; padding:10px;">
-                        <div>
-                            <div>💇‍♀️ ម៉ូឌុល សាឡន &amp; ស្ប៉ា Pro (Stylist + កម្រៃជើងសា/ធីប, កញ្ចប់ដង, រូបមន្តភ្ញៀវ, កៅអី Timer &amp; Backbar) <span class="t9-badge-new">v12.60</span><span class="t9-badge-off">Default OFF</span></div>
-                            <div style="font-size:11.5px; color:var(--text-muted); font-weight:600; margin-top:2px;">រើសជាងតាមមុខសេវាកម្មក្នុង ១ វិក្កយបត្រ, បំបែកកម្រៃជើងសា &amp; ធីបអូតូ, កញ្ចប់កាត់តាមដង ($0 តែគិតកម្រៃជាង), រូបមន្តពណ៌សក់/ស្បែក, កក់ម៉ោង &amp; កាត់ស្តុកថ្នាំ Backbar (0 KB លើសាខាមិនប្រើ)</div>
-                        </div>
-                        <input type="checkbox" id="pfSalonPro" style="width:20px; height:20px; accent-color:#ec4899; cursor:pointer;" onchange="onTab9ToggleChange(this)">
-                    </div>
-
                     <div class="toggle-row" data-t9-item>
                         <div>
                             <div>🏋️ កាតសមាជិក & កក់ម៉ោង (Member Pass QR Check-in & Court/Spa Booking)</div>
@@ -3425,12 +3379,6 @@
         setPfChk('pfMobileSpeedSuite', pf.mobileSpeedSuite === true);
         setPfChk('pfWebBtPrinter', pf.webBtPrinter === true);
         setPfChk('pfVariantSets', pf.variantSets === true);
-        setPfChk('pfCheckoutStudioPro', pf.checkoutStudioPro !== false);
-        setPfChk('pfSmartUpsellDisplay', pf.smartUpsellDisplay === true);
-        setPfChk('pfSalonPro', pf.salonPro === true);
-        if (document.getElementById('setSmartKhrRounding')) document.getElementById('setSmartKhrRounding').value = String(sys.smartKhrRounding || '0');
-        if (document.getElementById('setAutoPromoMinSpend')) document.getElementById('setAutoPromoMinSpend').value = sys.autoPromoMinSpend || 20;
-        if (document.getElementById('setAutoPromoDiscountPct')) document.getElementById('setAutoPromoDiscountPct').value = sys.autoPromoDiscountPct || 10;
         if (document.getElementById('setDeleteActionPassword')) document.getElementById('setDeleteActionPassword').value = sys.deleteActionPassword || '';
         if (document.getElementById('toggleStrictDeletePinOnly')) document.getElementById('toggleStrictDeletePinOnly').checked = sys.strictDeletePinOnly === true;
         const p2Cfg = (sys && sys.pos2Enabled && typeof sys.pos2Enabled === 'object') ? sys.pos2Enabled : {};
@@ -3733,14 +3681,8 @@
             pharmacyPriceAudit: (String(BRANCH || '').trim().toUpperCase() === 'SAMPOVPICH') && (document.getElementById('pfPharmacyPriceAudit')?.checked === true),
             mobileSpeedSuite: document.getElementById('pfMobileSpeedSuite')?.checked === true,
             webBtPrinter: document.getElementById('pfWebBtPrinter')?.checked === true,
-            variantSets: document.getElementById('pfVariantSets')?.checked === true,
-            checkoutStudioPro: document.getElementById('pfCheckoutStudioPro')?.checked !== false,
-            smartUpsellDisplay: document.getElementById('pfSmartUpsellDisplay')?.checked === true,
-            salonPro: document.getElementById('pfSalonPro')?.checked === true
+            variantSets: document.getElementById('pfVariantSets')?.checked === true
         };
-        sys.smartKhrRounding = parseInt(document.getElementById('setSmartKhrRounding')?.value || '0', 10) || 0;
-        sys.autoPromoMinSpend = parseFloat(document.getElementById('setAutoPromoMinSpend')?.value || '20') || 20;
-        sys.autoPromoDiscountPct = parseFloat(document.getElementById('setAutoPromoDiscountPct')?.value || '10') || 10;
         if (document.getElementById('setDeleteActionPassword')) {
             sys.deleteActionPassword = (document.getElementById('setDeleteActionPassword').value || '').trim();
         }
@@ -5511,8 +5453,8 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         'pfVariantSets','p2StickerPro','p2PowerShareHub','pfPaymentSlip','pfGpsLocation','pfDigitalReceipt','pfProductTags',
         // 9.6 Phone & Electronics (2)
         'p3SerialWarranty','pfSerialImei',
-        // 9.1 Extra & 9.7 Services & Rental
-        'pfCheckoutStudioPro','pfSmartUpsellDisplay','pfSalonPro','p3MemberPassBooking','p3RentalBilling'
+        // 9.7 Services & Rental (2)
+        'p3MemberPassBooking','p3RentalBilling'
     ];
 
     const UNIFIED_PRO_PRESETS = {
@@ -5555,10 +5497,6 @@ body, #storePage { background-color: ${t.bgMain} !important; ${pat} color: ${t.t
         importer: {
             label: '🚢 ដេប៉ូនាំចូល / ផ្ញើលក់',
             on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','p2AttendancePro','p3PayrollPro','p2AutoLowStockAlert','p2DualReceiptBarcode','pfMultiBranch','pfStrictAdminAuth','pfAntiFraudAudit','pfAntiFraudTelegram','p2MultiUnitWholesale','pfMultiWarehouse','pfSuppliers','pfStockAudit','p2StockHealthAnalytics','p3LandedAvgCost','p3ConsignmentPro','p2StickerPro','p3SerialWarranty']
-        },
-        salon_spa: {
-            label: '💇‍♀️ សាឡន & ស្ប៉ា Pro',
-            on: ['pfInstallAppBtn','p2OfflineSyncQueue','pfCheckoutStudioPro','pfCustomerDisplay','pfShiftManagement','pfItemDiscounts','pfTelegramZReport','pfSalonPro','pfStrictAdminAuth','pfDigitalReceipt']
         },
         gym_spa: {
             label: '🏋️ Gym / Spa / តារាងកីឡា',
