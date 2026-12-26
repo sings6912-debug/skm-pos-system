@@ -3157,8 +3157,8 @@
         box.innerHTML = `
             <div style="text-align: center; margin-bottom: 8px;">
                 <div style="font-weight: 900; font-size: ${cfg.titlePx}px; color: #000;">${shopNm}</div>
-                <div style="font-size: ${Math.max(9, cfg.fontPx - 1)}px; color: #444;">ខ្នាតព្រីន: ${cfg.paperMm}mm (ផ្ទៃអក្សរ ${cfg.bodyMm}mm) | រូប: ${cfg.downloadWidthPx}px (${cfg.downloadScale}x)</div>
-                <div style="border-bottom: 1px dashed #000; margin: 6px 0;"></div>
+                <div style="font-size: ${Math.max(11, cfg.fontPx - 1)}px; color: #000; font-weight: 700;">ខ្នាតព្រីន: ${cfg.paperMm}mm (ផ្ទៃអក្សរ ${cfg.bodyMm}mm) | រូប: ${cfg.downloadWidthPx}px (${cfg.downloadScale}x)</div>
+                <div style="border-bottom: 1.5px dashed #000; margin: 6px 0;"></div>
                 <div style="font-weight: bold;">បង្កាន់ដៃទទួលប្រាក់ / Receipt</div>
                 <div style="text-align: left; font-size: ${Math.max(9, cfg.fontPx - 1)}px;">លេខវិក្កយបត្រ: INV-SAMPLE-001</div>
                 <div style="border-bottom: 1px dashed #000; margin: 6px 0;"></div>
@@ -3179,7 +3179,9 @@
         const cfg = getCurrentReceiptInputsConfig(); const pageSizeCss = cfg.mode === 'A4' ? `@page { size: A4 portrait; margin: 0 !important; }` : `@page { size: ${cfg.paperMm}mm auto; margin: 0 !important; }`;
         const win = window.open('', '', cfg.paperMm >= 150 ? 'width=850,height=900' : 'width=380,height=650');
         if (!win) return showToast('សូមអនុញ្ញាតផ្ទាំង Popup ដើម្បីសាកល្បងព្រីន!', true);
-        win.document.write(`<html><head><title></title><link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&display=swap" rel="stylesheet"><style>${pageSizeCss} * { box-sizing: border-box; font-family: 'Battambang', sans-serif; color: #000 !important; } body { width: ${cfg.bodyMm}mm; max-width: 100%; margin: 0 auto; padding: ${cfg.padMm}mm; font-size: ${cfg.fontPx}px; line-height: 1.45; } thead { display: table-header-group; } tr { break-inside: avoid; page-break-inside: avoid; } </style></head><body>${previewEl.innerHTML}</body></html>`);
+        const isThermalTest = (parseFloat(cfg.paperMm) || 80) < 150;
+        const padCss = isThermalTest ? (cfg.paperMm <= 62 ? '2mm 2.5mm 4mm 3mm' : '2mm 2.5mm 4mm 8.5mm') : `${cfg.padMm}mm`;
+        win.document.write(`<html><head><title></title><link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@700;800&family=Battambang:wght@700&display=swap" rel="stylesheet"><style>${pageSizeCss} * { box-sizing: border-box; font-family: 'Kantumruy Pro', 'Battambang', sans-serif; color: #000000 !important; ${isThermalTest ? 'font-weight: 700;' : ''} } body { width: ${isThermalTest ? Math.min(72, cfg.bodyMm || 72) : cfg.bodyMm}mm; max-width: 100%; margin: 0 auto; padding: ${padCss}; font-size: ${isThermalTest ? Math.max(12.5, cfg.fontPx || 13) : cfg.fontPx}px; line-height: 1.45; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; } thead { display: table-header-group; } tr { break-inside: avoid; page-break-inside: avoid; } </style></head><body>${previewEl.innerHTML}</body></html>`);
         win.document.close(); setTimeout(() => { win.print(); win.close(); }, 500);
     }
 

@@ -869,7 +869,7 @@
                         ${l.note ? `<div class="nt">${escHtml(l.note)}</div>` : ''}
                         <div class="ft"><span>${escHtml(meta.table || nowStr)}</span><span>${cfg.showPrice ? '$' + l.price.toFixed(2) : nowStr}</span></div>
                     </div>`).join('');
-                return `<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><link href="https://fonts.googleapis.com/css2?family=Battambang:wght@700&display=swap" rel="stylesheet"><style>@page{size:${w}mm ${h}mm;margin:0;}*{box-sizing:border-box;margin:0;padding:0;}body{width:${w}mm;font-family:'Battambang',sans-serif;background:#fff;color:#000;}.lbl{width:${w}mm;height:${h}mm;padding:1.5mm 2mm;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;}.top{display:flex;justify-content:space-between;font-size:${(fBase*0.82).toFixed(1)}px;font-weight:700;border-bottom:1px dashed #000;padding-bottom:.5mm;}.sh{max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.nm{font-size:${fTitle}px;font-weight:700;line-height:1.18;margin-top:.7mm;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}.nt{font-size:${(fBase*0.9).toFixed(1)}px;background:#000;color:#fff;padding:.4mm 1.2mm;border-radius:1mm;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:.5mm;}.ft{display:flex;justify-content:space-between;font-size:${(fBase*0.8).toFixed(1)}px;font-weight:700;border-top:1px dotted #000;padding-top:.4mm;margin-top:auto;}</style></head><body>${body}</body></html>`;
+                return `<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><link href="https://fonts.googleapis.com/css2?family=Battambang:wght@700&display=swap" rel="stylesheet"><style>@page{size:${w}mm ${h}mm;margin:0;}*{box-sizing:border-box;margin:0;padding:0;}body{width:${w}mm;font-family:'Battambang',sans-serif;background:#fff;color:#000;}.lbl{width:${w}mm;height:${h}mm;padding:1.5mm 2mm;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;}.top{display:flex;justify-content:space-between;font-size:${(fBase*0.82).toFixed(1)}px;font-weight:700;border-bottom:1.5px dashed #000;padding-bottom:.5mm;}.sh{max-width:56%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}.nm{font-size:${fTitle}px;font-weight:800;line-height:1.18;margin-top:.7mm;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;}.nt{font-size:${(fBase*0.9).toFixed(1)}px;font-weight:700;background:#000;color:#fff;padding:.4mm 1.2mm;border-radius:1mm;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;margin-top:.5mm;}.ft{display:flex;justify-content:space-between;font-size:${(fBase*0.85).toFixed(1)}px;font-weight:700;border-top:1.5px dashed #000;padding-top:.4mm;margin-top:auto;}</style></head><body>${body}</body></html>`;
             }
 
             async function sendHtmlToStickerPrinter(html, cfg, toastText) {
@@ -2166,26 +2166,28 @@
                 let allCopies = makeSingleCopy(1);
                 if (copiesCount === 2) allCopies += makeSingleCopy(2);
 
+                const dualPad = Number(cfg.paperMm) <= 62 ? '2mm 2.5mm 5mm 3mm' : '2mm 2.5mm 5mm 8.5mm';
                 return `<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title>Receipt ${escHtml(inv.id || '')}</title>
-                <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@400;700&display=swap" rel="stylesheet">
+                <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@700&family=Kantumruy+Pro:wght@700;800&display=swap" rel="stylesheet">
                 <style>
-                    @page { size: ${paperW} auto; margin: 0; }
-                    * { box-sizing: border-box; }
-                    body { margin: 0; padding: 0; width: ${paperW}; font-family: 'Battambang', sans-serif; color: #000; background: #fff; font-size: ${cfg.paperMm === 58 ? '10.5px' : '12px'}; }
-                    .rcpt-page { padding: 3mm 3.5mm 6mm; width: 100%; }
-                    .copy-banner { text-align: center; font-weight: 700; font-size: 10.5px; border: 1.5px solid #000; padding: 2px 4px; margin-bottom: 5px; }
-                    .shop-h { text-align: center; font-size: 15px; font-weight: 700; }
-                    .sub-h { text-align: center; font-size: 10.5px; }
-                    .dash { border-top: 1px dashed #000; margin: 5px 0; }
-                    .meta { font-size: 11px; line-height: 1.45; }
-                    .tbl { width: 100%; border-collapse: collapse; font-size: 11px; }
-                    .tbl th { border-bottom: 1px solid #000; padding-bottom: 3px; }
-                    .tot-row { display: flex; justify-content: space-between; font-weight: 700; font-size: 13.5px; margin-top: 2px; }
-                    .tot-row.khr { font-size: 12px; }
-                    .sig-grid { display: flex; justify-content: space-between; text-align: center; font-size: 10.5px; margin-top: 12px; padding: 0 6px; }
-                    .bc-wrap { text-align: center; margin-top: 8px; padding-top: 4px; border-top: 1px dotted #000; }
-                    .bc-txt { font-family: monospace; font-size: 10.5px; font-weight: 700; letter-spacing: 1px; }
-                    .foot { text-align: center; font-size: 10px; margin-top: 6px; }
+                    @page { size: ${paperW} auto; margin: 0 !important; }
+                    * { box-sizing: border-box; color: #000000 !important; -webkit-text-fill-color: #000000 !important; }
+                    body { margin: 0; padding: 0; width: ${paperW}; font-family: 'Kantumruy Pro', 'Battambang', sans-serif; color: #000000; background: #ffffff; font-size: ${cfg.paperMm === 58 ? '11.5px' : '13px'}; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                    .rcpt-page { padding: ${dualPad}; width: 100%; max-width: ${cfg.paperMm === 58 ? '54mm' : '72mm'}; margin: 0 auto; }
+                    .copy-banner { text-align: center; font-weight: 800; font-size: 12px; border: 1.5px solid #000; padding: 3px 4px; margin-bottom: 6px; }
+                    .shop-h { text-align: center; font-size: 16.5px; font-weight: 900; }
+                    .sub-h { text-align: center; font-size: 12px; font-weight: 700; }
+                    .dash { border-top: 1.5px dashed #000; margin: 6px 0; }
+                    .meta { font-size: 12px; font-weight: 700; line-height: 1.45; }
+                    .tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 12.5px; font-weight: 700; }
+                    .tbl th { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 4px 2px; font-weight: 800; vertical-align: middle; }
+                    .tbl td { padding: 4px 2px; vertical-align: top; word-break: break-word; font-weight: 700; }
+                    .tot-row { display: flex; justify-content: space-between; font-weight: 900; font-size: 14.5px; margin-top: 3px; }
+                    .tot-row.khr { font-size: 13px; font-weight: 800; }
+                    .sig-grid { display: flex; justify-content: space-between; text-align: center; font-size: 12px; font-weight: 700; margin-top: 12px; padding: 0 4px; }
+                    .bc-wrap { text-align: center; margin-top: 8px; padding-top: 5px; border-top: 1.5px dashed #000; }
+                    .bc-txt { font-family: monospace; font-size: 12px; font-weight: 800; letter-spacing: 1px; }
+                    .foot { text-align: center; font-size: 12px; font-weight: 800; margin-top: 6px; }
                 </style></head><body>${allCopies}</body></html>`;
             }
 
@@ -2194,6 +2196,12 @@
                 const cfg = Object.assign({}, loadDrCfg(), cfgOverride || {});
                 const html = buildDualReceiptHtml(inv, cfg);
 
+                if (window.SKM_DESKTOP && window.SKM_DESKTOP.isDesktop && typeof window.SKM_DESKTOP.printStation === 'function') {
+                    try {
+                        const r = await window.SKM_DESKTOP.printStation('CASHIER', html, { printerName: cfg.printerName || '', copies: 1 });
+                        if (r && r.ok !== false) return showPack2Toast(`🖨️ ព្រីនវិក្កយបត្រ ${inv.id} (${cfg.copies} សន្លឹក + បាកូដ) ជោគជ័យ!`);
+                    } catch (e) {}
+                }
                 if (window.SKMDesktopBridge && typeof window.SKMDesktopBridge.printSilentHtml === 'function') {
                     try {
                         const r = await window.SKMDesktopBridge.printSilentHtml({

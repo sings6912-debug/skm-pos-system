@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.59';
+window.SKM.version = '12.64';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -4956,6 +4956,10 @@ window._skmPrintReportType = function(reportType) {
     const fmtD = (d) => (typeof window.formatDateDMY === 'function' ? window.formatDateDMY(d) : d.toLocaleDateString('km-KH'));
     const reportDateStr = (reportType === 'X' || !(dateFrom && dateFrom.value)) ? fmtD(new Date()) : `${fmtD(new Date(fromTime))} - ${fmtD(new Date(toTime))}`;
 
+    const esc = (typeof window.escapeHTML === 'function')
+        ? window.escapeHTML
+        : (s) => String(s == null ? '' : s).replace(/[&<>'"]/g, t => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[t]));
+
     const d = window._skmBuildXYZReportData(fromTime, toTime);
     const titles = {
         X: 'របាយការណ៍ឆែកកណ្តាលវេន (X-Report)',
@@ -4965,44 +4969,56 @@ window._skmPrintReportType = function(reportType) {
     const titleKm = titles[reportType] || titles.Z;
     const staffRows = Object.keys(d.bySeller).map(nm => {
         const s = d.bySeller[nm];
-        return `<tr><td style="padding:3px 0;">👤 ${nm} (${s.count} បុង)</td><td style="text-align:right; font-weight:bold;">${window.fMoney(s.rev)}</td></tr>`;
+        return `<tr><td style="padding:4px 0; font-weight:700; color:#000;">• ${esc(nm)} (${s.count} បុង)</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:800; color:#000;">${window.fMoney(s.rev)}</td></tr>`;
     }).join('');
 
-    let html = `<div style="text-align:center; margin-bottom:8px;">`;
-    if (window.shopLogo) html += `<img src="${window.shopLogo}" style="width:54px; height:54px; object-fit:cover; border-radius:50%; margin-bottom:4px; filter:grayscale(100%);">`;
-    html += `<h2 style="margin:0; font-size:16px;">${window.shopName || 'SKM INTEGRATE'}</h2>
-        <p style="margin:2px 0; font-size:12.5px; font-weight:bold;">${titleKm}</p>
-        <p style="margin:2px 0; font-size:11px;">កាលបរិច្ឆេទ: ${reportDateStr}</p>
-        <p style="margin:2px 0; font-size:11px;">អ្នកព្រីន: ${window.activeUser ? (window.activeUser.fullName || window.activeUser.username) : 'Admin'} • ${new Date().toLocaleTimeString('km-KH')}</p>
-        <div style="border-bottom:1px dashed #000; margin:7px 0;"></div></div>
-        <table style="width:100%; font-size:12.5px;">
-            <tr><td style="padding:3px 0;">ចំនួនវិក្កយបត្រលក់:</td><td style="text-align:right; font-weight:bold;">${d.invoiceCount}</td></tr>
-            <tr><td style="padding:3px 0;">💵 សាច់ប្រាក់ដុល្លារ ($):</td><td style="text-align:right; font-weight:bold;">${window.fMoney(d.cashUsdTotal)}</td></tr>
-            ${d.cashRielTotal > 0 ? `<tr><td style="padding:3px 0;">💵 សាច់ប្រាក់រៀល (៛):</td><td style="text-align:right; font-weight:bold;">${d.cashRielTotal.toLocaleString()} ៛</td></tr>` : ''}
-            <tr><td style="padding:3px 0;">📱 ធនាគារ / ABA-KHQR:</td><td style="text-align:right; font-weight:bold;">${window.fMoney(d.bankTotalUsd)}</td></tr>
-            ${d.splitCount > 0 ? `<tr><td style="padding:3px 0;">🔀 វិក្កយបត្របំបែក (Split):</td><td style="text-align:right;">${d.splitCount} បុង</td></tr>` : ''}
-            <tr><td style="padding:3px 0;">🏷️ បញ្ចុះតម្លៃសរុប:</td><td style="text-align:right;">${window.fMoney(d.totalDiscount)}</td></tr>
-            <tr><td style="padding:3px 0;">⏳ ប្រាក់ជំពាក់ (Unpaid):</td><td style="text-align:right;">${window.fMoney(d.totalUnpaid)}</td></tr>
-            <tr><td style="padding:3px 0;">📉 ចំណាយសរុប (Expense):</td><td style="text-align:right;">-${window.fMoney(d.totalExpenses)}</td></tr>
-            <tr><td colspan="2"><div style="border-bottom:1px dashed #000; margin:5px 0;"></div></td></tr>
-            <tr><td style="padding:4px 0; font-weight:bold; font-size:14px;">ចំណូលលក់បានសរុប:</td><td style="text-align:right; font-weight:bold; font-size:14px;">${window.fMoney(d.totalSalesRevenue)}</td></tr>
-            <tr><td style="padding:4px 0; font-weight:900; font-size:15px;">សាច់ប្រាក់សុទ្ធ (Net):</td><td style="text-align:right; font-weight:900; font-size:15px;">${window.fMoney(d.netCash)}</td></tr>
+    const shape = window.sysSettings?.logoShape || 'circle';
+    const radius = shape === 'circle' ? '50%' : '10px';
+    const fit = shape === 'circle' ? 'cover' : 'contain';
+
+    let html = `<div class="skm-thermal-receipt-root" style="background:#ffffff; color:#000000; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:13px; font-weight:700; line-height:1.45; width:100%;">`;
+    html += `<div style="text-align:center; margin-bottom:8px;">`;
+    if (window.shopLogo) {
+        html += `<div style="width:86px; height:86px; margin:0 auto 6px; border-radius:${radius}; overflow:hidden; display:flex; align-items:center; justify-content:center; background:#ffffff;">
+            <img class="receipt-logo" crossorigin="anonymous" src="${window.shopLogo}" style="width:100%; height:100%; object-fit:${fit}; border-radius:${radius}; display:block;">
+        </div>`;
+    }
+    html += `<h2 style="margin:0 0 3px; font-size:17px; font-weight:900; color:#000;">${esc(window.shopName || 'SKM INTEGRATE')}</h2>
+        <p style="margin:2px 0; font-size:13.5px; font-weight:800; color:#000;">${titleKm}</p>
+        <p style="margin:2px 0; font-size:12px; font-weight:700; color:#000;">កាលបរិច្ឆេទ: ${esc(reportDateStr)}</p>
+        <p style="margin:2px 0; font-size:12px; font-weight:700; color:#000;">អ្នកព្រីន: ${esc(window.activeUser ? (window.activeUser.fullName || window.activeUser.username) : 'Admin')} | ${new Date().toLocaleTimeString('km-KH')}</p>
+        <div style="border-bottom:1.5px dashed #000000; margin:8px 0;"></div></div>
+        <table style="width:100%; border-collapse:collapse; table-layout:auto; font-size:13px; font-weight:700; color:#000;">
+            <tr><td style="padding:4px 0; font-weight:700;">• ចំនួនវិក្កយបត្រលក់:</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:800;">${d.invoiceCount}</td></tr>
+            <tr><td style="padding:4px 0; font-weight:700;">• សាច់ប្រាក់ដុល្លារ ($):</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:800;">${window.fMoney(d.cashUsdTotal)}</td></tr>
+            ${d.cashRielTotal > 0 ? `<tr><td style="padding:4px 0; font-weight:700;">• សាច់ប្រាក់រៀល (៛):</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:800;">${d.cashRielTotal.toLocaleString()} ៛</td></tr>` : ''}
+            <tr><td style="padding:4px 0; font-weight:700;">• ធនាគារ / ABA-KHQR:</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:800;">${window.fMoney(d.bankTotalUsd)}</td></tr>
+            ${d.splitCount > 0 ? `<tr><td style="padding:4px 0; font-weight:700;">• វិក្កយបត្របំបែក (Split):</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:800;">${d.splitCount} បុង</td></tr>` : ''}
+            <tr><td style="padding:4px 0; font-weight:700;">• បញ្ចុះតម្លៃសរុប:</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:800;">${window.fMoney(d.totalDiscount)}</td></tr>
+            <tr><td style="padding:4px 0; font-weight:700;">• ប្រាក់ជំពាក់ (Unpaid):</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:800;">${window.fMoney(d.totalUnpaid)}</td></tr>
+            <tr><td style="padding:4px 0; font-weight:700;">• ចំណាយសរុប (Expense):</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:800;">-${window.fMoney(d.totalExpenses)}</td></tr>
+            <tr><td colspan="2"><div style="border-bottom:1.5px dashed #000000; margin:6px 0;"></div></td></tr>
+            <tr><td style="padding:5px 0; font-weight:900; font-size:14.5px;">ចំណូលលក់បានសរុប:</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:900; font-size:14.5px;">${window.fMoney(d.totalSalesRevenue)}</td></tr>
+            <tr><td style="padding:5px 0; font-weight:900; font-size:15.5px;">សាច់ប្រាក់សុទ្ធ (Net):</td><td class="skm-rcpt-nowrap" style="text-align:right; font-weight:900; font-size:15.5px;">${window.fMoney(d.netCash)}</td></tr>
         </table>`;
 
     if ((reportType === 'Y' || reportType === 'Z') && staffRows) {
-        html += `<div style="border-top:1px dashed #000; margin-top:7px; padding-top:6px;">
-            <div style="font-size:12px; font-weight:bold; margin-bottom:4px;">👥 សង្ខេបតាមបុគ្គលិកលក់៖</div>
-            <table style="width:100%; font-size:12px;">${staffRows}</table>
+        html += `<div style="border-top:1.5px dashed #000000; margin-top:8px; padding-top:7px;">
+            <div style="font-size:13px; font-weight:800; margin-bottom:4px; color:#000;">សង្ខេបតាមបុគ្គលិកលក់៖</div>
+            <table style="width:100%; border-collapse:collapse; font-size:12.5px; font-weight:700; color:#000;">${staffRows}</table>
         </div>`;
     }
-    html += `<div style="text-align:center; margin-top:12px; font-size:10.5px; border-top:1px dashed #000; padding-top:6px;">SKM INTEGRATE POS — ${reportType}-Report</div>`;
+    html += `<div style="text-align:center; margin-top:12px; font-size:12px; font-weight:800; color:#000; border-top:1.5px dashed #000000; padding-top:7px;">SKM INTEGRATE POS — ${reportType}-Report</div>`;
+    html += `</div>`;
 
     if (typeof window.executePrint === 'function') {
-        window.executePrint(html, `${reportType}-Report`, { skipPngRaster: false });
+        window.executePrint(html, `${reportType}-Report`);
+    } else if (typeof window._skmPrintThermalVectorHtml === 'function') {
+        window._skmPrintThermalVectorHtml(html, `${reportType}-Report`);
     } else {
         const w = window.open('', '', 'width=340,height=620');
         if (w) {
-            w.document.write(`<html><head><title>${reportType}-Report</title><style>@media print{body{width:80mm;font-family:'Battambang',sans-serif;}}</style></head><body>${html}</body></html>`);
+            w.document.write(`<html><head><title>${reportType}-Report</title><style>@media print{@page{margin:0;} body{width:72mm;padding:2mm 3mm 4mm 8mm;font-family:'Kantumruy Pro','Battambang',sans-serif;font-weight:700;color:#000;}}</style></head><body>${html}</body></html>`);
             w.document.close();
             setTimeout(() => { w.print(); w.close(); }, 400);
         }
@@ -6067,6 +6083,10 @@ window._skmEnsureThermalReceiptResetCss = function() {
             word-break: break-word !important;
             overflow-wrap: anywhere !important;
         }
+        .skm-thermal-receipt-root thead th {
+            vertical-align: middle !important;
+            line-height: 1.4 !important;
+        }
         .skm-thermal-receipt-root .skm-rcpt-nowrap {
             white-space: nowrap !important;
             word-break: normal !important;
@@ -6074,6 +6094,363 @@ window._skmEnsureThermalReceiptResetCss = function() {
         }
     `;
     (document.head || document.documentElement).appendChild(st);
+};
+
+window.__skmThermalLogoCache = window.__skmThermalLogoCache || {};
+
+window._skmPrepareThermalLogoDataUrl = async function(logoSrc, sizePx = 220) {
+    const src = String(logoSrc || '').trim();
+    if (!src) return '';
+    const cacheKey = `${src}|${sizePx}`;
+    if (window.__skmThermalLogoCache[cacheKey]) return window.__skmThermalLogoCache[cacheKey];
+
+    const loadImg = (url) => new Promise((resolve, reject) => {
+        const im = new Image();
+        if (!url.startsWith('data:') && !url.startsWith('blob:')) im.crossOrigin = 'anonymous';
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = url;
+    });
+
+    let imgEl = null;
+    try {
+        if (!src.startsWith('data:') && !src.startsWith('blob:')) {
+            const resp = await Promise.race([
+                fetch(src, { mode: 'cors', credentials: 'omit' }),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 1800))
+            ]);
+            if (resp && resp.ok) {
+                const blob = await resp.blob();
+                const dUrl = await new Promise((res, rej) => {
+                    const fr = new FileReader();
+                    fr.onload = () => res(fr.result);
+                    fr.onerror = rej;
+                    fr.readAsDataURL(blob);
+                });
+                if (dUrl) imgEl = await loadImg(dUrl);
+            }
+        }
+    } catch (_) {}
+
+    if (!imgEl) {
+        try { imgEl = await loadImg(src); } catch (_) { return src; }
+    }
+
+    try {
+        const dim = Math.max(120, Math.min(320, parseInt(sizePx, 10) || 220));
+        const canvas = document.createElement('canvas');
+        canvas.width = dim;
+        canvas.height = dim;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, dim, dim);
+
+        // Preserve aspect ratio centered inside square canvas
+        const iw = imgEl.naturalWidth || imgEl.width || dim;
+        const ih = imgEl.naturalHeight || imgEl.height || dim;
+        const scale = Math.min(dim / iw, dim / ih);
+        const dw = Math.round(iw * scale);
+        const dh = Math.round(ih * scale);
+        const dx = Math.floor((dim - dw) / 2);
+        const dy = Math.floor((dim - dh) / 2);
+        ctx.drawImage(imgEl, dx, dy, dw, dh);
+
+        const imgData = ctx.getImageData(0, 0, dim, dim);
+        const d = imgData.data;
+        const n = dim * dim;
+        const lumArr = new Float32Array(n);
+
+        // 1. Convert to luminance over pure white + find 3rd/97th percentile for auto-levels
+        const hist = new Uint32Array(256);
+        let nonWhiteCount = 0;
+        for (let i = 0; i < n; i++) {
+            const p = i << 2;
+            const a = d[p + 3] / 255;
+            const r = d[p] * a + 255 * (1 - a);
+            const g = d[p + 1] * a + 255 * (1 - a);
+            const b = d[p + 2] * a + 255 * (1 - a);
+            const l = 0.299 * r + 0.587 * g + 0.114 * b;
+            lumArr[i] = l;
+            if (l < 248) {
+                hist[Math.max(0, Math.min(255, Math.round(l)))]++;
+                nonWhiteCount++;
+            }
+        }
+
+        let lowP = 18, highP = 238;
+        if (nonWhiteCount > 40) {
+            let acc = 0;
+            for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= nonWhiteCount * 0.04) { lowP = v; break; } }
+            acc = 0;
+            for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= nonWhiteCount * 0.04) { highP = v; break; } }
+            if (highP - lowP < 40) { lowP = Math.max(0, lowP - 20); highP = Math.min(255, highP + 20); }
+        }
+
+        // 2. Stretch contrast + darken midtones (gamma 1.75) so thermal head burns rich crisp black
+        const span = Math.max(1, highP - lowP);
+        for (let i = 0; i < n; i++) {
+            const l = lumArr[i];
+            if (l >= 246) { lumArr[i] = 255; continue; }
+            let norm = Math.max(0, Math.min(1, (l - lowP) / span));
+            // Darken midtones & gold/light emblems strongly so 203-DPI thermal head burns rich solid black
+            norm = Math.pow(norm, 2.25);
+            let val = norm * 255;
+            // Snap darks & medium-dark strokes straight to pure black (zero hollow/faint outlines)
+            if (val < 118) val = 0;
+            else if (val > 238) val = 255;
+            lumArr[i] = val;
+        }
+
+        // 3. Floyd-Steinberg error-diffusion dithering (crisp high-density logo on 203-DPI thermal)
+        for (let y = 0; y < dim; y++) {
+            const row = y * dim;
+            for (let x = 0; x < dim; x++) {
+                const idx = row + x;
+                const oldVal = lumArr[idx];
+                const newVal = oldVal < 156 ? 0 : 255;
+                const err = (oldVal - newVal) * 0.85;
+                lumArr[idx] = newVal;
+                if (x + 1 < dim) lumArr[idx + 1] += err * (7 / 16);
+                if (y + 1 < dim) {
+                    const nxtRow = idx + dim;
+                    if (x > 0) lumArr[nxtRow - 1] += err * (3 / 16);
+                    lumArr[nxtRow] += err * (5 / 16);
+                    if (x + 1 < dim) lumArr[nxtRow + 1] += err * (1 / 16);
+                }
+            }
+        }
+
+        for (let i = 0; i < n; i++) {
+            const p = i << 2;
+            const v = lumArr[i] < 128 ? 0 : 255;
+            d[p] = d[p + 1] = d[p + 2] = v;
+            d[p + 3] = 255;
+        }
+        ctx.putImageData(imgData, 0, 0);
+        const outUrl = canvas.toDataURL('image/png');
+        window.__skmThermalLogoCache[cacheKey] = outUrl;
+        return outUrl;
+    } catch (e) {
+        console.warn('[SKM Thermal Logo Enhance]', e);
+        return src;
+    }
+};
+
+window._skmEnhanceLogosInThermalHtml = async function(htmlStr) {
+    if (!htmlStr || !String(htmlStr).includes('<img')) return htmlStr;
+    try {
+        const wrap = document.createElement('div');
+        wrap.innerHTML = htmlStr;
+        const imgs = Array.from(wrap.querySelectorAll('img'));
+        if (!imgs.length) return htmlStr;
+        let changed = false;
+        const qrStatic = String(window.shopQR || '').trim();
+        const menuQrStatic = String(window.sysSettings?.menuQR || '').trim();
+
+        for (const im of imgs) {
+            const src = (im.getAttribute('src') || '').trim();
+            if (!src) continue;
+            const isQr = im.classList.contains('receipt-qr')
+                || /qrserver\.com|khqr|qrcode/i.test(src)
+                || (qrStatic && src === qrStatic)
+                || (menuQrStatic && src === menuQrStatic);
+            if (isQr) {
+                im.style.filter = 'contrast(200%)';
+                im.style.imageRendering = 'crisp-edges';
+                changed = true;
+                continue;
+            }
+            // Any non-QR image (shop logo in receipts, X/Y/Z reports, or custom headers) -> dark thermal Floyd-Steinberg!
+            const enhancedUrl = await window._skmPrepareThermalLogoDataUrl(src, 240);
+            if (enhancedUrl) {
+                im.removeAttribute('crossorigin');
+                im.src = enhancedUrl;
+                im.style.filter = 'none';
+                im.style.opacity = '1';
+                im.style.imageRendering = 'auto';
+                changed = true;
+            }
+        }
+        return changed ? wrap.innerHTML : htmlStr;
+    } catch (_) {
+        return htmlStr;
+    }
+};
+
+window._skmBuildThermalVectorPrintDoc = function(pagesHtml, cfg) {
+    const c = cfg || ((typeof window.getActiveReceiptConfig === 'function')
+        ? window.getActiveReceiptConfig()
+        : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, fontPx: 13, titlePx: 18, logoPx: 96, qrPx: 170 });
+    const is58 = (parseFloat(c.paperMm) || 80) <= 62 || c.mode === '58mm';
+    const paperMm = is58 ? 58 : (parseFloat(c.paperMm) || 80);
+    // Safe 8.5mm left padding on 80mm clears physical 9.1-9.8mm dead printhead dots while keeping crisp full-width alignment
+    const containerStyle = is58
+        ? `width: 100%; max-width: 54mm; margin: 0 auto; padding: 1.5mm 2.5mm 3.5mm 3mm;`
+        : `width: 100%; max-width: 72mm; margin: 0 auto; padding: 1.5mm 2.5mm 4mm 8.5mm;`;
+    const minBodyPx = is58 ? 11.5 : 13;
+
+    return `<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title></title>
+    <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@700&family=Kantumruy+Pro:wght@700;800;900&display=swap" rel="stylesheet">
+    <style>
+        @page { size: ${paperMm}mm auto; margin: 0 !important; }
+        *, *::before, *::after { box-sizing: border-box !important; }
+        html, body {
+            width: 100%;
+            margin: 0 !important;
+            padding: 0 !important;
+            background: #ffffff !important;
+            color: #000000 !important;
+            font-family: 'Kantumruy Pro', 'Battambang', 'Khmer OS Battambang', sans-serif !important;
+            font-size: ${minBodyPx}px;
+            font-weight: 700 !important;
+            line-height: 1.44;
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+            -webkit-font-smoothing: none !important;
+        }
+        #receipt-container {
+            ${containerStyle}
+            background: #ffffff !important;
+            color: #000000 !important;
+            font-weight: 700 !important;
+        }
+        #receipt-container, #receipt-container *,
+        .skm-thermal-receipt-root, .skm-thermal-receipt-root * {
+            background-image: none !important;
+            box-shadow: none !important;
+            text-shadow: none !important;
+            color: #000000 !important;
+            -webkit-text-fill-color: #000000 !important;
+            border-color: #000000 !important;
+            opacity: 1 !important;
+        }
+        #receipt-container p, #receipt-container div, #receipt-container span, #receipt-container td, #receipt-container li {
+            font-weight: 700;
+        }
+        #receipt-container h1, #receipt-container h2, #receipt-container h3, #receipt-container th, #receipt-container b, #receipt-container strong {
+            font-weight: 800 !important;
+        }
+        #receipt-container hr, .print-dashed-line {
+            border: none !important;
+            border-top: 1.5px dashed #000000 !important;
+            margin: 6px 0 !important;
+        }
+        table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            table-layout: fixed !important;
+            background: #ffffff !important;
+        }
+        thead, tbody, tr, th, td {
+            background: #ffffff !important;
+            color: #000000 !important;
+        }
+        thead th {
+            vertical-align: middle !important;
+            line-height: 1.4 !important;
+        }
+        tbody td {
+            vertical-align: top !important;
+            white-space: normal !important;
+            word-break: break-word !important;
+            overflow-wrap: anywhere !important;
+        }
+        .skm-rcpt-nowrap {
+            white-space: nowrap !important;
+            word-break: normal !important;
+            overflow-wrap: normal !important;
+        }
+        img.receipt-qr {
+            image-rendering: -webkit-optimize-contrast;
+            image-rendering: crisp-edges;
+        }
+        img.receipt-logo {
+            image-rendering: auto;
+        }
+        .skm-page-break {
+            page-break-after: always !important;
+            break-after: page !important;
+            height: 0 !important;
+            margin: 0 !important;
+            border: none !important;
+        }
+    </style></head><body><div id="receipt-container">${pagesHtml}</div></body></html>`;
+};
+
+window._skmPrintThermalVectorHtml = async function(rawHtml, customTitle = 'Print Receipt') {
+    const cfg = (typeof window.getActiveReceiptConfig === 'function')
+        ? window.getActiveReceiptConfig()
+        : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, fontPx: 13, titlePx: 18, logoPx: 96, qrPx: 170 };
+    const enhancedHtml = await window._skmEnhanceLogosInThermalHtml(rawHtml);
+    const fullDoc = window._skmBuildThermalVectorPrintDoc(enhancedHtml, cfg);
+
+    const sys = window.sysSettings || {};
+    const preferDesktopSilent = (sys.silentPrintMode === 'desktop_silent' || sys.silentPrintMode === 'bridge');
+
+    // Electron Desktop Path A: preload.js (window.SKM_DESKTOP.printStation)
+    if (window.SKM_DESKTOP && window.SKM_DESKTOP.isDesktop && typeof window.SKM_DESKTOP.printStation === 'function' && (preferDesktopSilent || !sys.silentPrintMode || sys.silentPrintMode === 'browser')) {
+        try {
+            const res = await window.SKM_DESKTOP.printStation('CASHIER', fullDoc, {
+                printerName: (sys.cashierWinPrinter || '').trim(),
+                copies: 1
+            });
+            if (res && res.ok !== false) return true;
+        } catch (err) {
+            console.warn('[SKM_DESKTOP vector printStation fallback -> iframe]', err);
+        }
+    }
+
+    // Electron Desktop Path B: window.SKMDesktopBridge.printSilentHtml
+    if (window.SKMDesktopBridge && window.SKMDesktopBridge.isDesktopApp && preferDesktopSilent) {
+        try {
+            const res = await window.SKMDesktopBridge.printSilentHtml({
+                html: fullDoc,
+                deviceName: (sys.cashierWinPrinter || '').trim(),
+                paperMm: cfg.paperMm || 80,
+                title: customTitle
+            });
+            if (!res || res.ok !== false) return true;
+        } catch (err) {
+            console.warn('[SKMDesktopBridge vector printSilentHtml fallback -> iframe]', err);
+        }
+    }
+
+    // Clean Hidden Iframe Vector Print (Native 203-DPI crisp Khmer fonts!)
+    const oldFrame = document.getElementById('skmHiddenPrintFrame');
+    if (oldFrame) oldFrame.remove();
+
+    const iframe = document.createElement('iframe');
+    iframe.id = 'skmHiddenPrintFrame';
+    iframe.style.cssText = 'position:fixed; right:0; bottom:0; width:0; height:0; border:0; visibility:hidden;';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow.document;
+    doc.open();
+    doc.write(fullDoc);
+    doc.close();
+
+    let printed = false;
+    const doPrint = () => {
+        if (printed) return;
+        printed = true;
+        try {
+            iframe.contentWindow.focus();
+            iframe.contentWindow.print();
+        } catch (e) {
+            window.print();
+        }
+    };
+
+    const imgs = Array.from(doc.querySelectorAll('img'));
+    const imgWait = imgs.map(im => new Promise(res => {
+        if (im.complete) return res();
+        im.onload = res;
+        im.onerror = res;
+    }));
+    const fontWait = (doc.fonts && doc.fonts.ready) ? doc.fonts.ready.catch(() => {}) : Promise.resolve();
+    Promise.all([...imgWait, fontWait]).then(() => setTimeout(doPrint, 120));
+    setTimeout(doPrint, 1100);
+    return true;
 };
 
 window._skmSharpenCanvasForThermal = function(canvas, logoBoxes = []) {
@@ -6086,59 +6463,70 @@ window._skmSharpenCanvasForThermal = function(canvas, logoBoxes = []) {
         const imgData = ctx.getImageData(0, 0, w, h);
         const d = imgData.data;
 
-        // 4x4 Bayer matrix for clean monochrome halftone on logo images
-        const bayer4 = [
-            [ 15, 135,  45, 165],
-            [195,  75, 225, 105],
-            [ 60, 180,  30, 150],
-            [240, 120, 210,  90]
-        ];
-
         const boxes = Array.isArray(logoBoxes) ? logoBoxes.filter(b => b && b.w > 0 && b.h > 0) : [];
         const hasLogos = boxes.length > 0;
 
+        // First snap all non-logo pixels (text, borders, QR) cleanly to pure B&W
         for (let y = 0; y < h; y++) {
             const rowOff = y * w;
-            const bRow = bayer4[y & 3];
             for (let x = 0; x < w; x++) {
-                const idx = (rowOff + x) << 2;
-                const a = d[idx + 3];
-                if (a < 30) {
-                    d[idx] = d[idx + 1] = d[idx + 2] = 255;
-                    d[idx + 3] = 255;
-                    continue;
-                }
-                // Composite over pure white background
-                const alpha = a / 255;
-                const r = d[idx] * alpha + 255 * (1 - alpha);
-                const g = d[idx + 1] * alpha + 255 * (1 - alpha);
-                const b = d[idx + 2] * alpha + 255 * (1 - alpha);
-                const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-
                 let inLogo = false;
                 if (hasLogos) {
                     for (let k = 0; k < boxes.length; k++) {
                         const bx = boxes[k];
-                        if (x >= bx.x && x <= bx.x2 && y >= bx.y && y <= bx.y2) {
-                            inLogo = true;
-                            break;
-                        }
+                        if (x >= bx.x && x <= bx.x2 && y >= bx.y && y <= bx.y2) { inLogo = true; break; }
                     }
                 }
-
-                let v;
-                if (inLogo) {
-                    // Boost logo contrast and apply clean Bayer halftone so thermal heads render crisp detail
-                    const boosted = Math.max(0, Math.min(255, (lum - 128) * 1.45 + 132));
-                    v = boosted < bRow[x & 3] ? 0 : 255;
-                } else {
-                    // Pure binary snap for text, dashed rules, borders, and QR code -> zero gray dithering!
-                    v = lum < 185 ? 0 : 255;
-                }
+                if (inLogo) continue;
+                const idx = (rowOff + x) << 2;
+                const a = d[idx + 3] / 255;
+                const r = d[idx] * a + 255 * (1 - a);
+                const g = d[idx + 1] * a + 255 * (1 - a);
+                const b = d[idx + 2] * a + 255 * (1 - a);
+                const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+                const v = lum < 200 ? 0 : 255;
                 d[idx] = d[idx + 1] = d[idx + 2] = v;
                 d[idx + 3] = 255;
             }
         }
+
+        // Apply dark high-contrast Floyd-Steinberg dithering inside each logo box
+        boxes.forEach(bx => {
+            const x0 = Math.max(0, bx.x), y0 = Math.max(0, bx.y);
+            const x1 = Math.min(w - 1, bx.x2), y1 = Math.min(h - 1, bx.y2);
+            const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+            if (bw <= 2 || bh <= 2) return;
+            const buf = new Float32Array(bw * bh);
+            for (let ry = 0; ry < bh; ry++) {
+                for (let rx = 0; rx < bw; rx++) {
+                    const idx = ((y0 + ry) * w + (x0 + rx)) << 2;
+                    const a = d[idx + 3] / 255;
+                    const l = 0.299 * (d[idx] * a + 255 * (1 - a)) + 0.587 * (d[idx + 1] * a + 255 * (1 - a)) + 0.114 * (d[idx + 2] * a + 255 * (1 - a));
+                    let v = l >= 246 ? 255 : Math.pow(Math.max(0, Math.min(1, l / 245)), 1.7) * 255;
+                    if (v < 90) v = 0;
+                    buf[ry * bw + rx] = v;
+                }
+            }
+            for (let ry = 0; ry < bh; ry++) {
+                for (let rx = 0; rx < bw; rx++) {
+                    const bi = ry * bw + rx;
+                    const oldV = buf[bi];
+                    const newV = oldV < 140 ? 0 : 255;
+                    const err = (oldV - newV) * 0.85;
+                    buf[bi] = newV;
+                    if (rx + 1 < bw) buf[bi + 1] += err * (7 / 16);
+                    if (ry + 1 < bh) {
+                        if (rx > 0) buf[bi + bw - 1] += err * (3 / 16);
+                        buf[bi + bw] += err * (5 / 16);
+                        if (rx + 1 < bw) buf[bi + bw + 1] += err * (1 / 16);
+                    }
+                    const idx = ((y0 + ry) * w + (x0 + rx)) << 2;
+                    d[idx] = d[idx + 1] = d[idx + 2] = newV;
+                    d[idx + 3] = 255;
+                }
+            }
+        });
+
         ctx.putImageData(imgData, 0, 0);
     } catch (e) {
         console.warn('[SKM Thermal Sharpen Warning]', e);
@@ -6235,9 +6623,9 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
     html += `<table style="border-collapse:collapse; width:100%; table-layout:fixed; font-size:${fontPx}px; background:#ffffff; color:${inkColor};">
         <thead style="background:#ffffff;">
             <tr style="background:#ffffff;">
-                <th style="width:52%; text-align:left; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 4px; font-weight:800; white-space:nowrap;">ទំនិញ</th>
-                <th style="width:22%; text-align:center; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 2px; font-weight:800; white-space:nowrap;">ចំនួន</th>
-                <th style="width:26%; text-align:right; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 4px; font-weight:800; white-space:nowrap;">សរុប</th>
+                <th style="width:52%; text-align:left; vertical-align:middle; line-height:1.4; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 4px 6px 2px; font-weight:800; white-space:nowrap;">ទំនិញ</th>
+                <th style="width:22%; text-align:center; vertical-align:middle; line-height:1.4; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 2px; font-weight:800; white-space:nowrap;">ចំនួន</th>
+                <th style="width:26%; text-align:right; vertical-align:middle; line-height:1.4; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 2px 6px 4px; font-weight:800; white-space:nowrap;">សរុប</th>
             </tr>
         </thead>
         <tbody style="background:#ffffff;">`;
@@ -6450,7 +6838,7 @@ window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml, opts = {}) {
     const forThermalPrint = !isA4Mode && (opts.forThermalPrint !== false);
     const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || (isA4Mode ? 780 : 380), isA4Mode ? 960 : (isMobileDevice ? 480 : 860)));
     let safeScale = forThermalPrint
-        ? (isMobileDevice ? 2.5 : 3)
+        ? 2
         : Math.max(2, parseInt(cfg.downloadScale) || 2);
     if (!forThermalPrint) {
         if (isMobileDevice) safeScale = Math.min(safeScale, 2);
@@ -6546,7 +6934,7 @@ window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml, opts = {}) {
     }
 };
 
-window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt') {
+window._skmPrintPngDataUrls = async function(pngDataUrls, customTitle = 'Print Receipt') {
     const urls = (Array.isArray(pngDataUrls) ? pngDataUrls : [pngDataUrls]).filter(Boolean);
     if (!urls.length) return false;
 
@@ -6562,23 +6950,47 @@ window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt
 
     const imgWrapStyle = isA4
         ? `width: 100%; max-width: 210mm; margin: 0 auto; padding: ${a4Pad}mm; box-sizing: border-box; text-align: center;`
-        : `width: 100%; max-width: ${cfg.bodyMm || cfg.paperMm || 76}mm; margin: 0 auto; padding: ${Math.max(1, Math.min(3, (cfg.padMm || 2) / 2))}mm; box-sizing: border-box;`;
+        : `width: 100%; max-width: ${cfg.bodyMm || cfg.paperMm || 76}mm; margin: 0 auto; padding: ${Math.max(0.5, Math.min(2, (cfg.padMm || 2) / 2))}mm; box-sizing: border-box;`;
 
     const pagesHtml = urls.map((u, idx) =>
         `<div class="skm-png-page" style="${imgWrapStyle}${idx < urls.length - 1 ? ' page-break-after: always; break-after: page;' : ''}"><img src="${u}" style="width:100%; height:auto; display:block; margin:0 auto;" /></div>`
     ).join('');
 
+    const fullPrintDoc = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title></title><style>
+        ${pageCss}
+        html, body { width: 100%; margin: 0; padding: 0; background: #fff !important; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+        img { image-rendering: -webkit-optimize-contrast; max-width: 100%; height: auto; display: block; }
+    </style></head><body>${pagesHtml}</body></html>`;
+
     const sys = window.sysSettings || {};
-    if (window.SKMDesktopBridge && window.SKMDesktopBridge.isDesktopApp && (sys.silentPrintMode === 'desktop_silent' || sys.silentPrintMode === 'bridge')) {
+    const preferDesktopSilent = (sys.silentPrintMode === 'desktop_silent' || sys.silentPrintMode === 'bridge');
+
+    // Electron Desktop Path A: preload.js (window.SKM_DESKTOP.printStation)
+    if (window.SKM_DESKTOP && window.SKM_DESKTOP.isDesktop && typeof window.SKM_DESKTOP.printStation === 'function' && (preferDesktopSilent || !sys.silentPrintMode || sys.silentPrintMode === 'browser')) {
         try {
-            window.SKMDesktopBridge.printSilentHtml({
-                html: pagesHtml,
+            const res = await window.SKM_DESKTOP.printStation('CASHIER', fullPrintDoc, {
+                printerName: (sys.cashierWinPrinter || '').trim(),
+                copies: 1
+            });
+            if (res && res.ok !== false) return true;
+        } catch (err) {
+            console.warn('[SKM_DESKTOP printStation fallback -> iframe]', err);
+        }
+    }
+
+    // Electron Desktop Path B: window.SKMDesktopBridge.printSilentHtml
+    if (window.SKMDesktopBridge && window.SKMDesktopBridge.isDesktopApp && preferDesktopSilent) {
+        try {
+            const res = await window.SKMDesktopBridge.printSilentHtml({
+                html: fullPrintDoc,
                 deviceName: (sys.cashierWinPrinter || '').trim(),
                 paperMm: cfg.paperMm || 80,
                 title: customTitle
             });
-            return true;
-        } catch (_) {}
+            if (!res || res.ok !== false) return true;
+        } catch (err) {
+            console.warn('[SKMDesktopBridge printSilentHtml fallback -> iframe]', err);
+        }
     }
 
     const oldFrame = document.getElementById('skmHiddenPrintFrame');
@@ -6591,11 +7003,7 @@ window._skmPrintPngDataUrls = function(pngDataUrls, customTitle = 'Print Receipt
 
     const doc = iframe.contentWindow.document;
     doc.open();
-    doc.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title></title><style>
-        ${pageCss}
-        html, body { width: 100%; margin: 0; padding: 0; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        img { image-rendering: -webkit-optimize-contrast; max-width: 100%; height: auto; display: block; }
-    </style></head><body>${pagesHtml}</body></html>`);
+    doc.write(fullPrintDoc);
     doc.close();
 
     let printed = false;
@@ -6656,17 +7064,17 @@ window.reprintInvoice = async function() {
         }
     }
 
-    if (typeof window.showToast === 'function') window.showToast('🖨️ កំពុងរៀបចំបោះពុម្ព 80mm ឱ្យច្បាស់ដិតខ្មៅ...');
+    // ✅ Thermal 80mm / 58mm Native 203-DPI Vector Print (Razor-sharp Khmer fonts + Dark Floyd-Steinberg Logo + Zero broken strokes!)
+    if (typeof window.showToast === 'function') window.showToast('🖨️ កំពុងបោះពុម្ព 80mm ច្បាស់ដិតខ្មៅ (Vector HD)...');
     try {
-        const thermalTarget = inv ? window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: hideId, forThermalPrint: true }) : captureArea;
-        const png = await window._skmCaptureNodeOrHtmlToPng(thermalTarget, { forThermalPrint: true });
-        if (png && png.dataUrl) {
-            const pages = twoCopies ? [png.dataUrl, png.dataUrl] : [png.dataUrl];
-            window._skmPrintPngDataUrls(pages, `Receipt - ${invIdTxt}`);
+        const singleThermal = inv ? window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: hideId, forThermalPrint: true }) : captureArea.innerHTML;
+        const finalThermal = twoCopies ? (singleThermal + '<div class="skm-page-break"></div>' + singleThermal) : singleThermal;
+        if (typeof window._skmPrintThermalVectorHtml === 'function') {
+            await window._skmPrintThermalVectorHtml(finalThermal, `Receipt - ${invIdTxt}`);
             return;
         }
     } catch (err) {
-        console.warn('[SKM Reprint PNG Fallback]', err);
+        console.warn('[SKM Thermal Vector Print Fallback]', err);
     }
 
     if (typeof window.executePrint === 'function') {

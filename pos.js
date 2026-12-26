@@ -1580,23 +1580,13 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
     const cfg = window.getActiveReceiptConfig();
     const isLarge = cfg.paperMm >= 150 || cfg.mode === 'A4';
 
-    // 🖼️ Print-Exact-Like-PNG Mode (Thermal 58mm/80mm ONLY — A4 uses crisp Vector HTML so multi-page rows NEVER slice in half!)
-    if (!isLarge && !opts.skipPngRaster && typeof window._skmCaptureNodeOrHtmlToPng === 'function' && typeof window._skmPrintPngDataUrls === 'function') {
+    // ✅ Native 203-DPI Vector Thermal Print (Razor-sharp Khmer text + Dark Floyd-Steinberg Logo, ZERO raster downscale breakage!)
+    if (!isLarge && !opts.forcePngRaster && typeof window._skmPrintThermalVectorHtml === 'function') {
         try {
-            const segments = String(htmlContent || '').split('<div class="skm-page-break"></div>').map(s => s.trim()).filter(Boolean);
-            if (segments.length > 0) {
-                const pngUrls = [];
-                for (const seg of segments) {
-                    const png = await window._skmCaptureNodeOrHtmlToPng(seg, { forThermalPrint: true });
-                    if (png && png.dataUrl) pngUrls.push(png.dataUrl);
-                }
-                if (pngUrls.length > 0) {
-                    window._skmPrintPngDataUrls(pngUrls, customTitle);
-                    return;
-                }
-            }
-        } catch (pngErr) {
-            console.warn('[SKM Print-As-PNG fallback -> HTML]', pngErr);
+            await window._skmPrintThermalVectorHtml(htmlContent, customTitle);
+            return;
+        } catch (vecErr) {
+            console.warn('[SKM Thermal Vector fallback -> iframe]', vecErr);
         }
     }
 
@@ -1618,7 +1608,7 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
     const doc = iframe.contentWindow.document;
     doc.open();
     doc.write(`<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title></title>`);
-    if (!isLarge) doc.write('<link rel="stylesheet" href="print.css" type="text/css">');
+    if (!isLarge) doc.write('<link rel="stylesheet" href="print.css?v=12.64" type="text/css">');
     const containerCss = isLarge
         ? `width: 100%; max-width: 210mm; margin: 0 auto; padding: ${Math.max(8, pageMarginMm - 1)}mm ${pageMarginMm}mm;`
         : `width: 100%; max-width: ${cfg.paperMm}mm; margin: 0 auto; padding: ${cfg.padMm}mm;`;
@@ -1626,7 +1616,7 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
     doc.write(`<style>
         ${pageCss}
         * { box-sizing: border-box; }
-        html, body { width: 100%; margin: 0; padding: 0; background: #fff; color: #000; font-family: 'Kantumruy Pro', 'Battambang', sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+        html, body { width: 100%; margin: 0; padding: 0; background: #fff; color: #000; font-family: 'Kantumruy Pro', 'Battambang', sans-serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; ${!isLarge ? 'font-weight: 700 !important;' : ''} }
         #receipt-container { ${containerCss} font-size: ${cfg.fontPx}px; line-height: 1.45; }
         table { width: 100%; border-collapse: collapse; }
         thead { display: table-header-group; }
@@ -1661,7 +1651,7 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
     setTimeout(triggerPrint, 1150);
 };
 
-// 🖨️ Multi-Printer Feature: បាញ់បញ្ជាទៅម៉ាស៊ីនព្រីនផ្ទះបាយ / បារ / ផ្នែករៀបចំ
+// 🖨️ Multi-Printer Feature: បាញ់បញ្ជាទៅម៉ាស៊ីនព្រីនផ្ទះបាយ / បារ / ផ្នែករៀបចំ (Crisp Bold Thermal)
 window.buildKitchenTicketsHTML = function(order, printerJobs) {
     const sys = window.sysSettings || {};
     const deptPrinters = sys.deptPrinters || [];
@@ -1670,18 +1660,18 @@ window.buildKitchenTicketsHTML = function(order, printerJobs) {
         if (printerId === 'cashier' || printerId === 'none') continue;
         const printerInfo = deptPrinters.find(p => p.id === printerId);
         if (!printerInfo) continue;
-        allTickets += `<div class="skm-page-break"></div><div style="text-align:center; font-family:'Kantumruy Pro', sans-serif;">`;
-        allTickets += `<h2 style="border: 2px solid #000; padding: 4px; display:inline-block; margin-bottom:5px;">${printerInfo.name}</h2>`;
-        allTickets += `<h3>តុ/ភ្ញៀវ: ${window.escapeHTML(order.customerName)}</h3>`;
-        allTickets += `<p style="font-size:12px;">លេខបញ្ជា: ${order.id} | ${order.date}</p>`;
-        if(order.note) allTickets += `<p style="font-size:12px; font-style:italic;">ចំណាំ: ${window.escapeHTML(order.note)}</p>`;
-        allTickets += `<hr style="border-top:1px dashed #000;"><table style="width:100%; text-align:left; font-size:14px; font-weight:bold; margin-top: 10px;">`;
+        allTickets += `<div class="skm-page-break"></div><div class="skm-thermal-receipt-root" style="text-align:center; font-family:'Kantumruy Pro','Battambang',sans-serif; color:#000000; font-weight:700;">`;
+        allTickets += `<h2 style="border: 2px solid #000000; padding: 5px 10px; display:inline-block; margin:0 0 6px; font-size:17px; font-weight:900;">${window.escapeHTML(printerInfo.name)}</h2>`;
+        allTickets += `<h3 style="margin:2px 0 4px; font-size:15px; font-weight:800;">តុ/ភ្ញៀវ: ${window.escapeHTML(order.customerName)}</h3>`;
+        allTickets += `<p style="font-size:12.5px; font-weight:700; margin:2px 0;">លេខបញ្ជា: ${window.escapeHTML(order.id)} | ${window.escapeHTML(order.date)}</p>`;
+        if(order.note) allTickets += `<p style="font-size:12.5px; font-weight:800; margin:3px 0;">ចំណាំ: ${window.escapeHTML(order.note)}</p>`;
+        allTickets += `<hr style="border:none; border-top:1.5px dashed #000000; margin:6px 0;"><table style="width:100%; border-collapse:collapse; text-align:left; font-size:14.5px; font-weight:800; margin-top:6px;">`;
         items.forEach(item => {
-            const tkTag = item.isTakeaway ? ' <span style="border:1.5px solid #000;padding:0 4px;font-size:11px;">🛍️ ខ្ចប់</span>' : '';
-            const kNote = item.kitchenNote ? `<div style="font-size:12px;font-weight:800;margin-top:2px;">📝 ${window.escapeHTML(item.kitchenNote)}</div>` : '';
-            allTickets += `<tr><td style="padding:6px 0; border-bottom: 1px solid #ccc;"><span style="font-size: 16px;">[ ${item.cartQty} ]</span> x ${window.escapeHTML(item.name)}${tkTag}${kNote}</td></tr>`;
+            const tkTag = item.isTakeaway ? ' <span style="border:1.5px solid #000000; padding:0 4px; font-size:12px; font-weight:900;">[ខ្ចប់]</span>' : '';
+            const kNote = item.kitchenNote ? `<div style="font-size:13px; font-weight:800; margin-top:2px;">Note: ${window.escapeHTML(item.kitchenNote)}</div>` : '';
+            allTickets += `<tr><td style="padding:7px 0; border-bottom: 1.5px dashed #000000; color:#000000; font-weight:800;"><span style="font-size: 16px; font-weight:900;">[ ${item.cartQty} ]</span> x ${window.escapeHTML(item.name)}${tkTag}${kNote}</td></tr>`;
         });
-        allTickets += `</table><hr style="border-top:1px dashed #000; margin-top:10px;"><p style="font-size: 10px;">បោះពុម្ពម៉ោង: ${new Date().toLocaleTimeString('km-KH')}</p></div>`;
+        allTickets += `</table><hr style="border:none; border-top:1.5px dashed #000000; margin-top:8px;"><p style="font-size: 12px; font-weight:700; margin:4px 0 0;">បោះពុម្ពម៉ោង: ${new Date().toLocaleTimeString('km-KH')}</p></div>`;
     }
     return allTickets;
 };
@@ -1696,18 +1686,20 @@ window.routeOrderToPrinters = function(order, printerJobs) {
         const printerInfo = deptPrinters.find(p => p.id === printerId);
         if (!printerInfo) continue;
 
-        let ticketHTML = `<div style="text-align:center; font-family:'Kantumruy Pro', sans-serif;">`;
-        ticketHTML += `<h2 style="border: 2px solid #000; padding: 4px; display:inline-block; margin-bottom:5px;">${printerInfo.name}</h2>`;
-        ticketHTML += `<h3>តុ: ${window.escapeHTML(order.customerName)}</h3>`;
-        ticketHTML += `<p style="font-size:12px;">លេខបញ្ជា: ${order.id} | ${order.date}</p>`;
-        if(order.note) ticketHTML += `<p style="font-size:12px; font-style:italic;">ចំណាំ: ${window.escapeHTML(order.note)}</p>`;
-        ticketHTML += `<hr style="border-top:1px dashed #000;"><table style="width:100%; text-align:left; font-size:14px; font-weight:bold; margin-top: 10px;">`;
+        let ticketHTML = `<div class="skm-thermal-receipt-root" style="text-align:center; font-family:'Kantumruy Pro','Battambang',sans-serif; color:#000000; font-weight:700;">`;
+        ticketHTML += `<h2 style="border: 2px solid #000000; padding: 5px 10px; display:inline-block; margin:0 0 6px; font-size:17px; font-weight:900;">${window.escapeHTML(printerInfo.name)}</h2>`;
+        ticketHTML += `<h3 style="margin:2px 0 4px; font-size:15px; font-weight:800;">តុ: ${window.escapeHTML(order.customerName)}</h3>`;
+        ticketHTML += `<p style="font-size:12.5px; font-weight:700; margin:2px 0;">លេខបញ្ជា: ${window.escapeHTML(order.id)} | ${window.escapeHTML(order.date)}</p>`;
+        if(order.note) ticketHTML += `<p style="font-size:12.5px; font-weight:800; margin:3px 0;">ចំណាំ: ${window.escapeHTML(order.note)}</p>`;
+        ticketHTML += `<hr style="border:none; border-top:1.5px dashed #000000; margin:6px 0;"><table style="width:100%; border-collapse:collapse; text-align:left; font-size:14.5px; font-weight:800; margin-top:6px;">`;
         
         items.forEach(item => {
-            ticketHTML += `<tr><td style="padding:6px 0; border-bottom: 1px solid #ccc;"><span style="font-size: 16px;">[ ${item.cartQty} ]</span> x ${window.escapeHTML(item.name)}</td></tr>`;
+            const tkTag = item.isTakeaway ? ' <span style="border:1.5px solid #000000; padding:0 4px; font-size:12px; font-weight:900;">[ខ្ចប់]</span>' : '';
+            const kNote = item.kitchenNote ? `<div style="font-size:13px; font-weight:800; margin-top:2px;">Note: ${window.escapeHTML(item.kitchenNote)}</div>` : '';
+            ticketHTML += `<tr><td style="padding:7px 0; border-bottom: 1.5px dashed #000000; color:#000000; font-weight:800;"><span style="font-size: 16px; font-weight:900;">[ ${item.cartQty} ]</span> x ${window.escapeHTML(item.name)}${tkTag}${kNote}</td></tr>`;
         });
         
-        ticketHTML += `</table><hr style="border-top:1px dashed #000; margin-top:10px;"><p style="font-size: 10px;">បោះពុម្ពម៉ោង: ${new Date().toLocaleTimeString('km-KH')}</p></div>`;
+        ticketHTML += `</table><hr style="border:none; border-top:1.5px dashed #000000; margin-top:8px;"><p style="font-size: 12px; font-weight:700; margin:4px 0 0;">បោះពុម្ពម៉ោង: ${new Date().toLocaleTimeString('km-KH')}</p></div>`;
 
         window.executePrint(ticketHTML, `Ticket - ${printerInfo.name}`);
     }
@@ -2400,8 +2392,17 @@ window.dispatchSilentOrBrowserPrint = async function(order, printerJobs, fallbac
     const mode = sys.silentPrintMode || 'browser';
     const rCfg = window.getActiveReceiptConfig ? window.getActiveReceiptConfig() : { paperMm: 80 };
 
-    // 0. Native PC Desktop App (Electron SKMDesktopBridge — Parallel Fast Silent USB/Windows + LAN IP Printing)
-    if (window.SKMDesktopBridge && window.SKMDesktopBridge.isDesktopApp && (mode === 'desktop_silent' || mode === 'bridge')) {
+    // 0. Native PC Desktop App (Electron SKM_DESKTOP preload.js OR SKMDesktopBridge — Fast Silent USB/Windows + LAN IP Printing)
+    const desktopBridge = (window.SKMDesktopBridge && window.SKMDesktopBridge.isDesktopApp)
+        ? window.SKMDesktopBridge
+        : ((window.SKM_DESKTOP && window.SKM_DESKTOP.isDesktop && typeof window.SKM_DESKTOP.printStation === 'function')
+            ? {
+                isDesktopApp: true,
+                printSilentHtml: ({ html, deviceName, copies, station } = {}) =>
+                    window.SKM_DESKTOP.printStation(station || 'CASHIER', html || '', { printerName: deviceName || '', copies: copies || 1 })
+              }
+            : null);
+    if (desktopBridge && (mode === 'desktop_silent' || mode === 'bridge' || (window.SKM_DESKTOP && window.SKM_DESKTOP.isDesktop))) {
         try {
             const deptPrinters = sys.deptPrinters || [];
             const ipJobs = [];
@@ -2423,15 +2424,13 @@ window.dispatchSilentOrBrowserPrint = async function(order, printerJobs, fallbac
                 hasCashierUsb = true;
                 let cashierOnlyHtml = fallbackHTML.split('<div class="skm-page-break"></div>')[0] || fallbackHTML;
                 const isA4Paper = rCfg.mode === 'A4' || (parseFloat(rCfg.paperMm) || 80) >= 150;
-                if (!isA4Paper && typeof window._skmCaptureNodeOrHtmlToPng === 'function') {
+                if (!isA4Paper && typeof window._skmEnhanceLogosInThermalHtml === 'function' && typeof window._skmBuildThermalVectorPrintDoc === 'function') {
                     try {
-                        const pngObj = await window._skmCaptureNodeOrHtmlToPng(cashierOnlyHtml, { forThermalPrint: true });
-                        if (pngObj && pngObj.dataUrl) {
-                            cashierOnlyHtml = `<div style="width:100%;margin:0 auto;text-align:center;"><img src="${pngObj.dataUrl}" style="width:100%;height:auto;display:block;margin:0 auto;"></div>`;
-                        }
+                        const enhancedInner = await window._skmEnhanceLogosInThermalHtml(cashierOnlyHtml);
+                        cashierOnlyHtml = window._skmBuildThermalVectorPrintDoc(enhancedInner, rCfg);
                     } catch (_) {}
                 }
-                usbTasks.push(window.SKMDesktopBridge.printSilentHtml({
+                usbTasks.push(desktopBridge.printSilentHtml({
                     html: cashierOnlyHtml,
                     deviceName: (sys.cashierWinPrinter || '').trim(),
                     paperMm: rCfg.paperMm || 80,
@@ -2460,8 +2459,11 @@ window.dispatchSilentOrBrowserPrint = async function(order, printerJobs, fallbac
                             ? window.buildKitchenTicketsHTML(order, { [pid]: items }).replace('<div class="skm-page-break"></div>', '')
                             : '';
                         if (ticketHtml) {
-                            usbTasks.push(window.SKMDesktopBridge.printSilentHtml({
-                                html: ticketHtml,
+                            const wrappedTicket = (typeof window._skmBuildThermalVectorPrintDoc === 'function')
+                                ? window._skmBuildThermalVectorPrintDoc(ticketHtml, rCfg)
+                                : ticketHtml;
+                            usbTasks.push(desktopBridge.printSilentHtml({
+                                html: wrappedTicket,
                                 deviceName: (pInfo.winPrinter || '').trim(),
                                 paperMm: rCfg.paperMm || 80,
                                 title: `Ticket - ${pInfo.name}`

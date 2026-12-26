@@ -1,10 +1,17 @@
+@page {
+    margin: 0 !important;
+}
+
 html, body {
     background: #ffffff !important;
+    background-color: #ffffff !important;
     color: #000000 !important;
-    margin: 0;
-    padding: 0;
+    margin: 0 !important;
+    padding: 0 !important;
     height: auto !important;
     overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
 }
 
 /* លាក់រាល់ធាតុទាំងអស់នៅលើវេបសាយពេលព្រីន Fallback */
@@ -12,57 +19,94 @@ body * {
     visibility: hidden;
 }
 
-/* បង្ហាញតែទម្រង់វិក្កយបត្រ (#receipt-container ឬ #printReceiptArea) ប៉ុណ្ណោះ */
+/* បង្ហាញតែទម្រង់វិក្កយបត្រ (#receipt-container, #printReceiptArea, .skm-png-page, .skm-thermal-receipt-root) */
 #receipt-container,
 #receipt-container *,
 #printReceiptArea,
-#printReceiptArea * {
+#printReceiptArea *,
+.skm-png-page,
+.skm-png-page *,
+.skm-thermal-receipt-root,
+.skm-thermal-receipt-root * {
     visibility: visible !important;
     color: #000000 !important;
+    -webkit-text-fill-color: #000000 !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+    opacity: 1 !important;
     font-family: 'Kantumruy Pro', 'Battambang', 'Khmer OS Battambang', sans-serif !important;
 }
 
 #receipt-container,
-#printReceiptArea {
+#printReceiptArea,
+.skm-png-page,
+.skm-thermal-receipt-root {
     display: block !important;
-    position: absolute;
-    left: 0;
-    top: 0;
     width: 100%;
     margin: 0 auto;
     background: #ffffff !important;
-    line-height: 1.4;
-    box-sizing: border-box;
+    background-color: #ffffff !important;
+    line-height: 1.42;
+    box-sizing: border-box !important;
+}
+
+#receipt-container,
+#printReceiptArea {
+    position: absolute;
+    left: 0;
+    top: 0;
 }
 
 .print-dashed-line {
-    border-bottom: 1px dashed #000000 !important;
+    border-bottom: 1.5px dashed #000000 !important;
     margin: 6px 0;
 }
 
 .receipt-header {
     text-align: center;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 .receipt-header h2 {
-    font-size: 16px;
+    font-size: 17px;
     margin: 0;
-    font-weight: bold;
+    font-weight: 800;
 }
 
 .receipt-header p {
     margin: 2px 0;
-    font-size: 12px;
+    font-size: 12.5px;
+    font-weight: 700;
 }
 
 .receipt-table,
 #receipt-container table,
-#printReceiptArea table {
-    width: 100%;
-    border-collapse: collapse;
-    table-layout: fixed;
+#printReceiptArea table,
+.skm-thermal-receipt-root table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: fixed !important;
     margin-bottom: 8px;
+    background: #ffffff !important;
+}
+
+.receipt-table thead,
+.receipt-table tbody,
+.receipt-table tr,
+#receipt-container thead,
+#receipt-container tbody,
+#receipt-container tr,
+#printReceiptArea thead,
+#printReceiptArea tbody,
+#printReceiptArea tr,
+.skm-thermal-receipt-root thead,
+.skm-thermal-receipt-root tbody,
+.skm-thermal-receipt-root tr {
+    background: #ffffff !important;
+    background-color: #ffffff !important;
 }
 
 .receipt-table th,
@@ -70,23 +114,73 @@ body * {
 #receipt-container th,
 #receipt-container td,
 #printReceiptArea th,
-#printReceiptArea td {
-    padding: 4px 0;
-    vertical-align: top;
-    word-wrap: break-word;
+#printReceiptArea td,
+.skm-thermal-receipt-root th,
+.skm-thermal-receipt-root td {
+    padding: 5px 3px;
+    vertical-align: top !important;
+    background: #ffffff !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+}
+
+.skm-rcpt-nowrap {
+    white-space: nowrap !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
 }
 
 .receipt-total {
     text-align: right;
-    font-weight: bold;
-    font-size: 14px;
+    font-weight: 800;
+    font-size: 15px;
     margin-top: 10px;
-    border-top: 2px solid #000000;
+    border-top: 2px solid #000000 !important;
     padding-top: 5px;
 }
 
 .receipt-footer {
     text-align: center;
-    margin-top: 15px;
-    font-size: 11px;
+    margin-top: 12px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+img {
+    image-rendering: -webkit-optimize-contrast;
+    image-rendering: crisp-edges;
+    max-width: 100%;
+    height: auto;
+}
+
+thead th {
+    vertical-align: middle !important;
+    line-height: 1.4 !important;
+}
+img.receipt-logo {
+    image-rendering: auto !important;
+}
+
+#receipt-container,
+#receipt-container p,
+#receipt-container div,
+#receipt-container span,
+#receipt-container td,
+#printReceiptArea,
+#printReceiptArea td,
+.skm-thermal-receipt-root,
+.skm-thermal-receipt-root td {
+    font-weight: 700 !important;
+    border-color: #000000 !important;
+}
+#receipt-container h1,
+#receipt-container h2,
+#receipt-container h3,
+#receipt-container th,
+#receipt-container b,
+#receipt-container strong {
+    font-weight: 800 !important;
 }
