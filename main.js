@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.65';
+window.SKM.version = '12.67';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -6160,9 +6160,10 @@ window._skmPrepareThermalLogoDataUrl = async function(logoSrc, sizePx = 220) {
         const n = dim * dim;
         const lumArr = new Float32Array(n);
 
-        // 1. Convert to luminance over pure white + find 3rd/97th percentile for auto-levels
+        // 1. Convert to luminance over pure white + measure average non-white brightness (adaptive for BOTH anime/photo logos & light emblems!)
         const hist = new Uint32Array(256);
         let nonWhiteCount = 0;
+        let nonWhiteSum = 0;
         for (let i = 0; i < n; i++) {
             const p = i << 2;
             const a = d[p + 3] / 255;
@@ -6171,44 +6172,46 @@ window._skmPrepareThermalLogoDataUrl = async function(logoSrc, sizePx = 220) {
             const b = d[p + 2] * a + 255 * (1 - a);
             const l = 0.299 * r + 0.587 * g + 0.114 * b;
             lumArr[i] = l;
-            if (l < 248) {
+            if (l < 245) {
                 hist[Math.max(0, Math.min(255, Math.round(l)))]++;
                 nonWhiteCount++;
+                nonWhiteSum += l;
             }
         }
 
-        let lowP = 18, highP = 238;
+        let lowP = 12, highP = 242;
         if (nonWhiteCount > 40) {
             let acc = 0;
-            for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= nonWhiteCount * 0.04) { lowP = v; break; } }
+            for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc >= nonWhiteCount * 0.02) { lowP = v; break; } }
             acc = 0;
-            for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= nonWhiteCount * 0.04) { highP = v; break; } }
-            if (highP - lowP < 40) { lowP = Math.max(0, lowP - 20); highP = Math.min(255, highP + 20); }
+            for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= nonWhiteCount * 0.02) { highP = v; break; } }
+            if (highP - lowP < 45) { lowP = Math.max(0, lowP - 20); highP = Math.min(255, highP + 20); }
         }
 
-        // 2. Stretch contrast + darken midtones (gamma 1.75) so thermal head burns rich crisp black
+        // Adaptive Gamma: detailed/dark logos (anime, portraits) get slightly BRIGHTER (gamma 0.85) so faces/lines stay airy & crisp; pale logos get gentle boost (gamma 1.25)
+        const meanNonWhite = nonWhiteCount > 0 ? (nonWhiteSum / nonWhiteCount) : 140;
+        const gamma = meanNonWhite < 115 ? 0.78 : (meanNonWhite < 160 ? 0.95 : 1.25);
+
+        // 2. Balanced auto-levels without black-crushing midtones
         const span = Math.max(1, highP - lowP);
         for (let i = 0; i < n; i++) {
             const l = lumArr[i];
-            if (l >= 246) { lumArr[i] = 255; continue; }
+            if (l >= 244) { lumArr[i] = 255; continue; }
             let norm = Math.max(0, Math.min(1, (l - lowP) / span));
-            // Darken midtones & gold/light emblems strongly so 203-DPI thermal head burns rich solid black
-            norm = Math.pow(norm, 2.25);
+            norm = Math.pow(norm, gamma);
             let val = norm * 255;
-            // Snap darks & medium-dark strokes straight to pure black (zero hollow/faint outlines)
-            if (val < 118) val = 0;
-            else if (val > 238) val = 255;
+            if (val > 236) val = 255;
             lumArr[i] = val;
         }
 
-        // 3. Floyd-Steinberg error-diffusion dithering (crisp high-density logo on 203-DPI thermal)
+        // 3. Clean balanced Floyd-Steinberg dithering (threshold 128, full error diffusion -> crisp detail, NEVER over-inked!)
         for (let y = 0; y < dim; y++) {
             const row = y * dim;
             for (let x = 0; x < dim; x++) {
                 const idx = row + x;
                 const oldVal = lumArr[idx];
-                const newVal = oldVal < 156 ? 0 : 255;
-                const err = (oldVal - newVal) * 0.85;
+                const newVal = oldVal < 128 ? 0 : 255;
+                const err = oldVal - newVal;
                 lumArr[idx] = newVal;
                 if (x + 1 < dim) lumArr[idx + 1] += err * (7 / 16);
                 if (y + 1 < dim) {
@@ -6814,8 +6817,22 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
     const discVal = parseFloat(inv.discount) || 0;
     const discType = inv.discountType || '%';
     const taxRate = parseFloat(inv.taxRate) || 0;
-    if (discVal > 0) {
-        html += `<tr style="background:#ffffff;"><td style="padding:3px 2px; font-weight:700; color:${inkColor};">បញ្ចុះតម្លៃ:</td><td class="skm-rcpt-nowrap" style="padding:3px 2px; text-align:right; font-weight:800; color:${inkColor};">${discType === '%' ? discVal + '%' : fM(discVal)}</td></tr>`;
+    let itemsRawUsd = 0;
+    (inv.items || []).forEach(it => {
+        if (!it) return;
+        const q = parseFloat(it.cartQty !== undefined ? it.cartQty : it.qty) || 1;
+        const p = parseFloat(it.price) || 0;
+        const r = parseFloat(it.riel) || 0;
+        itemsRawUsd += (p > 0 ? p : (r / rate)) * q;
+    });
+    const discAmtUsd = discVal > 0
+        ? (discType === '%' ? itemsRawUsd * (Math.min(100, discVal) / 100) : Math.min(itemsRawUsd, discVal))
+        : 0;
+    if (discVal > 0 || discAmtUsd > 0 || (itemsRawUsd > totalUsd + 0.01)) {
+        const shownDisc = discAmtUsd > 0 ? discAmtUsd : Math.max(0, itemsRawUsd - totalUsd);
+        const lbl = discType === '%' && discVal > 0 ? `បញ្ចុះតម្លៃ (${discVal}%):` : 'បញ្ចុះតម្លៃ:';
+        const valStr = shownDisc > 0 ? `-${fM(shownDisc)}` : (discType === '%' ? `-${discVal}%` : `-${fM(discVal)}`);
+        html += `<tr style="background:#ffffff;"><td style="padding:3px 2px; font-weight:700; color:${inkColor};">${lbl}</td><td class="skm-rcpt-nowrap" style="padding:3px 2px; text-align:right; font-weight:800; color:${inkColor};">${valStr}</td></tr>`;
     }
     if (taxRate > 0) {
         html += `<tr style="background:#ffffff;"><td style="padding:3px 2px; font-weight:700; color:${inkColor};">VAT (${taxRate}%):</td><td class="skm-rcpt-nowrap" style="padding:3px 2px; text-align:right; font-weight:700; color:${inkColor};">បូកបញ្ចូល</td></tr>`;
