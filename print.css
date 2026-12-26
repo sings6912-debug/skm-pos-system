@@ -157,8 +157,8 @@ img {
 }
 
 thead th {
-    vertical-align: middle !important;
-    line-height: 1.4 !important;
+    vertical-align: baseline !important;
+    line-height: 1.45 !important;
 }
 img.receipt-logo {
     image-rendering: auto !important;

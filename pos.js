@@ -1608,7 +1608,7 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
     const doc = iframe.contentWindow.document;
     doc.open();
     doc.write(`<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title></title>`);
-    if (!isLarge) doc.write('<link rel="stylesheet" href="print.css?v=12.64" type="text/css">');
+    if (!isLarge) doc.write('<link rel="stylesheet" href="print.css?v=12.65" type="text/css">');
     const containerCss = isLarge
         ? `width: 100%; max-width: 210mm; margin: 0 auto; padding: ${Math.max(8, pageMarginMm - 1)}mm ${pageMarginMm}mm;`
         : `width: 100%; max-width: ${cfg.paperMm}mm; margin: 0 auto; padding: ${cfg.padMm}mm;`;

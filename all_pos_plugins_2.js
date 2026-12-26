@@ -2166,14 +2166,16 @@
                 let allCopies = makeSingleCopy(1);
                 if (copiesCount === 2) allCopies += makeSingleCopy(2);
 
-                const dualPad = Number(cfg.paperMm) <= 62 ? '2mm 2.5mm 5mm 3mm' : '2mm 2.5mm 5mm 8.5mm';
+                const is58Dual = Number(cfg.paperMm) <= 62;
+                const dualPad = is58Dual ? '2mm 2mm 5mm 2.5mm' : '2mm 2.5mm 5mm 6mm';
+                const dualBoxW = is58Dual ? '48mm' : '68mm';
                 return `<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title>Receipt ${escHtml(inv.id || '')}</title>
                 <link href="https://fonts.googleapis.com/css2?family=Battambang:wght@700&family=Kantumruy+Pro:wght@700;800&display=swap" rel="stylesheet">
                 <style>
                     @page { size: ${paperW} auto; margin: 0 !important; }
                     * { box-sizing: border-box; color: #000000 !important; -webkit-text-fill-color: #000000 !important; }
-                    body { margin: 0; padding: 0; width: ${paperW}; font-family: 'Kantumruy Pro', 'Battambang', sans-serif; color: #000000; background: #ffffff; font-size: ${cfg.paperMm === 58 ? '11.5px' : '13px'}; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-                    .rcpt-page { padding: ${dualPad}; width: 100%; max-width: ${cfg.paperMm === 58 ? '54mm' : '72mm'}; margin: 0 auto; }
+                    body { margin: 0; padding: 0; width: ${paperW}; font-family: 'Kantumruy Pro', 'Battambang', sans-serif; color: #000000; background: #ffffff; font-size: ${is58Dual ? '11.5px' : '13px'}; font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+                    .rcpt-page { padding: ${dualPad}; width: ${dualBoxW}; max-width: ${dualBoxW}; margin: 0; }
                     .copy-banner { text-align: center; font-weight: 800; font-size: 12px; border: 1.5px solid #000; padding: 3px 4px; margin-bottom: 6px; }
                     .shop-h { text-align: center; font-size: 16.5px; font-weight: 900; }
                     .sub-h { text-align: center; font-size: 12px; font-weight: 700; }

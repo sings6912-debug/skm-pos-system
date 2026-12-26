@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.64';
+window.SKM.version = '12.65';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -6084,8 +6084,8 @@ window._skmEnsureThermalReceiptResetCss = function() {
             overflow-wrap: anywhere !important;
         }
         .skm-thermal-receipt-root thead th {
-            vertical-align: middle !important;
-            line-height: 1.4 !important;
+            vertical-align: baseline !important;
+            line-height: 1.45 !important;
         }
         .skm-thermal-receipt-root .skm-rcpt-nowrap {
             white-space: nowrap !important;
@@ -6236,6 +6236,143 @@ window._skmPrepareThermalLogoDataUrl = async function(logoSrc, sizePx = 220) {
     }
 };
 
+window.__skmThermalQrCache = window.__skmThermalQrCache || {};
+
+// Adaptive Local Thresholding (2D Integral Image) — fixes glare/shadow on photographed ABA/Bank QR standees while keeping digital KHQR razor-sharp!
+window._skmPrepareThermalQrDataUrl = async function(qrSrc, sizePx = 300) {
+    const src = String(qrSrc || '').trim();
+    if (!src) return '';
+    const cacheKey = `${src}|${sizePx}`;
+    if (window.__skmThermalQrCache[cacheKey]) return window.__skmThermalQrCache[cacheKey];
+
+    const loadImg = (url) => new Promise((resolve, reject) => {
+        const im = new Image();
+        if (!url.startsWith('data:') && !url.startsWith('blob:')) im.crossOrigin = 'anonymous';
+        im.onload = () => resolve(im);
+        im.onerror = reject;
+        im.src = url;
+    });
+
+    let imgEl = null;
+    try {
+        if (!src.startsWith('data:') && !src.startsWith('blob:')) {
+            const resp = await Promise.race([
+                fetch(src, { mode: 'cors', credentials: 'omit' }),
+                new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 1800))
+            ]);
+            if (resp && resp.ok) {
+                const blob = await resp.blob();
+                const dUrl = await new Promise((res, rej) => {
+                    const fr = new FileReader();
+                    fr.onload = () => res(fr.result);
+                    fr.onerror = rej;
+                    fr.readAsDataURL(blob);
+                });
+                if (dUrl) imgEl = await loadImg(dUrl);
+            }
+        }
+    } catch (_) {}
+
+    if (!imgEl) {
+        try { imgEl = await loadImg(src); } catch (_) { return src; }
+    }
+
+    try {
+        const iw = imgEl.naturalWidth || imgEl.width || sizePx;
+        const ih = imgEl.naturalHeight || imgEl.height || sizePx;
+        const maxDim = Math.max(240, Math.min(360, parseInt(sizePx, 10) || 300));
+        const scale = Math.min(maxDim / iw, maxDim / ih);
+        const w = Math.max(60, Math.round(iw * scale));
+        const h = Math.max(60, Math.round(ih * scale));
+
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(imgEl, 0, 0, w, h);
+
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        const n = w * h;
+        const lum = new Float32Array(n);
+
+        // Compute luminance + check if already crisp digital B&W or uneven photo/glare
+        let midtonePixels = 0;
+        for (let i = 0; i < n; i++) {
+            const p = i << 2;
+            const a = d[p + 3] / 255;
+            const r = d[p] * a + 255 * (1 - a);
+            const g = d[p + 1] * a + 255 * (1 - a);
+            const b = d[p + 2] * a + 255 * (1 - a);
+            const l = 0.299 * r + 0.587 * g + 0.114 * b;
+            lum[i] = l;
+            if (l > 45 && l < 210) midtonePixels++;
+        }
+
+        const isCleanDigital = (midtonePixels / n) < 0.08;
+        if (isCleanDigital) {
+            for (let i = 0; i < n; i++) {
+                const p = i << 2;
+                const v = lum[i] < 165 ? 0 : 255;
+                d[p] = d[p + 1] = d[p + 2] = v;
+                d[p + 3] = 255;
+            }
+        } else {
+            // 2D Integral Image for fast O(1) adaptive local mean thresholding (eliminates photo glare/shadows!)
+            const stride = w + 1;
+            const integral = new Float64Array((h + 1) * stride);
+            for (let y = 0; y < h; y++) {
+                let rowSum = 0;
+                const rOff = y * w;
+                const iRow = (y + 1) * stride;
+                const pRow = y * stride;
+                for (let x = 0; x < w; x++) {
+                    rowSum += lum[rOff + x];
+                    integral[iRow + x + 1] = integral[pRow + x + 1] + rowSum;
+                }
+            }
+            const rad = Math.max(12, Math.round(Math.min(w, h) * 0.08));
+            for (let y = 0; y < h; y++) {
+                const y0 = Math.max(0, y - rad);
+                const y1 = Math.min(h - 1, y + rad);
+                const rOff = y * w;
+                for (let x = 0; x < w; x++) {
+                    const l = lum[rOff + x];
+                    let v;
+                    if (l < 85) {
+                        v = 0;
+                    } else if (l > 242) {
+                        v = 255;
+                    } else {
+                        const x0 = Math.max(0, x - rad);
+                        const x1 = Math.min(w - 1, x + rad);
+                        const area = (x1 - x0 + 1) * (y1 - y0 + 1);
+                        const sum = integral[(y1 + 1) * stride + (x1 + 1)]
+                            - integral[y0 * stride + (x1 + 1)]
+                            - integral[(y1 + 1) * stride + x0]
+                            + integral[y0 * stride + x0];
+                        const localMean = sum / area;
+                        v = (l < localMean - 8) ? 0 : 255;
+                    }
+                    const p = (rOff + x) << 2;
+                    d[p] = d[p + 1] = d[p + 2] = v;
+                    d[p + 3] = 255;
+                }
+            }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+        const outUrl = canvas.toDataURL('image/png');
+        window.__skmThermalQrCache[cacheKey] = outUrl;
+        return outUrl;
+    } catch (e) {
+        console.warn('[SKM Thermal QR Enhance]', e);
+        return src;
+    }
+};
+
 window._skmEnhanceLogosInThermalHtml = async function(htmlStr) {
     if (!htmlStr || !String(htmlStr).includes('<img')) return htmlStr;
     try {
@@ -6255,7 +6392,13 @@ window._skmEnhanceLogosInThermalHtml = async function(htmlStr) {
                 || (qrStatic && src === qrStatic)
                 || (menuQrStatic && src === menuQrStatic);
             if (isQr) {
-                im.style.filter = 'contrast(200%)';
+                const enhancedQr = await window._skmPrepareThermalQrDataUrl(src, 320);
+                if (enhancedQr) {
+                    im.removeAttribute('crossorigin');
+                    im.src = enhancedQr;
+                }
+                im.style.filter = 'none';
+                im.style.opacity = '1';
                 im.style.imageRendering = 'crisp-edges';
                 changed = true;
                 continue;
@@ -6283,10 +6426,10 @@ window._skmBuildThermalVectorPrintDoc = function(pagesHtml, cfg) {
         : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, fontPx: 13, titlePx: 18, logoPx: 96, qrPx: 170 });
     const is58 = (parseFloat(c.paperMm) || 80) <= 62 || c.mode === '58mm';
     const paperMm = is58 ? 58 : (parseFloat(c.paperMm) || 80);
-    // Safe 8.5mm left padding on 80mm clears physical 9.1-9.8mm dead printhead dots while keeping crisp full-width alignment
+    // Exact 68mm left-anchored box inside 72mm POS-80 printhead: physical left=10.0mm (clears 9.1mm dot), physical right=69.5mm (10.5mm right margin -> centered & ZERO right-edge clipping!)
     const containerStyle = is58
-        ? `width: 100%; max-width: 54mm; margin: 0 auto; padding: 1.5mm 2.5mm 3.5mm 3mm;`
-        : `width: 100%; max-width: 72mm; margin: 0 auto; padding: 1.5mm 2.5mm 4mm 8.5mm;`;
+        ? `width: 48mm; max-width: 48mm; margin: 0; padding: 1.5mm 2mm 3.5mm 2.5mm;`
+        : `width: 68mm; max-width: 68mm; margin: 0; padding: 1.5mm 2.5mm 4mm 6mm;`;
     const minBodyPx = is58 ? 11.5 : 13;
 
     return `<!DOCTYPE html><html lang="km"><head><meta charset="UTF-8"><title></title>
@@ -6346,8 +6489,8 @@ window._skmBuildThermalVectorPrintDoc = function(pagesHtml, cfg) {
             color: #000000 !important;
         }
         thead th {
-            vertical-align: middle !important;
-            line-height: 1.4 !important;
+            vertical-align: baseline !important;
+            line-height: 1.45 !important;
         }
         tbody td {
             vertical-align: top !important;
@@ -6623,9 +6766,9 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
     html += `<table style="border-collapse:collapse; width:100%; table-layout:fixed; font-size:${fontPx}px; background:#ffffff; color:${inkColor};">
         <thead style="background:#ffffff;">
             <tr style="background:#ffffff;">
-                <th style="width:52%; text-align:left; vertical-align:middle; line-height:1.4; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 4px 6px 2px; font-weight:800; white-space:nowrap;">ទំនិញ</th>
-                <th style="width:22%; text-align:center; vertical-align:middle; line-height:1.4; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 2px; font-weight:800; white-space:nowrap;">ចំនួន</th>
-                <th style="width:26%; text-align:right; vertical-align:middle; line-height:1.4; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 2px 6px 4px; font-weight:800; white-space:nowrap;">សរុប</th>
+                <th style="width:52%; text-align:left; vertical-align:baseline; line-height:1.45; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 4px 6px 2px; font-weight:800; white-space:nowrap;">ទំនិញ</th>
+                <th style="width:22%; text-align:center; vertical-align:baseline; line-height:1.45; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 2px; font-weight:800; white-space:nowrap;">ចំនួន</th>
+                <th style="width:26%; text-align:right; vertical-align:baseline; line-height:1.45; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 2px 6px 4px; font-weight:800; white-space:nowrap;">សរុប</th>
             </tr>
         </thead>
         <tbody style="background:#ffffff;">`;
@@ -6678,7 +6821,7 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
         html += `<tr style="background:#ffffff;"><td style="padding:3px 2px; font-weight:700; color:${inkColor};">VAT (${taxRate}%):</td><td class="skm-rcpt-nowrap" style="padding:3px 2px; text-align:right; font-weight:700; color:${inkColor};">បូកបញ្ចូល</td></tr>`;
     }
     html += `<tr style="background:#ffffff;">
-        <td style="padding:5px 2px 2px; font-weight:900; font-size:${fontPx + 2}px; color:${inkColor};">សរុបប្រាក់ (Total):</td>
+        <td class="skm-rcpt-nowrap" style="padding:5px 2px 2px; font-weight:900; font-size:${fontPx + 1.5}px; color:${inkColor}; white-space:nowrap;">សរុបប្រាក់ (Total):</td>
         <td class="skm-rcpt-nowrap" style="padding:5px 2px 2px; text-align:right; font-weight:900; font-size:${fontPx + 2}px; color:${inkColor};">${fM(totalUsd)}</td>
     </tr>`;
     if (totalRiel > 0) {
