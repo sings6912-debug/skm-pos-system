@@ -71,7 +71,7 @@ window.toggleBranchThemeSync = async function(enabled) {
 // 0.2 SKM CORE INFRASTRUCTURE v12.16 (Safe Storage, IndexedDB, Lazy Plugin Loader, Atomic Order Queue)
 // ==========================================
 window.SKM = window.SKM || {};
-window.SKM.version = '12.52';
+window.SKM.version = '12.59';
 
 window.SKM.getBranchId = function() {
     return (window.SHOP_BRANCH_ID || new URLSearchParams(window.location.search).get('branch') || 'branch_1').trim();
@@ -5404,8 +5404,10 @@ window.downloadInvoicePNG = async function() {
         let safeScale = parseInt(cfg.downloadScale) || 2;
         if (isMobileDevice) safeScale = Math.min(safeScale, 2);
 
+        if (typeof window._skmEnsureThermalReceiptResetCss === 'function') window._skmEnsureThermalReceiptResetCss();
         // Clone offscreen so mobile scroll containers & narrow viewports NEVER clip the receipt!
         offscreenHost = document.createElement('div');
+        if (!isA4Mode) offscreenHost.className = 'skm-thermal-receipt-root';
         const hostPad = isA4Mode ? 28 : 18;
         offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:${hostPad}px; box-sizing:border-box; z-index:-1;`;
         const hideId = Boolean(typeof window.isHideReceiptIdentityAllowed === 'function' && window.isHideReceiptIdentityAllowed() && window.__skmViewHideIdentity === true);
@@ -6016,8 +6018,139 @@ window._skmBuildFormalA4InvoiceHTML = function(inv, opts = {}) {
     </div>`;
 };
 
+window._skmEnsureThermalReceiptResetCss = function() {
+    if (document.getElementById('skm-thermal-receipt-reset')) return;
+    const st = document.createElement('style');
+    st.id = 'skm-thermal-receipt-reset';
+    st.textContent = `
+        .skm-thermal-receipt-root,
+        .skm-thermal-receipt-root * {
+            background: transparent !important;
+            background-color: transparent !important;
+            background-image: none !important;
+            box-shadow: none !important;
+            text-shadow: none !important;
+            color: #000000 !important;
+            -webkit-text-fill-color: #000000 !important;
+            opacity: 1 !important;
+            letter-spacing: normal !important;
+            box-sizing: border-box !important;
+        }
+        .skm-thermal-receipt-root {
+            background: #ffffff !important;
+            background-color: #ffffff !important;
+            font-family: 'Kantumruy Pro', 'Battambang', sans-serif !important;
+            -webkit-font-smoothing: antialiased !important;
+        }
+        .skm-thermal-receipt-root table {
+            width: 100% !important;
+            border-collapse: collapse !important;
+            table-layout: fixed !important;
+            background: #ffffff !important;
+            margin: 0 !important;
+        }
+        .skm-thermal-receipt-root thead,
+        .skm-thermal-receipt-root tbody,
+        .skm-thermal-receipt-root tr {
+            background: #ffffff !important;
+            background-color: #ffffff !important;
+        }
+        .skm-thermal-receipt-root th,
+        .skm-thermal-receipt-root td {
+            background: #ffffff !important;
+            background-color: #ffffff !important;
+            color: #000000 !important;
+            border-left: none !important;
+            border-right: none !important;
+            vertical-align: top !important;
+            white-space: normal !important;
+            word-break: break-word !important;
+            overflow-wrap: anywhere !important;
+        }
+        .skm-thermal-receipt-root .skm-rcpt-nowrap {
+            white-space: nowrap !important;
+            word-break: normal !important;
+            overflow-wrap: normal !important;
+        }
+    `;
+    (document.head || document.documentElement).appendChild(st);
+};
+
+window._skmSharpenCanvasForThermal = function(canvas, logoBoxes = []) {
+    if (!canvas) return canvas;
+    try {
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) return canvas;
+        const w = canvas.width;
+        const h = canvas.height;
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+
+        // 4x4 Bayer matrix for clean monochrome halftone on logo images
+        const bayer4 = [
+            [ 15, 135,  45, 165],
+            [195,  75, 225, 105],
+            [ 60, 180,  30, 150],
+            [240, 120, 210,  90]
+        ];
+
+        const boxes = Array.isArray(logoBoxes) ? logoBoxes.filter(b => b && b.w > 0 && b.h > 0) : [];
+        const hasLogos = boxes.length > 0;
+
+        for (let y = 0; y < h; y++) {
+            const rowOff = y * w;
+            const bRow = bayer4[y & 3];
+            for (let x = 0; x < w; x++) {
+                const idx = (rowOff + x) << 2;
+                const a = d[idx + 3];
+                if (a < 30) {
+                    d[idx] = d[idx + 1] = d[idx + 2] = 255;
+                    d[idx + 3] = 255;
+                    continue;
+                }
+                // Composite over pure white background
+                const alpha = a / 255;
+                const r = d[idx] * alpha + 255 * (1 - alpha);
+                const g = d[idx + 1] * alpha + 255 * (1 - alpha);
+                const b = d[idx + 2] * alpha + 255 * (1 - alpha);
+                const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+
+                let inLogo = false;
+                if (hasLogos) {
+                    for (let k = 0; k < boxes.length; k++) {
+                        const bx = boxes[k];
+                        if (x >= bx.x && x <= bx.x2 && y >= bx.y && y <= bx.y2) {
+                            inLogo = true;
+                            break;
+                        }
+                    }
+                }
+
+                let v;
+                if (inLogo) {
+                    // Boost logo contrast and apply clean Bayer halftone so thermal heads render crisp detail
+                    const boosted = Math.max(0, Math.min(255, (lum - 128) * 1.45 + 132));
+                    v = boosted < bRow[x & 3] ? 0 : 255;
+                } else {
+                    // Pure binary snap for text, dashed rules, borders, and QR code -> zero gray dithering!
+                    v = lum < 185 ? 0 : 255;
+                }
+                d[idx] = d[idx + 1] = d[idx + 2] = v;
+                d[idx + 3] = 255;
+            }
+        }
+        ctx.putImageData(imgData, 0, 0);
+    } catch (e) {
+        console.warn('[SKM Thermal Sharpen Warning]', e);
+    }
+    return canvas;
+};
+
 window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
+    window._skmEnsureThermalReceiptResetCss();
     const hideIdentity = Boolean(opts && opts.hideIdentity === true);
+    const forThermalPrint = Boolean(opts && opts.forThermalPrint === true);
+    const tpl = String((opts && opts.template) || window.__skmReceiptTemplate || 'classic').toLowerCase();
     const cfg = (typeof window.getActiveReceiptConfig === 'function')
         ? window.getActiveReceiptConfig()
         : { mode: '80mm', paperMm: 80, bodyMm: 76, padMm: 4, downloadWidthPx: 380, downloadScale: 2, fontPx: 12, titlePx: 16, logoPx: 100, qrPx: 170 };
@@ -6033,10 +6166,21 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
         ? window.fMoney
         : (n) => '$' + (parseFloat(n) || 0).toFixed(2);
 
-    const fontPx = parseInt(cfg.fontPx) || 12;
-    const titlePx = parseInt(cfg.titlePx) || 16;
-    const logoPx = parseInt(cfg.logoPx) || 100;
-    const qrPx = parseInt(cfg.qrPx) || 170;
+    const is58 = (parseFloat(cfg.paperMm) || 80) <= 62 || cfg.mode === '58mm';
+    const baseCfgFont = parseInt(cfg.fontPx) || (is58 ? 11 : 13);
+    let fontPx = forThermalPrint ? Math.max(is58 ? 11 : 13, baseCfgFont) : baseCfgFont;
+    if (tpl === 'compact') fontPx = Math.max(is58 ? 10 : 11.5, fontPx - 1);
+    else if (tpl === 'detailed') fontPx = fontPx + 1;
+    const subPx = Math.max(is58 ? 10.5 : 12, fontPx - 1);
+    const titlePx = Math.max(parseInt(cfg.titlePx) || (is58 ? 14 : 18), fontPx + 4);
+    const logoPx = parseInt(cfg.logoPx) || (is58 ? 65 : 96);
+    const qrPx = parseInt(cfg.qrPx) || (is58 ? 130 : 175);
+    const lineH = tpl === 'compact' ? '1.28' : (tpl === 'detailed' ? '1.55' : '1.42');
+    const rowPadV = tpl === 'compact' ? '4px' : (tpl === 'detailed' ? '8px' : '6px');
+    const inkColor = '#000000';
+    const subWeight = forThermalPrint ? '700' : '600';
+    const dashedRule = '1.5px dashed #000000';
+    const solidRule = '1.5px solid #000000';
 
     const status = String(inv.status || 'unpaid').toLowerCase();
     const docType = status === 'paid'
@@ -6054,7 +6198,7 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
         const scale = parseFloat(window.sysSettings?.logoScale) || 1;
         const radius = shape === 'circle' ? '50%' : '10px';
         const fit = shape === 'circle' ? 'cover' : 'contain';
-        logoHtml = `<div style="width:${logoPx}px; height:${logoPx}px; margin:0 auto 6px; border-radius:${radius}; overflow:hidden; display:flex; align-items:center; justify-content:center;">
+        logoHtml = `<div style="width:${logoPx}px; height:${logoPx}px; margin:0 auto 6px; border-radius:${radius}; overflow:hidden; display:flex; align-items:center; justify-content:center; background:#ffffff;">
             <img class="receipt-logo" crossorigin="anonymous" src="${window.shopLogo}" style="width:100%; height:100%; object-fit:${fit}; border-radius:${radius}; transform:scale(${scale}); display:block;">
         </div>`;
     }
@@ -6068,35 +6212,35 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
     const totalUsd = parseFloat(inv.totalAmount !== undefined ? inv.totalAmount : (inv.total || 0)) || 0;
     const totalRiel = inv.totalRiel !== undefined ? Math.round(inv.totalRiel) : Math.round(totalUsd * rate);
 
-    let html = `<div style="background:#ffffff; color:#000000; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; line-height:1.45; box-sizing:border-box;">`;
-    html += `<div style="text-align:center; margin-bottom:10px;">`;
+    let html = `<div class="skm-thermal-receipt-root" style="background:#ffffff; color:${inkColor}; font-family:'Kantumruy Pro','Battambang',sans-serif; font-size:${fontPx}px; font-weight:${subWeight}; line-height:${lineH}; box-sizing:border-box; width:100%;">`;
+    html += `<div style="text-align:center; margin-bottom:8px;">`;
     if (!hideIdentity) {
         html += logoHtml;
-        html += `<h3 style="margin:0 0 4px; color:#000; font-size:${Math.max(titlePx, 16)}px; font-weight:800;">${esc(shopNm)}</h3>`;
+        html += `<h3 style="margin:0 0 4px; color:${inkColor}; font-size:${titlePx}px; font-weight:800; line-height:1.25;">${esc(shopNm)}</h3>`;
         if (contactParts.length) {
-            html += `<div style="font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin-bottom:4px;">${contactParts.join('<br>')}</div>`;
+            html += `<div style="font-size:${subPx}px; font-weight:${subWeight}; color:${inkColor}; margin-bottom:4px; line-height:1.4;">${contactParts.join('<br>')}</div>`;
         }
     }
-    html += `<p style="text-align:center; font-size:${fontPx + 2}px; font-weight:800; color:#000; margin:8px 0 3px;">${docType}</p>`;
-    html += `<p style="text-align:center; font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin:0 0 2px;">${esc(invDate)}</p>`;
-    html += `<p style="text-align:center; font-size:${Math.max(10, fontPx - 1)}px; color:#333; margin:0 0 8px;">លេខវិក្កយបត្រ: <b>${esc(invId)}</b></p>`;
+    html += `<p style="text-align:center; font-size:${fontPx + 2}px; font-weight:800; color:${inkColor}; margin:6px 0 3px;">${docType}</p>`;
+    html += `<p style="text-align:center; font-size:${subPx}px; font-weight:${subWeight}; color:${inkColor}; margin:0 0 2px;">${esc(invDate)}</p>`;
+    html += `<p style="text-align:center; font-size:${subPx}px; font-weight:700; color:${inkColor}; margin:0 0 6px;">លេខវិក្កយបត្រ: <b style="font-weight:800;">${esc(invId)}</b></p>`;
     html += `</div>`;
 
-    html += `<div style="border-top:1px dashed #000; border-bottom:1px dashed #000; padding:6px 2px; margin-bottom:8px; font-size:${Math.max(10, fontPx - 1)}px;">`;
-    if (custName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អតិថិជន:</span><b>${esc(custName)}${custPhone ? ' (' + esc(custPhone) + ')' : ''}</b></div>`;
-    if (!hideIdentity && sellerName) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>អ្នកលក់:</span><span>${esc(sellerName)}</span></div>`;
-    if (inv.note) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span>ចំណាំ:</span><span style="text-align:right;">${esc(inv.note)}</span></div>`;
+    html += `<div style="border-top:${dashedRule}; border-bottom:${dashedRule}; padding:6px 2px; margin-bottom:8px; font-size:${subPx}px; font-weight:${subWeight}; color:${inkColor};">`;
+    if (custName) html += `<div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:2px;"><span style="white-space:nowrap;">អតិថិជន:</span><b style="text-align:right; font-weight:800; word-break:break-word;">${esc(custName)}${custPhone ? ' (' + esc(custPhone) + ')' : ''}</b></div>`;
+    if (!hideIdentity && sellerName) html += `<div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:2px;"><span style="white-space:nowrap;">អ្នកលក់:</span><span style="text-align:right; font-weight:700;">${esc(sellerName)}</span></div>`;
+    if (inv.note) html += `<div style="display:flex; justify-content:space-between; gap:8px;"><span style="white-space:nowrap;">ចំណាំ:</span><span style="text-align:right; font-weight:700; word-break:break-word;">${esc(inv.note)}</span></div>`;
     html += `</div>`;
 
-    html += `<table style="border-collapse:collapse; width:100%; table-layout:fixed; font-size:${fontPx}px;">
-        <thead>
-            <tr>
-                <th style="width:52%; text-align:left; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">ទំនិញ</th>
-                <th style="width:20%; text-align:center; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">ចំនួន</th>
-                <th style="width:28%; text-align:right; border-bottom:1px dashed #000; padding:7px 4px; font-weight:800;">សរុប</th>
+    html += `<table style="border-collapse:collapse; width:100%; table-layout:fixed; font-size:${fontPx}px; background:#ffffff; color:${inkColor};">
+        <thead style="background:#ffffff;">
+            <tr style="background:#ffffff;">
+                <th style="width:52%; text-align:left; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 4px; font-weight:800; white-space:nowrap;">ទំនិញ</th>
+                <th style="width:22%; text-align:center; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 2px; font-weight:800; white-space:nowrap;">ចំនួន</th>
+                <th style="width:26%; text-align:right; background:#ffffff; color:${inkColor}; border-top:${solidRule}; border-bottom:${solidRule}; padding:6px 4px; font-weight:800; white-space:nowrap;">សរុប</th>
             </tr>
         </thead>
-        <tbody>`;
+        <tbody style="background:#ffffff;">`;
 
     (inv.items || []).forEach((it, idx) => {
         if (!it) return;
@@ -6119,40 +6263,40 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
         const extraMeta = [
             it.serialNo ? `S/N: ${esc(it.serialNo)}` : '',
             it.kitchenNote ? `📝 ${esc(it.kitchenNote)}` : ''
-        ].filter(Boolean).map(x => `<div style="font-size:${Math.max(9, fontPx - 2)}px; color:#333; margin-top:1px;">${x}</div>`).join('');
+        ].filter(Boolean).map(x => `<div style="font-size:${Math.max(10, subPx - 1)}px; font-weight:700; color:${inkColor}; margin-top:2px; white-space:normal; word-break:break-word;">${x}</div>`).join('');
 
-        html += `<tr>
-            <td style="padding:6px 4px; vertical-align:top; word-break:break-word;">
-                <div style="font-weight:700;">${idx + 1}. ${safeName}</div>
-                <div style="font-size:${Math.max(9, fontPx - 2)}px; color:#444;">${uStr}${safeUnit ? ' / ' + safeUnit : ''}</div>
+        html += `<tr style="background:#ffffff;">
+            <td style="width:52%; padding:${rowPadV} 6px ${rowPadV} 2px; vertical-align:top; background:#ffffff; color:${inkColor}; white-space:normal; word-break:break-word; overflow-wrap:anywhere;">
+                <div style="font-weight:800; color:${inkColor}; white-space:normal; word-break:break-word; line-height:1.35;">${idx + 1}. ${safeName}</div>
+                <div style="font-size:${Math.max(10.5, subPx - 0.5)}px; font-weight:700; color:${inkColor}; margin-top:2px; white-space:normal;">${uStr}${safeUnit ? ' / ' + safeUnit : ''}</div>
                 ${extraMeta}
             </td>
-            <td style="padding:6px 4px; text-align:center; vertical-align:top; font-weight:700;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
-            <td style="padding:6px 4px; text-align:right; vertical-align:top; font-weight:800;">${lStr}</td>
+            <td class="skm-rcpt-nowrap" style="width:22%; padding:${rowPadV} 2px; text-align:center; vertical-align:top; background:#ffffff; color:${inkColor}; font-weight:800; white-space:nowrap;">${qty}${safeUnit ? ' ' + safeUnit : ''}</td>
+            <td class="skm-rcpt-nowrap" style="width:26%; padding:${rowPadV} 2px; text-align:right; vertical-align:top; background:#ffffff; color:${inkColor}; font-weight:800; white-space:nowrap;">${lStr}</td>
         </tr>`;
     });
 
     html += `</tbody></table>`;
 
-    html += `<div style="border-top:1px dashed #000; margin-top:6px; padding-top:6px;">
-        <table style="border-collapse:collapse; width:100%; font-size:${fontPx}px;">`;
+    html += `<div style="border-top:${dashedRule}; margin-top:6px; padding-top:6px;">
+        <table style="border-collapse:collapse; width:100%; table-layout:auto; font-size:${fontPx}px; background:#ffffff; color:${inkColor};">`;
     const discVal = parseFloat(inv.discount) || 0;
     const discType = inv.discountType || '%';
     const taxRate = parseFloat(inv.taxRate) || 0;
     if (discVal > 0) {
-        html += `<tr><td style="padding:3px 4px;">បញ្ចុះតម្លៃ:</td><td style="padding:3px 4px; text-align:right; font-weight:700;">${discType === '%' ? discVal + '%' : fM(discVal)}</td></tr>`;
+        html += `<tr style="background:#ffffff;"><td style="padding:3px 2px; font-weight:700; color:${inkColor};">បញ្ចុះតម្លៃ:</td><td class="skm-rcpt-nowrap" style="padding:3px 2px; text-align:right; font-weight:800; color:${inkColor};">${discType === '%' ? discVal + '%' : fM(discVal)}</td></tr>`;
     }
     if (taxRate > 0) {
-        html += `<tr><td style="padding:3px 4px;">VAT (${taxRate}%):</td><td style="padding:3px 4px; text-align:right;">បូកបញ្ចូល</td></tr>`;
+        html += `<tr style="background:#ffffff;"><td style="padding:3px 2px; font-weight:700; color:${inkColor};">VAT (${taxRate}%):</td><td class="skm-rcpt-nowrap" style="padding:3px 2px; text-align:right; font-weight:700; color:${inkColor};">បូកបញ្ចូល</td></tr>`;
     }
-    html += `<tr>
-        <td style="padding:5px 4px 2px; font-weight:900; font-size:${fontPx + 2}px;">សរុបប្រាក់ (Total):</td>
-        <td style="padding:5px 4px 2px; text-align:right; font-weight:900; font-size:${fontPx + 2}px;">${fM(totalUsd)}</td>
+    html += `<tr style="background:#ffffff;">
+        <td style="padding:5px 2px 2px; font-weight:900; font-size:${fontPx + 2}px; color:${inkColor};">សរុបប្រាក់ (Total):</td>
+        <td class="skm-rcpt-nowrap" style="padding:5px 2px 2px; text-align:right; font-weight:900; font-size:${fontPx + 2}px; color:${inkColor};">${fM(totalUsd)}</td>
     </tr>`;
     if (totalRiel > 0) {
-        html += `<tr>
-            <td style="padding:0 4px 4px;"></td>
-            <td style="padding:0 4px 4px; text-align:right; font-weight:800; font-size:${fontPx + 1}px;">${totalRiel.toLocaleString()} ៛</td>
+        html += `<tr style="background:#ffffff;">
+            <td style="padding:0 2px 4px;"></td>
+            <td class="skm-rcpt-nowrap" style="padding:0 2px 4px; text-align:right; font-weight:800; font-size:${fontPx + 1}px; color:${inkColor};">${totalRiel.toLocaleString()} ៛</td>
         </tr>`;
     }
 
@@ -6168,13 +6312,13 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
         const cParts = (cUsd > 0 || cRiel > 0)
             ? [fM(cUsd), Math.round(cRiel).toLocaleString() + ' ៛']
             : ['$0.00'];
-        html += `<tr><td style="padding:4px 4px 2px;">ប្រាក់ទទួល:</td><td style="padding:4px 4px 2px; text-align:right;">${rParts.join(' | ')}</td></tr>`;
-        html += `<tr><td style="padding:2px 4px;">ប្រាក់អាប់:</td><td style="padding:2px 4px; text-align:right; font-weight:700;">${cParts.join(' | ')}</td></tr>`;
+        html += `<tr style="background:#ffffff;"><td style="padding:4px 2px 2px; font-weight:700; color:${inkColor};">ប្រាក់ទទួល:</td><td class="skm-rcpt-nowrap" style="padding:4px 2px 2px; text-align:right; font-weight:700; color:${inkColor};">${rParts.join(' | ')}</td></tr>`;
+        html += `<tr style="background:#ffffff;"><td style="padding:2px 2px; font-weight:700; color:${inkColor};">ប្រាក់អាប់:</td><td class="skm-rcpt-nowrap" style="padding:2px 2px; text-align:right; font-weight:800; color:${inkColor};">${cParts.join(' | ')}</td></tr>`;
     } else if (status === 'preorder') {
         const paidAmt = parseFloat(inv.paidUsd || inv.paidAmount || 0) || (rUsd + rRiel / rate);
         const remUsd = Math.max(0, totalUsd - paidAmt);
-        html += `<tr><td style="padding:4px 4px 2px;">ប្រាក់កក់មុន:</td><td style="padding:4px 4px 2px; text-align:right; font-weight:700;">${fM(paidAmt)}</td></tr>`;
-        html += `<tr><td style="padding:2px 4px; font-weight:800;">ប្រាក់នៅខ្វះ:</td><td style="padding:2px 4px; text-align:right; font-weight:800;">${fM(remUsd)}</td></tr>`;
+        html += `<tr style="background:#ffffff;"><td style="padding:4px 2px 2px; font-weight:700; color:${inkColor};">ប្រាក់កក់មុន:</td><td class="skm-rcpt-nowrap" style="padding:4px 2px 2px; text-align:right; font-weight:800; color:${inkColor};">${fM(paidAmt)}</td></tr>`;
+        html += `<tr style="background:#ffffff;"><td style="padding:2px 2px; font-weight:800; color:${inkColor};">ប្រាក់នៅខ្វះ:</td><td class="skm-rcpt-nowrap" style="padding:2px 2px; text-align:right; font-weight:800; color:${inkColor};">${fM(remUsd)}</td></tr>`;
     }
     html += `</table></div>`;
 
@@ -6190,8 +6334,8 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
         const qrTitle = (rcptBakongId && navigator.onLine && totalUsd > 0)
             ? 'ស្កេន Bakong KHQR (លោតលុយអូតូ)'
             : 'ស្កេនទូទាត់ប្រាក់ (Scan to Pay)';
-        html += `<div style="text-align:center; margin-top:10px; border-top:1px dashed #000; padding-top:10px;">
-            <p style="font-size:${fontPx}px; margin:0 0 6px; font-weight:800;">${qrTitle}</p>
+        html += `<div style="text-align:center; margin-top:10px; border-top:${dashedRule}; padding-top:10px;">
+            <p style="font-size:${fontPx}px; margin:0 0 6px; font-weight:800; color:${inkColor};">${qrTitle}</p>
             <img class="receipt-qr" crossorigin="anonymous" src="${rcptQrUrl}" style="width:${qrPx}px; height:${qrPx}px; object-fit:contain; display:block; margin:0 auto;">
         </div>`;
     }
@@ -6202,8 +6346,8 @@ window._skmBuildPngStyledReceiptHTML = function(inv, opts = {}) {
             ? esc(window.sysSettings.receiptFooter).replace(/\n/g, '<br>')
             : 'សូមអរគុណ! សូមអញ្ជើញមកម្តងទៀត។');
 
-    html += `<p style="text-align:center; font-size:${Math.max(9, fontPx - 2)}px; color:#333; margin:10px 0 4px;">(Rate: 1$ = ${rate.toLocaleString()}៛)</p>`;
-    html += `<p style="text-align:center; font-size:${fontPx}px; font-weight:800; margin:0;">${footerText}</p>`;
+    html += `<p style="text-align:center; font-size:${Math.max(10.5, subPx - 0.5)}px; font-weight:700; color:${inkColor}; margin:10px 0 4px;">(Rate: 1$ = ${rate.toLocaleString()}៛)</p>`;
+    html += `<p style="text-align:center; font-size:${fontPx}px; font-weight:800; color:${inkColor}; margin:0;">${footerText}</p>`;
     html += `</div>`;
     return html;
 };
@@ -6288,7 +6432,8 @@ window._skmScaleReceiptDomForConfig = function(rootEl, cfg) {
     window.addEventListener('load', wrapAll);
 })();
 
-window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
+window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml, opts = {}) {
+    if (typeof window._skmEnsureThermalReceiptResetCss === 'function') window._skmEnsureThermalReceiptResetCss();
     const h2c = await window._skmEnsureHtml2Canvas();
     if (document.fonts && document.fonts.ready) {
         try { await document.fonts.ready; } catch (_) {}
@@ -6302,13 +6447,19 @@ window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
         || (window.innerWidth <= 820 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
 
     const isA4Mode = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
+    const forThermalPrint = !isA4Mode && (opts.forThermalPrint !== false);
     const targetWidth = Math.max(260, Math.min(parseInt(cfg.downloadWidthPx) || (isA4Mode ? 780 : 380), isA4Mode ? 960 : (isMobileDevice ? 480 : 860)));
-    let safeScale = Math.max(2, parseInt(cfg.downloadScale) || 2);
-    if (isMobileDevice) safeScale = Math.min(safeScale, 2);
-    else safeScale = Math.min(safeScale, 3);
+    let safeScale = forThermalPrint
+        ? (isMobileDevice ? 2.5 : 3)
+        : Math.max(2, parseInt(cfg.downloadScale) || 2);
+    if (!forThermalPrint) {
+        if (isMobileDevice) safeScale = Math.min(safeScale, 2);
+        else safeScale = Math.min(safeScale, 3);
+    }
 
     const offscreenHost = document.createElement('div');
-    const hostPad = isA4Mode ? 26 : 18;
+    if (!isA4Mode) offscreenHost.className = 'skm-thermal-receipt-root';
+    const hostPad = isA4Mode ? 26 : (forThermalPrint ? 12 : 18);
     offscreenHost.style.cssText = `position:fixed; left:-99999px; top:0; width:${targetWidth}px; background:#ffffff; color:#000000; padding:${hostPad}px; box-sizing:border-box; z-index:-1; font-family:'Kantumruy Pro','Battambang',sans-serif;`;
 
     try {
@@ -6332,11 +6483,9 @@ window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
         if (isDomClone && typeof window._skmScaleReceiptDomForConfig === 'function') {
             window._skmScaleReceiptDomForConfig(contentRoot, cfg);
         } else {
-            offscreenHost.querySelectorAll('*').forEach(el => {
-                if (el.tagName === 'TABLE') {
-                    el.style.borderCollapse = 'collapse';
-                    el.style.width = '100%';
-                }
+            offscreenHost.querySelectorAll('table').forEach(el => {
+                el.style.borderCollapse = 'collapse';
+                el.style.width = '100%';
             });
         }
 
@@ -6344,8 +6493,27 @@ window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
         await Promise.all(imgs.map(im => window._skmInlineImageForCanvas(im)));
 
         const estHeight = Math.max(120, offscreenHost.scrollHeight || 600);
-        if (estHeight * safeScale > 4200) {
-            safeScale = Math.max(1, Math.floor((4200 / estHeight) * 10) / 10);
+        const maxCanvasH = forThermalPrint ? 4800 : 4200;
+        if (estHeight * safeScale > maxCanvasH) {
+            safeScale = Math.max(1.5, Math.floor((maxCanvasH / estHeight) * 10) / 10);
+        }
+
+        // Measure logo bounding boxes relative to offscreenHost before rasterizing so logo gets halftone while text/QR gets pure B&W snap
+        const hostRect = offscreenHost.getBoundingClientRect();
+        const logoBoxes = [];
+        if (forThermalPrint) {
+            offscreenHost.querySelectorAll('img.receipt-logo, #viewInvoiceLogo').forEach(lg => {
+                const cs = window.getComputedStyle(lg);
+                if (cs.display === 'none' || cs.visibility === 'hidden') return;
+                const r = lg.getBoundingClientRect();
+                if (r.width > 4 && r.height > 4) {
+                    const x = Math.max(0, Math.floor((r.left - hostRect.left) * safeScale));
+                    const y = Math.max(0, Math.floor((r.top - hostRect.top) * safeScale));
+                    const w = Math.ceil(r.width * safeScale);
+                    const h = Math.ceil(r.height * safeScale);
+                    logoBoxes.push({ x, y, w, h, x2: x + w, y2: y + h });
+                }
+            });
         }
 
         const canvas = await h2c(offscreenHost, {
@@ -6361,6 +6529,10 @@ window._skmCaptureNodeOrHtmlToPng = async function(nodeOrHtml) {
             scrollX: 0,
             scrollY: 0
         });
+
+        if (forThermalPrint && typeof window._skmSharpenCanvasForThermal === 'function') {
+            window._skmSharpenCanvasForThermal(canvas, logoBoxes);
+        }
 
         return {
             dataUrl: canvas.toDataURL('image/png'),
@@ -6463,28 +6635,34 @@ window.reprintInvoice = async function() {
     const cfg = (typeof window.getActiveReceiptConfig === 'function') ? window.getActiveReceiptConfig() : {};
     const isA4 = cfg.mode === 'A4' || (parseFloat(cfg.paperMm) || 80) >= 150;
     const hideId = Boolean(typeof window.isHideReceiptIdentityAllowed === 'function' && window.isHideReceiptIdentityAllowed() && window.__skmViewHideIdentity === true);
+    const twoCopies = Boolean(window.__skmReceiptTwoCopies);
 
     if (!isA4 && window.SKMWebBtPrinter && window.SKMWebBtPrinter.isEnabled() && window.SKMWebBtPrinter.isConnected()) {
-        const btHtml = inv ? window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: hideId }) : captureArea.innerHTML;
-        window.SKMWebBtPrinter.printHtml(btHtml, { title: invIdTxt, isPaid: false });
+        const btHtml = inv ? window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: hideId, forThermalPrint: true }) : captureArea.innerHTML;
+        await window.SKMWebBtPrinter.printHtml(btHtml, { title: invIdTxt, isPaid: false });
+        if (twoCopies) {
+            setTimeout(() => window.SKMWebBtPrinter.printHtml(btHtml, { title: invIdTxt, isPaid: false }), 900);
+        }
         return;
     }
 
     // ✅ A4 Formal Vector Print (Zero sliced rows + repeating header across pages!)
     if (isA4) {
-        const a4Html = inv ? window._skmBuildFormalA4InvoiceHTML(inv, { hideIdentity: hideId }) : captureArea.innerHTML;
+        const a4Single = inv ? window._skmBuildFormalA4InvoiceHTML(inv, { hideIdentity: hideId }) : captureArea.innerHTML;
+        const a4Html = twoCopies ? (a4Single + '<div class="skm-page-break"></div>' + a4Single) : a4Single;
         if (typeof window.executePrint === 'function') {
             window.executePrint(a4Html, `Invoice - ${invIdTxt}`, { skipPngRaster: true });
             return;
         }
     }
 
-    if (typeof window.showToast === 'function') window.showToast('🖨️ កំពុងរៀបចំបោះពុម្ពឱ្យដូចរូបភាព PNG...');
+    if (typeof window.showToast === 'function') window.showToast('🖨️ កំពុងរៀបចំបោះពុម្ព 80mm ឱ្យច្បាស់ដិតខ្មៅ...');
     try {
-        const thermalTarget = inv ? window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: hideId }) : captureArea;
-        const png = await window._skmCaptureNodeOrHtmlToPng(thermalTarget);
+        const thermalTarget = inv ? window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: hideId, forThermalPrint: true }) : captureArea;
+        const png = await window._skmCaptureNodeOrHtmlToPng(thermalTarget, { forThermalPrint: true });
         if (png && png.dataUrl) {
-            window._skmPrintPngDataUrls([png.dataUrl], `Receipt - ${invIdTxt}`);
+            const pages = twoCopies ? [png.dataUrl, png.dataUrl] : [png.dataUrl];
+            window._skmPrintPngDataUrls(pages, `Receipt - ${invIdTxt}`);
             return;
         }
     } catch (err) {
@@ -6492,7 +6670,8 @@ window.reprintInvoice = async function() {
     }
 
     if (typeof window.executePrint === 'function') {
-        window.executePrint(captureArea.innerHTML, `Receipt - ${invIdTxt}`, { skipPngRaster: true });
+        const fbHtml = inv ? window._skmBuildPngStyledReceiptHTML(inv, { hideIdentity: hideId, forThermalPrint: true }) : captureArea.innerHTML;
+        window.executePrint(twoCopies ? (fbHtml + '<div class="skm-page-break"></div>' + fbHtml) : fbHtml, `Receipt - ${invIdTxt}`, { skipPngRaster: true });
     }
 };
 

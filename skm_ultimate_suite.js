@@ -1214,10 +1214,14 @@
 
     window.skmSetReceiptTemplate = function (tpl) {
         window.__skmReceiptTemplate = tpl || 'classic';
-        const cap = document.getElementById('invoiceCaptureArea');
-        if (cap) {
-            cap.style.lineHeight = tpl === 'compact' ? '1.18' : (tpl === 'detailed' ? '1.55' : '1.4');
-            cap.style.fontSize = tpl === 'compact' ? '11px' : (tpl === 'detailed' ? '13.5px' : '');
+        if (typeof window._skmRenderViewInvoiceModalPreview === 'function') {
+            window._skmRenderViewInvoiceModalPreview();
+        } else {
+            const cap = document.getElementById('invoiceCaptureArea');
+            if (cap) {
+                cap.style.lineHeight = tpl === 'compact' ? '1.28' : (tpl === 'detailed' ? '1.55' : '1.42');
+                cap.style.fontSize = tpl === 'compact' ? '11.5px' : (tpl === 'detailed' ? '13.5px' : '');
+            }
         }
     };
 
@@ -1433,16 +1437,7 @@
             };
             window.renderPOSProducts.__skmUltHooked = true;
         }
-        if (typeof window.reprintInvoice === 'function' && !window.reprintInvoice.__skmTwoCopyHooked) {
-            const origRep = window.reprintInvoice;
-            window.reprintInvoice = async function () {
-                await origRep.apply(this, arguments);
-                if (window.__skmReceiptTwoCopies) {
-                    setTimeout(() => origRep.apply(this, arguments), 1200);
-                }
-            };
-            window.reprintInvoice.__skmTwoCopyHooked = true;
-        }
+        // 2-copy printing (window.__skmReceiptTwoCopies) is now handled cleanly in a single print job by main.js reprintInvoice()
 
         window.addEventListener('online', updateLivePills);
         window.addEventListener('offline', updateLivePills);

@@ -1587,7 +1587,7 @@ window.executePrint = async function(htmlContent, customTitle = 'Print Receipt',
             if (segments.length > 0) {
                 const pngUrls = [];
                 for (const seg of segments) {
-                    const png = await window._skmCaptureNodeOrHtmlToPng(seg);
+                    const png = await window._skmCaptureNodeOrHtmlToPng(seg, { forThermalPrint: true });
                     if (png && png.dataUrl) pngUrls.push(png.dataUrl);
                 }
                 if (pngUrls.length > 0) {
@@ -1755,7 +1755,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     receiptHTML += `<p style="margin:4px 0; font-size:14px; font-weight:bold;">${docType}</p><p style="margin:2px 0; font-size:11px; text-align:left;">កាលបរិច្ឆេទ: ${window.fDate()}</p><p style="margin:2px 0; font-size:11px; text-align:left;">លេខវិក្កយបត្រ: ${window.escapeHTML(newInvId)}</p>${hideIdentityNow ? '' : `<p style="margin:2px 0; font-size:11px; text-align:left;">អ្នកលក់: ${window.escapeHTML(currentSellerName)}</p>`}`;
     if(custNameInput) receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left;">អតិថិជន: <b>${window.escapeHTML(custNameInput)}</b> ${custPhoneInput?`(${window.escapeHTML(custPhoneInput)})`:''}</p>`;
     if(selectedTable && selectedTable !== custNameInput) receiptHTML += `<p style="margin:2px 0; font-size:11px; text-align:left; font-weight:bold;">តុ: ${window.escapeHTML(selectedTable)}</p>`;
-    receiptHTML += `<div class="print-dashed-line"></div></div><table style="width:100%; text-align:left; font-size: 12px; table-layout: fixed;"><thead><tr><th style="width: 50%; border-bottom: 1px solid #000; padding-bottom: 4px;">ទំនិញ</th><th style="width: 20%; text-align:center; border-bottom: 1px solid #000; padding-bottom: 4px;">ចំនួន</th><th style="width: 30%; text-align:right; border-bottom: 1px solid #000; padding-bottom: 4px;">សរុប</th></tr></thead><tbody>`;
+    receiptHTML += `<div class="print-dashed-line"></div></div><table style="width:100%; text-align:left; font-size: 13px; table-layout: fixed; border-collapse: collapse; background:#fff; color:#000;"><thead><tr style="background:#fff;"><th style="width: 52%; background:#fff; color:#000; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 2px; font-weight:800;">ទំនិញ</th><th style="width: 22%; background:#fff; color:#000; text-align:center; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 2px; font-weight:800;">ចំនួន</th><th style="width: 26%; background:#fff; color:#000; text-align:right; border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 5px 2px; font-weight:800;">សរុប</th></tr></thead><tbody>`;
 
     const normalizedCartItems = [];
     const printerRouting = (window.sysSettings && window.sysSettings.categoryRouting) ? window.sysSettings.categoryRouting : {};
@@ -1846,7 +1846,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
         let safeItemName = window.escapeHTML(c.name) + (c.isTakeaway && window.currentPosOrderMode !== 'takeaway' ? ' <b>[🛍️ ខ្ចប់]</b>' : '');
         let safeItemUnit = window.escapeHTML(c.unit) || '';
         const snHtml = (c.serialNo ? `<div style="font-size:10px; font-family:monospace; color:#333; margin-top:1px;">S/N: ${window.escapeHTML(c.serialNo)}</div>` : '') + (c.kitchenNote ? `<div style="font-size:10.5px; font-weight:700; color:#222; margin-top:1px;">📝 ${window.escapeHTML(c.kitchenNote)}</div>` : '');
-        receiptHTML += `<tr><td colspan="3" style="padding-top: 4px; font-weight:bold; font-size: 12px;">${index + 1}. ${safeItemName}${snHtml}</td></tr><tr><td style="padding-bottom: 4px; font-size: 11px;">${uPriceStr}</td><td style="text-align:center; padding-bottom: 4px; font-size: 11px;">${c.cartQty} ${safeItemUnit}</td><td style="text-align:right; font-weight:bold; padding-bottom: 4px;">${lineStr}</td></tr>`;
+        receiptHTML += `<tr style="background:#fff;"><td colspan="3" style="padding-top: 5px; font-weight:800; font-size: 13px; color:#000; white-space:normal; word-break:break-word;">${index + 1}. ${safeItemName}${snHtml}</td></tr><tr style="background:#fff;"><td style="padding-bottom: 5px; font-size: 12px; font-weight:700; color:#000;">${uPriceStr}</td><td style="text-align:center; padding-bottom: 5px; font-size: 12px; font-weight:700; color:#000; white-space:nowrap;">${c.cartQty} ${safeItemUnit}</td><td style="text-align:right; font-weight:800; padding-bottom: 5px; color:#000; white-space:nowrap;">${lineStr}</td></tr>`;
     });
     receiptHTML += `</tbody></table><div class="print-dashed-line"></div>`;
 
@@ -1991,7 +1991,7 @@ window.checkout = function(status, rUsd = 0, rRiel = 0, cUsd = 0, cRiel = 0) {
     
     const printOrderObj = hideIdentityNow ? { ...newInvoice, _hideIdentity: true } : newInvoice;
     let combinedPrintHTML = (typeof window._skmBuildPngStyledReceiptHTML === 'function')
-        ? window._skmBuildPngStyledReceiptHTML(newInvoice, { hideIdentity: hideIdentityNow })
+        ? window._skmBuildPngStyledReceiptHTML(newInvoice, { hideIdentity: hideIdentityNow, forThermalPrint: true })
         : receiptHTML;
     if (window.sysSettings && window.sysSettings.toggleMultiPrinter && Object.keys(printerJobs).length > 0) {
         window.__skmLastPosMultiPrintTs = Date.now();
@@ -2425,7 +2425,7 @@ window.dispatchSilentOrBrowserPrint = async function(order, printerJobs, fallbac
                 const isA4Paper = rCfg.mode === 'A4' || (parseFloat(rCfg.paperMm) || 80) >= 150;
                 if (!isA4Paper && typeof window._skmCaptureNodeOrHtmlToPng === 'function') {
                     try {
-                        const pngObj = await window._skmCaptureNodeOrHtmlToPng(cashierOnlyHtml);
+                        const pngObj = await window._skmCaptureNodeOrHtmlToPng(cashierOnlyHtml, { forThermalPrint: true });
                         if (pngObj && pngObj.dataUrl) {
                             cashierOnlyHtml = `<div style="width:100%;margin:0 auto;text-align:center;"><img src="${pngObj.dataUrl}" style="width:100%;height:auto;display:block;margin:0 auto;"></div>`;
                         }
